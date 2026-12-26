@@ -105,6 +105,14 @@ Run them as `docker compose exec -T app php artisan <command>`. The exception is
 | `gate1:media:reparse` | Reports the clips whose stored details differ from what their file name says. Changes nothing unless `--apply` is given. `--event=` limits it to one meeting. |
 | `gate1:seeded-accounts` | Finds the accounts the first setup created with a known password. `--deactivate` switches them off; it refuses to switch off the last administrator. |
 
+## How work is committed
+
+One local commit per slice, made as soon as that slice's tests pass, with a
+message that says what changed and why. A finished slice is never left in the
+working tree while the next one is started: two slices that touched the same
+file cost far more to separate afterwards than the commit costs. Each commit
+on its own passes the tests. Pushing and deploying are separate steps, below.
+
 ## Releasing to the existing server
 
 1. Push. Wait for CI to be green.
