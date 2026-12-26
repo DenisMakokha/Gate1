@@ -7,167 +7,228 @@ use App\Models\AuditLog;
 use App\Models\CameraSession;
 use App\Models\Media;
 use App\Models\SdCard;
+use App\Models\User;
+use App\Support\ClipName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MediaController extends Controller
 {
     public function sync(Request $request): JsonResponse
     {
-        $request->validate([
-            'agent_id' => 'required|string',
-            'device_id' => 'required|string',
-            'file.filename' => 'required|string',
-            'file.original_path' => 'required|string',
-            'file.type' => 'required|in:before,after',
-            'file.size_bytes' => 'required|integer',
-            'file.checksum' => 'nullable|string',
-            'file.created_at' => 'nullable|date',
-            'parsed_metadata.full_name' => 'nullable|string',
-            'parsed_metadata.age' => 'nullable|integer',
-            'parsed_metadata.condition' => 'nullable|string',
-            'parsed_metadata.region' => 'nullable|string',
-            'event_id' => 'required|exists:events,id',
-            'camera_session_id' => 'nullable|exists:camera_sessions,id',
-            'camera_number' => 'nullable|integer',
-            'sd_card_id' => 'nullable|exists:sd_cards,id',
+        $input = $request->validate(self::CONTEXT_RULES + self::FILE_RULES);
+
+        $result = $this->syncFile($this->context($input), $input['file'], auth('api')->user());
+
+        if ($result['status'] === 'duplicate') {
+            return response()->json([
+                'status' => 'duplicate',
+                'message' => $result['message'],
+                'existing_media_id' => $result['existing_media_id'],
+            ], 409);
+        }
+
+        return response()->json($result);
+    }
+
+    public function batchSync(Request $request): JsonResponse
+    {
+        $input = $request->validate(self::CONTEXT_RULES + [
+            'files' => 'required|array|min:1|max:' . self::MAX_BATCH_FILES,
         ]);
 
-        $user = auth('api')->user();
-        $file = $request->input('file');
-        $metadata = $request->input('parsed_metadata', []);
+        $editor = auth('api')->user();
 
-        // Check for duplicate
-        if ($file['checksum']) {
-            $existing = Media::where('checksum', $file['checksum'])->first();
+        // One transaction for the batch, one savepoint per file: a record that
+        // cannot be saved is reported on its own and does not take the other
+        // files with it.
+        // Each result says whether the server now has that file on record
+        $results = DB::transaction(function () use ($input, $editor) {
+            return array_map(
+                fn ($item) => $this->syncFileIsolated($this->context($input), $item, $editor),
+                $input['files'],
+            );
+        });
+
+        $count = fn (string $status) => count(array_filter($results, fn ($result) => $result['status'] === $status));
+
+        return response()->json([
+            'synced' => $count('synced'),
+            'warnings' => $count('warning'),
+            'errors' => $count('error'),
+            'duplicates' => $count('duplicate'),
+            'results' => $results,
+        ]);
+    }
+
+    /**
+     * The copy a file belongs to, as sent with every sync request.
+     */
+    private const CONTEXT_RULES = [
+        'agent_id' => 'required|string',
+        'device_id' => 'required|string',
+        'event_id' => 'required|exists:events,id',
+        'camera_session_id' => 'nullable|exists:camera_sessions,id',
+        'camera_number' => 'nullable|integer',
+        'sd_card_id' => 'nullable|exists:sd_cards,id',
+    ];
+
+    /**
+     * Rules for one file record. The lengths match the columns they are stored
+     * in, so an oversized value is reported for that file instead of failing
+     * the query.
+     */
+    private const FILE_RULES = [
+        'file' => 'required|array',
+        'file.filename' => 'required|string|max:255',
+        'file.original_path' => 'required|string|max:255',
+        'file.type' => 'required|in:before,after',
+        'file.size_bytes' => 'required|integer|min:0',
+        'file.checksum' => 'nullable|string|max:255',
+        'file.created_at' => 'nullable|date',
+    ];
+
+    /**
+     * Upper bound for one batch. The agent sends at most 20 files per request.
+     */
+    private const MAX_BATCH_FILES = 200;
+
+    private function context(array $input): array
+    {
+        return Arr::only($input, array_keys(self::CONTEXT_RULES));
+    }
+
+    /**
+     * Save one file of a batch, whatever the other files of that batch did.
+     */
+    private function syncFileIsolated(array $context, mixed $item, User $editor): array
+    {
+        $file = is_array($item) ? ($item['file'] ?? $item) : null;
+        $filename = is_array($file) ? (string) ($file['filename'] ?? '') : '';
+
+        try {
+            return DB::transaction(
+                fn () => $this->syncFile($context, $file ?? [], $editor),
+                1,
+            );
+        } catch (ValidationException $e) {
+            return [
+                'filename' => $filename,
+                'status' => 'error',
+                'recorded' => false,
+                'message' => 'The file record is incomplete or invalid.',
+                'issues' => $this->issuesFrom($e->errors()),
+            ];
+        } catch (Throwable $e) {
+            report($e);
+
+            return [
+                'filename' => $filename,
+                'status' => 'error',
+                'recorded' => false,
+                'message' => 'The file could not be recorded.',
+            ];
+        }
+    }
+
+    /**
+     * Record one copied file and return its outcome. Throws a
+     * ValidationException when the record is incomplete.
+     */
+    private function syncFile(array $context, array $file, User $editor): array
+    {
+        $file = Validator::make(['file' => $file], self::FILE_RULES)
+            ->setAttributeNames(collect(self::FILE_RULES)
+                ->mapWithKeys(fn ($rules, $field) => [$field => str_replace('_', ' ', Str::afterLast($field, '.'))])
+                ->all())
+            ->validate()['file'];
+
+        $result = ['filename' => $file['filename'], 'recorded' => true];
+
+        // A recording copied twice into the same meeting is indexed once
+        if (!empty($file['checksum'])) {
+            $existing = Media::where('event_id', $context['event_id'])
+                ->where('checksum', $file['checksum'])
+                ->where('size_bytes', $file['size_bytes'])
+                ->first();
+
             if ($existing) {
-                return response()->json([
+                return $result + [
                     'status' => 'duplicate',
                     'message' => 'File already indexed',
                     'existing_media_id' => $existing->media_id,
-                ], 409);
+                ];
             }
         }
 
-        // Validate filename and detect issues
-        $parseResult = $this->validateFilename($file['filename'], $metadata);
+        // The person's details are read from the file name here rather than
+        // taken from the caller, so that every client stores the same values
+        // for the same name
+        $details = ClipName::read($file['filename']);
+        $parseResult = ClipName::review($file['filename']);
 
         $media = Media::create([
             'media_id' => 'MED-' . Str::random(8),
             'filename' => $file['filename'],
             'original_filename' => $file['filename'],
             'file_path' => $file['original_path'],
-            'checksum' => $file['checksum'],
+            'checksum' => $file['checksum'] ?? null,
             'size_bytes' => $file['size_bytes'],
             'type' => $file['type'],
-            'full_name' => $metadata['full_name'] ?? null,
-            'age' => $metadata['age'] ?? null,
-            'condition' => $metadata['condition'] ?? null,
-            'region' => $metadata['region'] ?? null,
-            'event_id' => $request->event_id,
-            'editor_id' => $user->id,
-            'camera_session_id' => $request->camera_session_id,
-            'camera_number' => $request->camera_number,
-            'sd_card_id' => $request->sd_card_id,
+            'full_name' => $details['full_name'],
+            'age' => $details['age'],
+            'condition' => $details['condition'],
+            'region' => $details['region'],
+            'event_id' => $context['event_id'],
+            'editor_id' => $editor->id,
+            'camera_session_id' => $context['camera_session_id'] ?? null,
+            'camera_number' => $context['camera_number'] ?? null,
+            'sd_card_id' => $context['sd_card_id'] ?? null,
             'status' => 'synced',
             'parse_status' => $parseResult['status'],
             'parse_issues' => $parseResult['issues'],
-            'device_id' => $request->device_id,
+            'device_id' => $context['device_id'],
         ]);
 
-        // Update camera session if provided
-        if ($request->camera_session_id) {
-            CameraSession::where('id', $request->camera_session_id)
+        // Count the file on its session; an editor's counter can only be moved
+        // by that editor or by staff who run the meeting
+        if ($context['camera_session_id'] ?? null) {
+            CameraSession::whereKey($context['camera_session_id'])
+                ->when(!$editor->hasOperationalAccess(), fn ($query) => $query->where('editor_id', $editor->id))
                 ->increment('files_copied');
         }
 
-        AuditLog::log('media.sync', $user, 'Media', $media->id);
+        AuditLog::log('media.sync', $editor, 'Media', $media->id);
 
-        if ($parseResult['status'] === 'error') {
-            return response()->json([
-                'status' => 'error',
-                'issues' => $parseResult['issues'],
-                'media_id' => $media->media_id,
-            ]);
+        $result['media_id'] = $media->media_id;
+
+        if ($parseResult['status'] === 'error' || $parseResult['status'] === 'warning') {
+            return $result + ['status' => $parseResult['status'], 'issues' => $parseResult['issues']];
         }
 
-        if ($parseResult['status'] === 'warning') {
-            return response()->json([
-                'status' => 'warning',
-                'issues' => $parseResult['issues'],
-                'media_id' => $media->media_id,
-            ]);
-        }
-
-        return response()->json([
-            'status' => 'synced',
-            'media_id' => $media->media_id,
-        ]);
+        return $result + ['status' => 'synced'];
     }
 
-    public function batchSync(Request $request): JsonResponse
+    /**
+     * Validation errors, in the same shape as the filename issues.
+     */
+    private function issuesFrom(array $errors): array
     {
-        $request->validate([
-            'agent_id' => 'required|string',
-            'device_id' => 'required|string',
-            'event_id' => 'required|exists:events,id',
-            'camera_session_id' => 'nullable|exists:camera_sessions,id',
-            'camera_number' => 'nullable|integer',
-            'sd_card_id' => 'nullable|exists:sd_cards,id',
-            'files' => 'required|array|min:1',
-            'files.*.filename' => 'required|string',
-            'files.*.original_path' => 'required|string',
-            'files.*.type' => 'required|in:before,after',
-            'files.*.size_bytes' => 'required|integer',
-            'files.*.checksum' => 'nullable|string',
-            'files.*.created_at' => 'nullable|date',
-            'files.*.parsed_metadata.full_name' => 'nullable|string',
-            'files.*.parsed_metadata.age' => 'nullable|integer',
-            'files.*.parsed_metadata.condition' => 'nullable|string',
-            'files.*.parsed_metadata.region' => 'nullable|string',
-        ]);
+        $issues = [];
 
-        $synced = 0;
-        $warnings = 0;
-        $errors = 0;
-        $duplicates = 0;
-
-        foreach ($request->files as $fileData) {
-            // Each item may either be a flat file payload with nested parsed_metadata,
-            // or an object like { file: {...}, parsed_metadata: {...} }.
-            $file = $fileData['file'] ?? $fileData;
-            $parsed = $fileData['parsed_metadata'] ?? [];
-
-            $syncRequest = new Request(array_merge($request->except(['files']), [
-                'file' => $file,
-                'parsed_metadata' => $parsed,
-            ]));
-            $response = $this->sync($syncRequest);
-            $data = json_decode($response->getContent(), true);
-
-            switch ($data['status']) {
-                case 'synced':
-                    $synced++;
-                    break;
-                case 'warning':
-                    $warnings++;
-                    break;
-                case 'error':
-                    $errors++;
-                    break;
-                case 'duplicate':
-                    $duplicates++;
-                    break;
+        foreach ($errors as $field => $messages) {
+            foreach ($messages as $message) {
+                $issues[] = ['field' => $field, 'message' => $message];
             }
         }
 
-        return response()->json([
-            'synced' => $synced,
-            'warnings' => $warnings,
-            'errors' => $errors,
-            'duplicates' => $duplicates,
-        ]);
+        return $issues;
     }
 
     public function status(Request $request, string $mediaId): JsonResponse
@@ -498,46 +559,5 @@ class MediaController extends Controller
                 'backup_verified' => $verifiedBackup !== null,
             ],
         ]);
-    }
-
-    private function validateFilename(string $filename, array $metadata): array
-    {
-        $issues = [];
-        $status = 'valid';
-
-        // Remove extension
-        $name = pathinfo($filename, PATHINFO_FILENAME);
-
-        // Check required fields
-        if (empty($metadata['full_name'])) {
-            $issues[] = ['field' => 'full_name', 'message' => 'Name is missing or unclear'];
-            $status = 'error';
-        }
-
-        if (empty($metadata['age'])) {
-            $issues[] = ['field' => 'age', 'message' => 'Age is missing'];
-            $status = $status === 'error' ? 'error' : 'warning';
-        }
-
-        if (empty($metadata['condition'])) {
-            $issues[] = ['field' => 'condition', 'message' => 'Condition is missing'];
-            $status = 'error';
-        }
-
-        if (empty($metadata['region'])) {
-            $issues[] = ['field' => 'region', 'message' => 'Region is missing'];
-            $status = $status === 'error' ? 'error' : 'warning';
-        }
-
-        // Check for spaces (should use underscores)
-        if (strpos($name, ' ') !== false) {
-            $issues[] = ['field' => 'format', 'message' => 'Use underscores instead of spaces'];
-            $status = $status === 'error' ? 'error' : 'warning';
-        }
-
-        return [
-            'status' => $status,
-            'issues' => $issues,
-        ];
     }
 }
