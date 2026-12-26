@@ -12,8 +12,32 @@ use Illuminate\Support\Facades\DB;
 
 class TestUserSeeder extends Seeder
 {
+    /**
+     * The accounts this seeder creates, with the role each was given. They all
+     * share one password that is printed at the end of seeding, so a real
+     * server must not hold them. `gate1:seeded-accounts` finds them there.
+     */
+    public const ACCOUNTS = [
+        'admin@gate1.com' => 'admin',
+        'leader@gate1.com' => 'group-leader',
+        'editor@gate1.com' => 'editor',
+        'teamlead@gate1.com' => 'team-lead',
+        'qalead@gate1.com' => 'qa-lead',
+        'qa@gate1.com' => 'qa',
+        'backuplead@gate1.com' => 'backup-lead',
+        'backup@gate1.com' => 'backup',
+    ];
+
     public function run(): void
     {
+        // Every account below shares one password that is printed at the end.
+        // They are for a developer's machine only and must never exist on a real server.
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('TestUserSeeder skipped: it only runs in local and testing environments.');
+
+            return;
+        }
+
         // Get roles
         $adminRole = Role::where('slug', 'admin')->first();
         $teamLeadRole = Role::where('slug', 'team-lead')->first();

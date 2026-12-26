@@ -141,8 +141,17 @@ class UserController extends Controller
             }
         }
 
-        $updateData = $request->only(['name', 'email', 'phone', 'is_active']);
-        
+        $updateData = $request->only(['name', 'email', 'phone']);
+
+        if (isset($updateData['email'])) {
+            $updateData['email'] = Str::lower(trim($updateData['email']));
+        }
+
+        // Switching an account off is an administrator's decision
+        if ($authUser->isAdmin() && $request->has('is_active')) {
+            $updateData['is_active'] = $request->boolean('is_active');
+        }
+
         if ($request->filled('password')) {
             $updateData['password'] = Hash::make($request->password);
         }

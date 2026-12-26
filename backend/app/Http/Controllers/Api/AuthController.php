@@ -8,10 +8,21 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /** Why an account cannot sign in, in words the person can act on. */
+    private function accessRefusalMessage(User $user): string
+    {
+        return match ($user->approval_status) {
+            'pending' => 'Your account is waiting for approval.',
+            'rejected' => 'Your registration was not approved. Contact your administrator.',
+            default => 'Your account has been deactivated.',
+        };
+    }
+
     public function login(Request $request): JsonResponse
     {
         $request->validate([
@@ -19,7 +30,9 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $email = Str::lower(trim($request->email));
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if (!$user || !Hash::check($request->password, $user->password)) {
             throw ValidationException::withMessages([
@@ -27,9 +40,9 @@ class AuthController extends Controller
             ]);
         }
 
-        if (!$user->is_active) {
+        if (!$user->is_active || $user->approval_status !== 'approved') {
             throw ValidationException::withMessages([
-                'email' => ['Your account has been deactivated.'],
+                'email' => [$this->accessRefusalMessage($user)],
             ]);
         }
 

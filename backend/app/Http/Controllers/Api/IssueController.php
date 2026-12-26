@@ -23,7 +23,16 @@ class IssueController extends Controller
         ]);
 
         $user = auth('api')->user();
-        $media = Media::where('media_id', $request->media_id)->first();
+        $media = Media::where('media_id', $request->media_id)->firstOrFail();
+
+        // An editor reports problems with their own clips; staff who review may report on any clip
+        if ($media->editor_id !== $user->id
+            && ! $user->hasOperationalAccess()
+            && ! $user->isGroupLeader()
+            && ! $user->isQA()
+            && ! $user->isQALead()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
 
         // Get user's group
         $group = $user->groups()->first();

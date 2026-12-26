@@ -5,37 +5,52 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Models\SystemSetting;
+use App\Services\EmailService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class PasswordResetController extends Controller
 {
+    public function __construct(private readonly EmailService $emailService)
+    {
+    }
+
     public function forgotPassword(Request $request): JsonResponse
     {
         $request->validate([
-            'email' => 'required|email|exists:users,email',
+            'email' => 'required|email',
         ]);
 
-        $user = User::where('email', $request->email)->first();
-        
-        // Generate a simple reset token (in production, use proper token with expiry)
-        $token = Str::random(64);
-        
-        // Store token in cache or database (simplified version)
-        cache()->put('password_reset_' . $token, $user->id, now()->addHour());
+        $email = Str::lower(trim($request->email));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
-        // In production, send email with reset link
-        // For now, return token for testing
-        AuditLog::log('auth.password_reset_requested', null, 'User', $user->id, null, [
-            'email' => $request->email,
-        ]);
+        // The answer is the same whether or not the account exists,
+        // so this endpoint cannot be used to discover registered addresses.
+        if ($user) {
+            $token = Str::random(64);
+
+            // Only the hash of the token is stored; the token itself travels by email alone.
+            cache()->put('password_reset_' . hash('sha256', $token), $user->id, now()->addHour());
+
+            $sent = $this->emailService->sendPasswordReset(
+                $user->email,
+                $user->name,
+                SystemSetting::get('app_url', config('app.url')) . '/reset-password?token=' . $token,
+            );
+
+            if (! $sent) {
+                Log::warning('Password reset email could not be sent: email is not configured on this server.');
+            }
+
+            AuditLog::log('auth.password_reset_requested', null, 'User', $user->id);
+        }
 
         return response()->json([
-            'message' => 'Password reset instructions sent to your email',
-            'token' => $token, // Remove in production - only for testing
+            'message' => 'If an account exists for that email, password reset instructions have been sent to it.',
         ]);
     }
 
@@ -46,17 +61,18 @@ class PasswordResetController extends Controller
             'password' => 'required|string|min:8|confirmed',
         ]);
 
-        $userId = cache()->get('password_reset_' . $request->token);
-        
-        if (!$userId) {
+        $cacheKey = 'password_reset_' . hash('sha256', $request->token);
+        $userId = cache()->get($cacheKey);
+
+        if (! $userId) {
             return response()->json([
                 'error' => 'Invalid or expired reset token',
             ], 422);
         }
 
         $user = User::find($userId);
-        
-        if (!$user) {
+
+        if (! $user) {
             return response()->json([
                 'error' => 'User not found',
             ], 404);
@@ -66,8 +82,8 @@ class PasswordResetController extends Controller
             'password' => Hash::make($request->password),
         ]);
 
-        // Invalidate the token
-        cache()->forget('password_reset_' . $request->token);
+        // A token works once.
+        cache()->forget($cacheKey);
 
         AuditLog::log('auth.password_reset_completed', null, 'User', $user->id);
 

@@ -7,6 +7,7 @@ use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvi
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -14,8 +15,18 @@ class RouteServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // One person's agent, dashboard and phone share this budget.
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+            return Limit::perMinute(240)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // Sign-in and password reset are limited per account. Until trusted proxies are
+        // configured, every request appears to come from the reverse proxy's address,
+        // so a limit per address would apply to the whole system at once.
+        RateLimiter::for('auth', function (Request $request) {
+            $email = Str::lower(trim((string) $request->input('email')));
+
+            return Limit::perMinute(5)->by($email !== '' ? 'account:' . $email : 'address:' . $request->ip());
         });
 
         $this->routes(function () {

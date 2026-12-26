@@ -509,10 +509,21 @@ Expected response:
 
 Open in browser: https://gate1.cloud
 
-## Step 8.3: Test Login
+## Step 8.3: Create the First Administrator
 
-- **Email**: `admin@gate1.cloud`
-- **Password**: `password123`
+No account exists after installation. Create the administrator with a generated password:
+
+```bash
+docker compose exec app php artisan gate1:admin:create
+```
+
+The command prints the email and a random password **once**. Sign in with it, then change it from the profile page.
+
+Never add a password to this document or to the repository. `php artisan db:seed` creates roles only; the accounts with the shared test password are created on a developer's machine only.
+
+## Step 8.4: Test Login
+
+Open in browser: https://gate1.cloud and sign in with the administrator created above.
 
 ---
 
@@ -597,10 +608,9 @@ docker compose exec app sh
 | **API** | https://api.gate1.cloud/api |
 | **Health Check** | https://api.gate1.cloud/api/health |
 
-| Default Login | Value |
-|---------------|-------|
-| **Email** | admin@gate1.cloud |
-| **Password** | password123 |
+| First sign-in | How |
+|---------------|-----|
+| **Administrator** | Created on the server with `docker compose exec app php artisan gate1:admin:create`; the password is printed once and is never stored in this document |
 
 | Server | IP |
 |--------|-----|

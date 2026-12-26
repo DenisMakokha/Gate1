@@ -33,6 +33,13 @@ class SessionController extends Controller
             ->first();
 
         if ($existingSession) {
+            if ($existingSession->editor_id !== $user->id) {
+                return response()->json([
+                    'error' => 'sd_card_in_use',
+                    'message' => 'This card is being copied by another editor.',
+                ], 409);
+            }
+
             return response()->json([
                 'status' => 'existing',
                 'session' => [
@@ -82,7 +89,7 @@ class SessionController extends Controller
             'files_pending' => 'required|integer|min:0',
         ]);
 
-        $session = CameraSession::where('session_id', $sessionId)->firstOrFail();
+        $session = $this->findSessionForCaller($sessionId);
 
         $session->update([
             'files_copied' => $request->files_copied,
@@ -104,7 +111,7 @@ class SessionController extends Controller
         ]);
 
         $user = auth('api')->user();
-        $session = CameraSession::where('session_id', $sessionId)->firstOrFail();
+        $session = $this->findSessionForCaller($sessionId);
 
         $status = $request->files_pending === 0 ? 'completed' : 'early_removed';
 
@@ -136,9 +143,8 @@ class SessionController extends Controller
 
     public function show(string $sessionId): JsonResponse
     {
-        $session = CameraSession::where('session_id', $sessionId)
-            ->with(['editor', 'sdCard', 'event'])
-            ->firstOrFail();
+        $session = $this->findSessionForCaller($sessionId)
+            ->load(['editor', 'sdCard', 'event']);
 
         return response()->json([
             'session' => [
@@ -182,6 +188,21 @@ class SessionController extends Controller
         ]);
 
         return response()->json(['sessions' => $sessions]);
+    }
+
+    /**
+     * The session the caller may work with. Editors reach only their own sessions;
+     * an unknown session id and somebody else's session look the same to them.
+     */
+    private function findSessionForCaller(string $sessionId): CameraSession
+    {
+        $query = CameraSession::where('session_id', $sessionId);
+
+        if (! auth('api')->user()->hasOperationalAccess()) {
+            $query->where('editor_id', auth('api')->user()->id);
+        }
+
+        return $query->firstOrFail();
     }
 
     private function notifyEarlyRemoval(CameraSession $session): void

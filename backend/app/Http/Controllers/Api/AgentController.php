@@ -86,8 +86,10 @@ class AgentController extends Controller
             'metrics.clips_backed_up' => 'nullable|integer|min:0',
         ]);
 
+        // An agent belongs to the account that registered it
         $agent = Agent::where('agent_id', $request->agent_id)
             ->where('device_id', $request->device_id)
+            ->where('user_id', auth('api')->id())
             ->first();
 
         if (!$agent) {
@@ -142,7 +144,9 @@ class AgentController extends Controller
             'agent_id' => 'required|string|exists:agents,agent_id',
         ]);
 
-        $agent = Agent::where('agent_id', $request->agent_id)->first();
+        $agent = Agent::where('agent_id', $request->agent_id)
+            ->where('user_id', auth('api')->id())
+            ->firstOrFail();
 
         return response()->json([
             'sync_mode' => $agent->sync_mode,
