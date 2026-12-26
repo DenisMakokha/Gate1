@@ -48,6 +48,7 @@ The editor journey, as agreed:
 | [05-oversight.md](upgrade/05-oversight.md) | Live metrics, definitions, views, alerts, close-out |
 | [06-infrastructure-security-testing.md](upgrade/06-infrastructure-security-testing.md) | NAS deployment, TLS, backup, security controls, tests, acceptance |
 | [07-delivery-plan.md](upgrade/07-delivery-plan.md) | Phases, work packages, tasks, gates, estimates, risks |
+| [08-design-system-and-ux.md](upgrade/08-design-system-and-ux.md) | Design system, voice, engagement, screens per role, decisions for the owner |
 
 ## 4. Phases at a glance
 

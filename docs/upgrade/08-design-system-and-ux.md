@@ -1,0 +1,327 @@
+# 08 · Design system and experience
+
+**Status:** plan. **Owner of the decisions:** the product owner (section 12).
+**Applies to:** the dashboard (`web-dashboard`), the desktop agent and its
+window, and every screen built from Phase 1 on.
+
+## 1. What this is for
+
+The system is used on the hardest day of the week: cards come out of cameras,
+people are unwell in the footage, a card has to go back within minutes, and
+leaders must know at any moment what is done and what is not. The interface
+has one job in that day: **let each person see where things stand, do the one
+thing that is theirs to do next, and see it land.**
+
+Three words describe the result we are building for:
+
+| Word | What it means on a screen |
+|---|---|
+| **Easy** | The next action is the most prominent thing on the screen. Nothing has to be looked for, remembered or worked out. |
+| **Friendly** | The system speaks like a calm colleague. It says what happened and what to do, never blames, and never leaves a person guessing. |
+| **Mature** | Numbers are exact and say when they were true. Destructive things are hard to do by accident. The look is steady under pressure: quiet surfaces, colour only where it means something. |
+
+**Engagement follows from that.** People stay with a service that shows them
+their own progress, gives them a clean ending to each piece of work, and never
+makes them feel watched or ranked. Section 7 turns this into mechanics.
+
+## 2. Principles
+
+Each principle is a rule that can be checked on a screen.
+
+1. **One primary action.** Every screen has at most one filled button. It is
+   the next thing the person should do. Everything else is secondary or a link.
+2. **State first, detail on demand.** The top of every screen answers "where
+   are we?" in one line of counts with the time they were true. Detail follows.
+3. **Say what to do, not what went wrong.** "Card not readable. Try another
+   USB port, or call your group leader." Never "Error E-1402".
+4. **Nothing disappears silently.** Every action ends in visible confirmation
+   in the place the person is looking. Every failure stays on screen until it
+   is fixed or dismissed.
+5. **Safe by default.** Removing, overwriting or clearing needs a second step
+   that names exactly what will happen. A default is always chosen; a person
+   can accept it without reading.
+6. **Colour means one thing.** Green means finished and safe, amber means
+   waiting on a person, red means something is wrong now, blue means "this is
+   yours to do". Colour never carries meaning on its own; an icon or a word
+   goes with it.
+7. **Numbers are honest.** Counts say when they were taken ("updated 4 s
+   ago"). A number that may be stale is shown as such, not hidden.
+8. **Respect the work and the people in it.** Footage is of patients. Screens
+   show the least identifying detail needed for the task and never expose
+   names where a count will do.
+9. **Fast is part of friendly.** A screen shows its shape within a second; data
+   fills in. A press reacts within 100 ms.
+
+## 3. People and their day
+
+| Role | What they come to do | The screen they live in | How they know they are done |
+|---|---|---|---|
+| **Editor** | Cards in, copied, verified, back to the camera; then name the clips | Agent · **Today** | "Undecided 0 · All synced" and the day summary |
+| **Group leader** | Their group's cards and editors moving; step in where stuck | Dashboard · **Group board** | No row on the board is red or amber |
+| **Team lead (coordinator)** | The whole meeting: which group is behind, what to do now | Dashboard · **Exceptions**, then **Meeting headline** | Exceptions list is empty; close-out signed |
+| **QA lead, QA** | Review flagged and sampled clips, raise and resolve issues | Dashboard · **Review queue** | Queue at zero; issues resolved or handed on |
+| **Backup lead, backup** | Disks registered, copies verified, coverage complete | Dashboard · **Storage** | Coverage 100 % for the meeting |
+| **Admin** | Accounts, devices, system health, audit | Dashboard · **Administration** and **System** | No system exceptions; audit verifies |
+| **Sign-in** | Everybody | Both | — |
+
+Rules that follow from the table:
+
+- **A person's home screen is the one they live in.** After sign-in, an editor
+  does not land on an operations dashboard; a QA reviewer does not land on
+  storage. The navigation shows the groups that role uses, in the order of the
+  table, and nothing else.
+- **Nobody sees a number about another person that they cannot act on.**
+  Leaders see their scope; admins see the system.
+- **The editor's experience is the agent.** The dashboard for editors is one
+  page: their own counts and their issues.
+
+## 4. Foundations (tokens)
+
+One file of tokens is shared by the dashboard and the agent window, so both
+look and feel like one product. Dashboard: Tailwind theme read from the tokens.
+Agent: CSS variables from the same values.
+
+### 4.1 Colour
+
+| Token | Value | Used for |
+|---|---|---|
+| `ink` | `#16202E` | Text |
+| `ink.secondary` | `#4B5A6B` | Explanatory text, labels |
+| `ink.muted` | `#6B7A8C` | Placeholders, timestamps; never for text a person must read to act |
+| `canvas` | `#F4F6F9` | Page background |
+| `surface` | `#FFFFFF` | Cards, panels, dialogs |
+| `border` | `#DDE3EA` | Lines, input borders |
+| `primary` | `#2456D6` | The one primary action, links, "yours to do" |
+| `primary.hover` | `#1D46B3` | |
+| `primary.soft` | `#E8EEFC` | Selected rows, info banners |
+| `success` | `#177A4B` on `#E3F4EB` | Finished, verified, safe |
+| `warning` | `#8A5200` on `#FFF1DB` | Waiting on a person, nearly full, nearly due |
+| `danger` | `#B42318` on `#FDECEA` | Wrong now; destructive actions |
+| `highlight` | `#F4B942` | Milestones only (section 7), never for status |
+
+Contrast: every pair above is checked by an automated contrast test in CI
+(`ink`, `ink.secondary` and all four status colours on their backgrounds must
+reach WCAG 2.1 AA, 4.5 : 1). `ink.muted` is allowed only for text that is not
+needed to act.
+
+Dark mode is not part of this plan (decision D-17).
+
+### 4.2 Type
+
+System fonts only: the venue's network has no internet, so nothing is
+downloaded. `-apple-system`, `Segoe UI`, `Roboto`, `Helvetica Neue`, `Arial`.
+
+| Style | Size / line | Weight | Used for |
+|---|---|---|---|
+| Display | 32 / 40 | 600 | The headline count of a screen |
+| Title | 20 / 28 | 600 | Screen and dialog titles |
+| Body | 14 / 20 | 400 | Everything |
+| Label | 13 / 16 | 600 | Field labels, table headers, buttons |
+| Caption | 12 / 16 | 400 | Timestamps, help text |
+
+Numbers that people compare use tabular figures so that they do not jump as
+they change. Large counts use thin space separators: `12 480`.
+
+### 4.3 Space, shape, depth, motion
+
+| Token | Value |
+|---|---|
+| Space scale | 4, 8, 12, 16, 24, 32, 48 px |
+| Page margin | 24 px (dashboard), 16 px (agent window) |
+| Control height | 36 px (dashboard), 40 px (agent; used with a mouse in a hurry) |
+| Radius | 8 px controls, 12 px cards and dialogs, 999 px pills |
+| Border | 1 px `border` |
+| Shadow | one level: `0 1px 3px rgba(22, 32, 46, 0.12)` on dialogs and popovers only |
+| Motion | 150 ms for presses and toggles, 250 ms for panels; none when the system asks for reduced motion |
+
+### 4.4 Icons
+
+One family (Lucide, already in the dashboard), 16 px in text, 20 px in
+navigation. An icon never appears without a label except in a toolbar, and
+then it has a tooltip and an accessible name.
+
+## 5. Components
+
+Both surfaces are built from this kit and nothing else. Each component lives
+once per surface (`web-dashboard/src/ui`, `desktop-agent-v2/renderer/src/ui`),
+has the same name and the same states, and has a rendering test.
+
+| Component | Rules |
+|---|---|
+| **Button** | Primary (filled, one per screen), secondary (outlined), quiet (text). Danger is red and never placed next to the primary action. A busy button keeps its width and says what is happening: "Saving…". |
+| **Field** | Label above, help below, error in place in `danger`. Validation runs when the person leaves the field, not while typing. |
+| **Select** | For up to 12 options; above that, a searchable list. |
+| **StatusPill** | Green / amber / red / blue with an icon and a word. Never colour alone. |
+| **Count** | A number with a label and a timestamp: `Undecided 1 742 · 4 s ago`. Animates from the previous value, once. |
+| **Progress** | For one thing with a known size: a card, a disk, an upload. Shows the number, not only the bar. |
+| **Banner** | For something the person must know before continuing. Sticky versions persist until dismissed. |
+| **Toast** | For confirmation of something just done. Bottom right on the dashboard, bottom centre in the agent. 4 s, no stacking of the same message. |
+| **EmptyState** | Says what this place is for and shows the action that fills it: "No cards yet. Insert a card to begin." |
+| **Table / List** | 50 rows a page; sticky header; a row's primary action appears at the end; the row is not clickable as a whole. |
+| **Board** | Cards in a grid, one per group or per editor: name, the counts that matter, one progress bar, the most urgent status. Sorted by "needs help" first, alphabetical within the same status. |
+| **Dialog** | For a decision that must be made now. Title says the decision; body says what happens; buttons name the outcome ("Clear card", "Keep clips"). |
+| **Stepper** | For the agent's first run and close-out. Shows the five steps, the current one, and what has been checked. |
+| **Skeleton** | The shape of the content while it loads. Never a spinner on a whole page. |
+| **Timestamp** | Relative while fresh ("4 s ago"), absolute in a tooltip. |
+| **InlineNotice** | For a row-level problem with its fix next to it. |
+
+## 6. Voice
+
+The system is a calm, competent colleague: warm, brief, never chummy, never
+stern. Written in English and ready for Kiswahili (decision D-13): all copy
+lives in message files, never in components.
+
+| Rule | Not this | This |
+|---|---|---|
+| Say what to do | "Error: card verification failed" | "This card could not be checked. Try another USB port, or ask your group leader." |
+| Name the thing | "Item updated" | "SD-014 is ready for the camera" |
+| Be exact | "Some clips failed" | "2 of 10 clips need another look" |
+| Never blame | "You forgot to name 6 clips" | "6 clips still need a name" |
+| Confirm, once | "Success! Operation completed successfully!" | "Saved" |
+| Ask plainly | "Are you sure?" | "Clear SD-014? The 10 copied clips stay on this computer and on the server." |
+| Offer the way out | "Sync failed" | "Sync paused. It continues on its own when the server is back." |
+| Respect the patient | "Asthma clip of Mary W." (in a list) | "Clip 3 · needs a name" |
+
+## 7. Keeping people engaged
+
+Engagement here is not games. It is the feeling of a day that moves: progress
+you can see, one clear next step, clean endings, and a team that notices.
+
+| # | Mechanic | Where | Rule |
+|---|---|---|---|
+| 1 | **My numbers, live** | Agent · Today; dashboard home | Every person sees their own counts at the top: for an editor *Loaded · Renamed · Undecided · On NAS*. People fix what they can see. |
+| 2 | **One next step** | Agent; Exceptions | The primary button is always the next thing to do: *Copy all* → *Clear card* → *Start tagging* → *Done*. When nothing is due, the button is absent and the screen says so: "All caught up." |
+| 3 | **Clean endings** | Agent | Each unit of work ends in a visible moment: "10 of 10 verified" with a check, "SD-014 is ready for the camera", "Synced" turning green clip by clip. The moment lasts under half a second and never blocks. |
+| 4 | **The day, in one line** | Agent | At the end of a session and at sign-out: "Today you loaded 30 clips and named 21. 9 are waiting for you." No score, no comparison with others. |
+| 5 | **A board that helps, not ranks** | Dashboard · Group board | Leaders see who needs help first. There is no leaderboard, in either direction: the work is careful and the footage is private, and a ranking rewards speed over care. |
+| 6 | **Nudge, kindly** | Exceptions | A leader's *Nudge* sends a fixed friendly message: "Hi Mary, 6 clips still need a name. Need a hand?" The editor can answer *Coming* or *Stuck, please call*. |
+| 7 | **Thanks** | Group board → agent | A leader can thank a person or a group from a row. The editor sees it in the agent: "Your group leader thanked the Alpha team." (Decision D-16.) |
+| 8 | **Milestones** | Agent, dashboard | At a round number for the meeting (10 000 clips on the server, all cards returned), a single quiet line in `highlight` for the day. No confetti, no sound by default. |
+| 9 | **The mascot as a quiet companion** | Agent | It shows state in its pose and speaks only when something changes (card ready, signed out, needs attention). It never covers content, never repeats itself, and can be switched off in Settings. (Decision D-14.) |
+| 10 | **Calm under pressure** | Everywhere | Red is reserved for "wrong now". During a busy hour the screen does not blink, bounce or stack alerts; new exceptions join the list in order. |
+
+What is deliberately left out: streaks, points, badges, public rankings, and
+any comparison between editors.
+
+## 8. Screens
+
+### 8.1 Dashboard
+
+Six groups, shown per role in this order. A group the role does not use is not
+shown.
+
+| Group | Screens | Who |
+|---|---|---|
+| **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Storage for backup, My day for an editor | All |
+| **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
+| **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
+| **Storage** | Coverage, Disks, Forecast | Admin, team lead, backup lead, backup |
+| **People** | Users, Groups, Shifts, Approvals | Those who manage them |
+| **System** | Devices, Activity, Audit, Reports, Settings | Admin; reports also team lead and group leader |
+
+Page templates, so that a new screen is assembled rather than invented:
+
+| Template | Made of |
+|---|---|
+| Board | Headline counts, then a grid of cards |
+| List | Filters that fit on one row, the list, pagination |
+| Detail | Title with status, the facts, a timeline, actions at the end |
+| Form | One column, grouped by meaning, primary action at the bottom right |
+| Settings | Sections with an explanation each; saved on change, confirmed by toast |
+
+### 8.2 Desktop agent
+
+| Screen | Purpose | Primary action |
+|---|---|---|
+| **First run** | The five-step wizard of 04 section 3 | Next |
+| **Today** | Card popup, copy progress, clear prompt, my numbers, "Start tagging" | The one thing due now |
+| **Tagging** | Player and form, clip n of m (04 section 7) | Save and next |
+| **Sync** | The queue with a position, a speed and a *Retry* per failed clip | Retry failed |
+| **Issues** | What needs the editor, with its fix | The fix |
+| **Settings** | Server, folder, language, start at login, diagnostics, mascot | — |
+| **Signed out** | Why, and the sign-in form | Sign in |
+
+The mascot bubble follows rule 9 above.
+
+### 8.3 Shared
+
+Sign-in, sign-out notice, forbidden, not found, server unreachable, maintenance.
+Each says what happened and what to do, in the voice of section 6, and keeps
+the product's header so the person knows where they are.
+
+## 9. States every screen designs
+
+A screen is not finished until all of these exist for it.
+
+| State | Rule |
+|---|---|
+| Loading | Skeleton in the shape of the content. Text if the wait may be long: "Reading the card… 4 of 10". |
+| First use | EmptyState with the action that fills it. |
+| No results | "No clips match these filters" with *Clear filters*. |
+| Error | What happened, what to do, *Try again*. The rest of the screen stays usable. |
+| Offline or stale | A banner at the top: "Showing the situation as of 14:02. Reconnecting…". Nothing pretends to be current. |
+| Not allowed | The control is not shown. If a person lands on a screen they may not use: "This page is for group leaders" and a way back. |
+| Partial | Done and not-done are shown side by side: "7 of 10 synced". |
+| Long content | Names truncate with the full value in a tooltip; numbers never truncate. |
+| Many rows | 50 a page, with search and filters that can be shared as a link. |
+
+## 10. Accessibility and speed
+
+- WCAG 2.1 AA: contrast (checked in CI), full keyboard use, a visible focus
+  ring, no information by colour or position alone.
+- Icon-only controls have a name. Every dialog takes focus and returns it.
+- Reduced motion is respected everywhere, including the "clean ending" moments.
+- Text can be enlarged to 200 % on the dashboard without loss.
+- The dashboard shows its shape within 1 s and its data within 3 s on the
+  venue's network; a list of 50 rows responds within 100 ms.
+- The agent window opens within 1 s and reacts within 100 ms.
+
+## 11. How it is built and in which order
+
+**Built**
+
+- `web-dashboard/tailwind.config.js` reads the tokens; `desktop-agent-v2/renderer/src/styles.css`
+  uses the same values as CSS variables. One source: `design/tokens.json`.
+- Components in `src/ui` on each surface, one rendering test each, plus a
+  contrast test and, from Phase 4, a Playwright screenshot comparison of the
+  five most used screens.
+- Copy in message files (`en`, `sw`), never inside components.
+- A developer-only **Gallery** page on the dashboard shows every component in
+  every state, so a change is seen before it reaches a screen.
+
+**Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
+
+| Phase | What becomes visible |
+|---|---|
+| 1 | Tokens, base components, the dashboard's layout and navigation per role, sign-in and the error pages. The whole dashboard takes on the new look. |
+| 2 | The agent: first run, Today, Sync, Settings, signed out. |
+| 3 | Tagging. |
+| 4 | Meeting headline, boards, exceptions, close-out; Users, Groups, Shifts and Approvals on the base components. |
+| 5 | Broadcast library. |
+| 6 | Storage and coverage. |
+| 7 | Remaining administration pages; screenshot checks for all key screens. |
+
+## 12. Decisions for the owner
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D-13 | Languages. English and Kiswahili from the start, or English first with Kiswahili added in a later phase? | English and Kiswahili for the agent from Phase 2 (the wizard already offers both); dashboard English first, Kiswahili in Phase 7. All copy is written so that adding a language needs no component change. |
+| D-14 | The mascot. | Keep it as the quiet companion of rule 9, off by default on shared computers and switchable in Settings. |
+| D-15 | Does an editor see their group's board? | No. An editor sees their own numbers. Group comparison is for leaders. |
+| D-16 | Thanks between leaders and editors. | Build it in Phase 4. It is small and it is the one social feature that carries no pressure. |
+| D-17 | Dark mode. | Not before Phase 7, and only if a pilot user asks for it. |
+
+## 13. Acceptance criteria
+
+| # | Criterion | Checked by |
+|---|---|---|
+| UX-1 | Every screen has one filled button and it is the next action | Review checklist per screen |
+| UX-2 | Every screen has all nine states of section 9 | Component tests and review |
+| UX-3 | Contrast of every text and status pair reaches 4.5 : 1 | Automated test in CI |
+| UX-4 | Every task in a role's row of section 3 can be completed with the keyboard alone | Manual test in each phase's review |
+| UX-5 | Each role lands on its own home screen and sees only its groups | Test on sign-in per role |
+| UX-6 | A number on a screen always says when it was true | Review checklist |
+| UX-7 | No screen shows a score, streak or ranking between people | Review checklist |
+| UX-8 | Sign-in to first useful screen within 3 s on the venue network | Measured in Phase 7 |
+| UX-9 | The Gallery page shows every component in every state | Test that fails when a component is missing |
+| UX-10 | Five pilot users per role complete the tasks of section 3 without help | UAT in Phase 7 |
