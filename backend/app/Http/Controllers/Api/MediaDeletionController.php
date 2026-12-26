@@ -12,6 +12,22 @@ use Illuminate\Http\Request;
 class MediaDeletionController extends Controller
 {
     /**
+     * Deleting clips is switched off until a verified copy elsewhere is
+     * confirmed for each clip; it returns in a later release.
+     */
+    private function deletionSwitchedOff(): ?JsonResponse
+    {
+        if (config('gate1.media_deletion_enabled')) {
+            return null;
+        }
+
+        return response()->json([
+            'error' => 'deletion_disabled',
+            'message' => "Deleting clips is switched off. Nothing is removed from editors' machines until a verified copy is confirmed elsewhere.",
+        ], 409);
+    }
+
+    /**
      * Get auto-delete settings for an event
      */
     public function getSettings(int $eventId): JsonResponse
@@ -54,6 +70,11 @@ class MediaDeletionController extends Controller
             'auto_delete_date' => 'nullable|date|after:today',
             'auto_delete_days_after_end' => 'nullable|integer|min:1|max:365',
         ]);
+
+        // Switching automatic deletion on is refused as well; switching it off is always allowed
+        if ($request->auto_delete_enabled && ($refusal = $this->deletionSwitchedOff())) {
+            return $refusal;
+        }
 
         $event = Event::findOrFail($eventId);
 
@@ -98,6 +119,11 @@ class MediaDeletionController extends Controller
             'device_id' => 'required|string',
         ]);
 
+        // Agents keep asking older servers for work; this one has none to give
+        if (! config('gate1.media_deletion_enabled')) {
+            return response()->json(['tasks' => [], 'count' => 0]);
+        }
+
         // Only get tasks for events that are CLOSED (end_date has passed)
         $tasks = MediaDeletionTask::where('device_id', $request->device_id)
             ->where('status', 'pending')
@@ -139,6 +165,10 @@ class MediaDeletionController extends Controller
             'error_message' => 'nullable|string',
         ]);
 
+        if ($refusal = $this->deletionSwitchedOff()) {
+            return $refusal;
+        }
+
         $task = MediaDeletionTask::where('id', $request->task_id)
             ->where('device_id', $request->device_id)
             ->firstOrFail();
@@ -171,6 +201,10 @@ class MediaDeletionController extends Controller
             'confirm' => 'required|boolean|accepted',
             'reason' => 'required|string|min:10',
         ]);
+
+        if ($refusal = $this->deletionSwitchedOff()) {
+            return $refusal;
+        }
 
         $event = Event::findOrFail($eventId);
 

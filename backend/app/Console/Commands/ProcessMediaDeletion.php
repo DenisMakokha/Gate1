@@ -18,6 +18,12 @@ class ProcessMediaDeletion extends Command
 
     public function handle(): int
     {
+        if (! config('gate1.media_deletion_enabled')) {
+            $this->info("Deleting clips from editors' machines is switched off; nothing to do.");
+
+            return self::SUCCESS;
+        }
+
         $this->info('Processing scheduled media deletions...');
 
         // Find events that should have their media deleted
@@ -32,7 +38,8 @@ class ProcessMediaDeletion extends Command
                     // Delete by days after event end
                     $q->whereNotNull('auto_delete_days_after_end')
                       ->whereNotNull('end_date')
-                      ->whereRaw('DATE_ADD(end_date, INTERVAL auto_delete_days_after_end DAY) <= ?', [now()->toDateString()]);
+                      // end_date plus that many days; written for PostgreSQL
+                      ->whereRaw("(end_date + (auto_delete_days_after_end || ' days')::interval) <= ?", [now()->toDateString()]);
                 });
             })
             ->get();
@@ -92,16 +99,12 @@ class ProcessMediaDeletion extends Command
         ]);
 
         // Log the deletion scheduling
-        AuditLog::create([
-            'action' => 'event.media_deletion_scheduled',
-            'model_type' => 'Event',
-            'model_id' => $event->id,
-            'new_values' => [
-                'total_media' => $mediaCount,
-                'tasks_created' => $tasksCreated,
-                'failed_count' => $failedCount,
-                'scheduled_deletion_datetime' => $deletionDateTime->toDateTimeString(),
-            ],
+        AuditLog::log('event.media_deletion_scheduled', null, 'Event', $event->id, null, [
+            'total_media' => $mediaCount,
+            'tasks_created' => $tasksCreated,
+            'failed_count' => $failedCount,
+            'scheduled_deletion_datetime' => $deletionDateTime->toDateTimeString(),
+            'by' => 'media:process-deletion',
         ]);
 
         // Send notification to admins
@@ -204,11 +207,12 @@ class ProcessMediaDeletion extends Command
     {
         try {
             $notificationService = app(PushNotificationService::class);
-            $notificationService->sendToAdmins(
-                'Media Auto-Deleted',
-                "Event '{$event->name}': {$deletedCount} media files automatically deleted for data protection.",
+            $notificationService->sendToUsers(
+                \App\Models\User::whereHas('roles', fn ($query) => $query->where('slug', 'admin'))->get()->all(),
+                'Media deletion scheduled',
+                "Event '{$event->name}': deletion of {$deletedCount} clips was scheduled for editors' machines.",
                 [
-                    'type' => 'media_auto_deleted',
+                    'type' => 'media_deletion_scheduled',
                     'event_id' => $event->id,
                     'deleted_count' => $deletedCount,
                     'failed_count' => $failedCount,

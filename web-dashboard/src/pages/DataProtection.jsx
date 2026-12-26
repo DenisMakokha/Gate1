@@ -3,22 +3,7 @@ import {
   Shield, Calendar, Trash2, AlertTriangle, CheckCircle, 
   Clock, Settings, RefreshCw, Info, Lock
 } from 'lucide-react';
-import axios from 'axios';
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
-
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: { 'Content-Type': 'application/json' },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+import { api } from '../services/api';
 
 export default function DataProtection() {
   const [events, setEvents] = useState([]);
@@ -42,7 +27,7 @@ export default function DataProtection() {
     try {
       setLoading(true);
       const response = await api.get('/media-deletion/status');
-      setEvents(response.data || []);
+      setEvents(Array.isArray(response) ? response : []);
     } catch (error) {
       console.error('Failed to load events:', error);
       setEvents([]);
@@ -56,9 +41,9 @@ export default function DataProtection() {
       const response = await api.get(`/media-deletion/event/${event.id}`);
       setSelectedEvent(event);
       setSettings({
-        auto_delete_enabled: response.data.auto_delete_enabled || false,
-        auto_delete_date: response.data.auto_delete_date || '',
-        auto_delete_days_after_end: response.data.auto_delete_days_after_end || '',
+        auto_delete_enabled: response.auto_delete_enabled || false,
+        auto_delete_date: response.auto_delete_date || '',
+        auto_delete_days_after_end: response.auto_delete_days_after_end || '',
       });
       setShowSettingsModal(true);
     } catch (error) {
@@ -74,7 +59,7 @@ export default function DataProtection() {
       loadEvents();
     } catch (error) {
       console.error('Failed to save settings:', error);
-      alert('Failed to save settings');
+      alert(error?.message || 'Failed to save settings');
     } finally {
       setSaving(false);
     }
@@ -97,7 +82,7 @@ export default function DataProtection() {
       loadEvents();
     } catch (error) {
       console.error('Failed to trigger deletion:', error);
-      alert('Failed to trigger deletion');
+      alert(error?.message || 'Failed to trigger deletion');
     } finally {
       setSaving(false);
     }

@@ -393,21 +393,12 @@ class MediaController extends Controller
             'reason' => 'nullable|string',
         ]);
 
-        // Create audit log entry
-        AuditLog::create([
-            'user_id' => $user->id,
-            'action' => 'media_playback',
-            'entity_type' => 'media',
-            'entity_id' => $media->id,
-            'details' => [
-                'media_id' => $media->media_id,
-                'filename' => $media->filename,
-                'source' => $request->input('source', 'unknown'),
-                'reason' => $request->input('reason', 'oversight'),
-                'user_role' => $user->roles->first()?->name ?? 'unknown',
-            ],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
+        // Who watched which clip is the record this system exists to keep
+        AuditLog::log('media.playback', $user, 'Media', $media->id, null, [
+            'media_id' => $media->media_id,
+            'filename' => $media->filename,
+            'source' => $request->input('source', $request->input('source_type', 'unknown')),
+            'reason' => $request->input('reason', 'oversight'),
         ]);
 
         return response()->json(['status' => 'logged', 'timestamp' => now()->toIso8601String()]);
@@ -430,20 +421,10 @@ class MediaController extends Controller
             return response()->json(['error' => 'Download not permitted'], 403);
         }
 
-        // Create audit log entry
-        AuditLog::create([
-            'user_id' => $user->id,
-            'action' => 'media_download',
-            'entity_type' => 'media',
-            'entity_id' => $media->id,
-            'details' => [
-                'media_id' => $media->media_id,
-                'filename' => $media->filename,
-                'source' => $request->input('source', 'unknown'),
-                'user_role' => $user->roles->first()?->name ?? 'unknown',
-            ],
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
+        AuditLog::log('media.download', $user, 'Media', $media->id, null, [
+            'media_id' => $media->media_id,
+            'filename' => $media->filename,
+            'source' => $request->input('source', 'unknown'),
         ]);
 
         return response()->json(['status' => 'logged', 'timestamp' => now()->toIso8601String()]);

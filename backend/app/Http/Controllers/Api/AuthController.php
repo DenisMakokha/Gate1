@@ -67,35 +67,6 @@ class AuthController extends Controller
         ]);
     }
 
-    public function register(Request $request): JsonResponse
-    {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
-            'phone' => 'nullable|string|max:20',
-        ]);
-
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'phone' => $request->phone,
-        ]);
-
-        AuditLog::log('user.register', $user, 'User', $user->id);
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'User registered successfully',
-            'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ],
-        ], 201);
-    }
-
     public function logout(): JsonResponse
     {
         $user = auth('api')->user();
