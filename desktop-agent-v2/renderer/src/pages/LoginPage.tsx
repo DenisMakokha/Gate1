@@ -5,6 +5,12 @@ type Props = {
   onDone: () => void;
 };
 
+// Why the server ended the last sign-in, in words the person can act on.
+function signedOutNotice(reason: string): string {
+  if (reason === 'account_not_active') return 'Your account was switched off. Contact your administrator.';
+  return 'Your session ended. Sign in again and your work continues where it stopped.';
+}
+
 export function LoginPage(props: Props) {
   const api = window.gate1;
 
@@ -99,6 +105,11 @@ export function LoginPage(props: Props) {
 
         {step === 'login' ? (
           <>
+            {props.coreStatus?.signedOutReason ? (
+              <div className="bannerInline" role="status" style={{ marginTop: 12 }}>
+                {signedOutNotice(props.coreStatus.signedOutReason)}
+              </div>
+            ) : null}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 20 }}>
               <input 
                 value={email} 

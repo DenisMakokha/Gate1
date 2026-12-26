@@ -20,7 +20,24 @@ export type OfflineQueueOptions = {
   maxBatch?: number;
   minBackoffMs?: number;
   maxBackoffMs?: number;
+  /**
+   * Whether the server's answer to an item means it will never be accepted,
+   * so that trying again is pointless. Such an item is dropped instead of
+   * being retried; anything else is retried until it goes through.
+   */
+  isFinalRejection?: (error: unknown) => boolean;
 };
+
+/**
+ * Whether an answer from the server means an item will never be accepted.
+ * Being signed out, being asked to wait, or a server that is struggling all
+ * pass, because those clear up by themselves.
+ */
+export function isFinalRejection(error: unknown): boolean {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 403 && status !== 429;
+}
 
 export class OfflineQueue {
   private filePath: string;
@@ -34,6 +51,7 @@ export class OfflineQueue {
   private saving = false;
   private savePending = false;
   private draining = false;
+  private isFinalRejection?: (error: unknown) => boolean;
 
   constructor(opts: OfflineQueueOptions) {
     this.filePath = path.join(opts.dir, opts.filename ?? 'offline-queue.json');
@@ -41,6 +59,7 @@ export class OfflineQueue {
     this.maxBatch = opts.maxBatch ?? 20;
     this.minBackoffMs = opts.minBackoffMs ?? 5_000;
     this.maxBackoffMs = opts.maxBackoffMs ?? 10 * 60_000;
+    this.isFinalRejection = opts.isFinalRejection;
   }
 
   async init(): Promise<void> {
@@ -98,8 +117,10 @@ export class OfflineQueue {
     nowMs?: () => number;
     maxProcessed?: number;
     timeBudgetMs?: number;
-  }): Promise<{ processed: number; remaining: number }> {
-    if (this.draining) return { processed: 0, remaining: this.items.length };
+    /** An item the server will never accept; it is not in the queue any more. */
+    onDropped?: (item: QueueItem, error: unknown) => void;
+  }): Promise<{ processed: number; remaining: number; dropped: number }> {
+    if (this.draining) return { processed: 0, remaining: this.items.length, dropped: 0 };
     this.draining = true;
 
     const nowMs = params.nowMs ?? (() => Date.now());
@@ -108,9 +129,10 @@ export class OfflineQueue {
     const timeBudgetMs = params.timeBudgetMs ?? 1500;
 
     try {
-      if (!params.isOnline()) return { processed: 0, remaining: this.items.length };
+      if (!params.isOnline()) return { processed: 0, remaining: this.items.length, dropped: 0 };
 
       let processed = 0;
+      let dropped = 0;
       const now = nowMs();
 
       // process in small batches for UI responsiveness (and time-bounded)
@@ -125,21 +147,29 @@ export class OfflineQueue {
           // remove on success
           this.items = this.items.filter(i => i.id !== item.id);
           processed++;
-        } catch {
-          // schedule retry
+        } catch (error) {
           item.attempts += 1;
-          const backoff = this.computeBackoffMs(item.attempts);
-          item.nextAttemptAt = nowMs() + backoff;
+
+          if (this.isFinalRejection?.(error)) {
+            // The server will never take this item; keeping it would retry it forever
+            this.items = this.items.filter(i => i.id !== item.id);
+            dropped++;
+            params.onDropped?.(item, error);
+          } else {
+            // schedule retry
+            const backoff = this.computeBackoffMs(item.attempts);
+            item.nextAttemptAt = nowMs() + backoff;
+          }
         }
       }
 
-      if (processed > 0) {
+      if (processed > 0 || dropped > 0) {
         await this.saveNow();
       } else {
         this.scheduleSave();
       }
 
-      return { processed, remaining: this.items.length };
+      return { processed, remaining: this.items.length, dropped };
     } finally {
       this.draining = false;
     }

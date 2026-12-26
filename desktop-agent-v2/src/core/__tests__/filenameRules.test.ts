@@ -1,5 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import { validateFilename } from '../filenameRules';
+import { parseFilenameDetails, validateFilename } from '../filenameRules';
+
+// The same rule the server applies: the last three parts are the age, the
+// condition and the region, and everything before them is the name.
+describe('parseFilenameDetails', () => {
+  it('reads a complete name', () => {
+    expect(parseFilenameDetails('MARY_WANJIKU_34_ASTHMA_NAIROBI.mp4')).toEqual({
+      fullName: 'MARY WANJIKU',
+      age: 34,
+      condition: 'ASTHMA',
+      region: 'NAIROBI',
+    });
+  });
+
+  it('reads a name made of a single word', () => {
+    expect(parseFilenameDetails('JOHN_61_HYPERTENSION_KISUMU.mov')).toEqual({
+      fullName: 'JOHN',
+      age: 61,
+      condition: 'HYPERTENSION',
+      region: 'KISUMU',
+    });
+  });
+
+  it('reads a name of three words', () => {
+    expect(parseFilenameDetails('PETER_KAMAU_MBUGUA_45_DIABETES_MOMBASA.mp4').fullName).toBe('PETER KAMAU MBUGUA');
+  });
+
+  it('finds no details in a name that was never renamed', () => {
+    expect(parseFilenameDetails('FILE0001.MP4')).toEqual({ fullName: null, age: null, condition: null, region: null });
+  });
+
+  it('leaves the age out when it is not a number', () => {
+    const details = parseFilenameDetails('JOHN_DOE_ABC_ASTHMA_NAIROBI.mp4');
+
+    expect(details.age).toBeNull();
+    expect(details.fullName).toBe('JOHN DOE');
+  });
+
+  it('leaves the age out when it is not a plausible age', () => {
+    expect(parseFilenameDetails('JOHN_99999_ASTHMA_NAIROBI.mp4').age).toBeNull();
+  });
+});
 
 // Convention: FULLNAME_AGE_CONDITION_REGION. The name may contain several parts.
 describe('validateFilename', () => {

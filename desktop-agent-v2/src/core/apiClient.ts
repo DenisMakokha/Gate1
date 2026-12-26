@@ -1,4 +1,4 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosAdapter, AxiosInstance } from 'axios';
 
 export type LoginResponse = {
   status: 'success';
@@ -18,12 +18,61 @@ export type LoginResponse = {
 export class ApiClient {
   private client: AxiosInstance;
 
-  constructor(private baseUrl: string) {
+  /**
+   * Set by the app: replaces the sign-in token when the server refuses the
+   * one a request was sent with. Resolves false when the person has to sign
+   * in again.
+   */
+  renewToken: (() => Promise<boolean>) | null = null;
+
+  constructor(private baseUrl: string, adapter?: AxiosAdapter) {
     this.client = axios.create({
       baseURL: baseUrl,
       timeout: 30000,
       headers: { 'Content-Type': 'application/json' },
+      ...(adapter ? { adapter } : {}),
     });
+
+    this.client.interceptors.response.use(undefined, (error) => this.retryWithRenewedToken(error));
+  }
+
+  /**
+   * Asks the server for a new token in place of this one, which may already
+   * have run out. Throws when the server refuses it or cannot be reached.
+   */
+  async renewSignIn(current: string): Promise<{ token: string; expires_in: number }> {
+    const res = await this.client.post(
+      '/auth/refresh',
+      {},
+      { headers: { Authorization: `Bearer ${current}` } },
+    );
+
+    return res.data.authorization;
+  }
+
+  /**
+   * A request the server refused because of its token is sent once more with
+   * a new token. Signing in and renewing are never retried.
+   */
+  private async retryWithRenewedToken(error: any): Promise<unknown> {
+    const config = error?.config;
+    const status = error?.response?.status;
+    const isSignInCall = /\/auth\/(login|refresh)$/.test(String(config?.url));
+
+    if (status !== 401 || !this.renewToken || config?.gate1Retried || isSignInCall) {
+      throw error;
+    }
+
+    config.gate1Retried = true;
+
+    if (!(await this.renewToken())) throw error;
+
+    config.headers = {
+      ...(config.headers ?? {}),
+      Authorization: this.client.defaults.headers.common.Authorization,
+    };
+
+    return this.client.request(config);
   }
 
   async getSdCard(hardwareId: string): Promise<any> {
@@ -185,37 +234,6 @@ export class ApiClient {
 
   async userHeartbeat(payload: { activity?: string }): Promise<any> {
     const res = await this.client.post('/users/heartbeat', payload);
-    return res.data;
-  }
-
-  // Media Deletion / Data Protection
-  async getPendingDeletionTasks(deviceId: string): Promise<{
-    tasks: Array<{
-      id: number;
-      event_id: number;
-      event_name: string;
-      media_id: number;
-      file_path: string;
-      filename: string;
-      file_size: number;
-      checksum: string;
-      scheduled_at: string;
-    }>;
-    count: number;
-  }> {
-    const res = await this.client.get('/media-deletion/pending-tasks', {
-      params: { device_id: deviceId },
-    });
-    return res.data;
-  }
-
-  async reportDeletionTaskCompletion(payload: {
-    task_id: number;
-    device_id: string;
-    status: 'completed' | 'failed';
-    error_message?: string;
-  }): Promise<any> {
-    const res = await this.client.post('/media-deletion/report-completion', payload);
     return res.data;
   }
 

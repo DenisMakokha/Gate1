@@ -33,6 +33,10 @@ export type Gate1LocalState = {
   lastKnownActiveEventId?: number | null;
   lastKnownActiveEventAtIso?: string | null;
   lastBackupSummary?: unknown;
+  /** How long a sign-in token lasts, in seconds, as the server reported it. */
+  tokenLifetimeSec?: number;
+  /** Why the server ended the last sign-in, until the person signs in again. */
+  signedOutReason?: string | null;
 };
 
 export const store = new Store<Gate1LocalState>({

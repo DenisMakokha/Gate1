@@ -5,6 +5,38 @@ export type FilenameValidation = {
   issues: string[];
 };
 
+export type FilenameDetails = {
+  fullName: string | null;
+  age: number | null;
+  condition: string | null;
+  region: string | null;
+};
+
+/**
+ * Reads a person's details out of a name shaped FULLNAME_AGE_CONDITION_REGION,
+ * the same way the server reads it. The name may hold several parts, so the
+ * last three parts are the age, the condition and the region:
+ * MARY_WANJIKU_34_ASTHMA_NAIROBI.
+ */
+export function parseFilenameDetails(filename: string): FilenameDetails {
+  const base = path.basename(filename, path.extname(filename));
+  const parts = base.split('_').filter(Boolean);
+
+  if (parts.length < 4) {
+    return { fullName: null, age: null, condition: null, region: null };
+  }
+
+  const agePart = parts[parts.length - 3];
+  const age = /^\d+$/.test(agePart) ? Number(agePart) : null;
+
+  return {
+    fullName: parts.slice(0, parts.length - 3).join(' '),
+    age: age !== null && age <= 200 ? age : null,
+    condition: parts[parts.length - 2],
+    region: parts[parts.length - 1],
+  };
+}
+
 export function validateFilename(filename: string): FilenameValidation {
   const issues: string[] = [];
 

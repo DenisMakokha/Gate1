@@ -11,6 +11,8 @@ import { store } from './core/store';
 import { getOrCreateDeviceId } from './core/deviceId';
 import { ApiClient } from './core/apiClient';
 import { clearToken, getToken, isTokenExpired, setToken } from './core/secureToken';
+import { TokenRefresher, classifyRenewalError, type TokenState } from './core/tokenRefresh';
+import { isFinalRejection } from './core/offlineQueue';
 import { OfflineQueue } from './core/offlineQueue';
 import { AuditLogger } from './core/auditLogger';
 import { ConnectivityMonitor } from './core/connectivityMonitor';
@@ -20,7 +22,8 @@ import { SnapshotEngine, type SnapshotResult, type SnapshotProgress } from './co
 import { computeDeleteAtIso, decryptPolicy, encryptPolicy, type EventPolicy } from './core/policyCache';
 import { ProgressReporter } from './core/progressReporter';
 import { CopyObserver, type CopyCandidate } from './core/copyObserver';
-import { validateFilename } from './core/filenameRules';
+import { parseFilenameDetails, validateFilename } from './core/filenameRules';
+import { summarizeBatchSync } from './core/mediaSync';
 import { DuplicationIndex } from './core/duplicationIndex';
 import { BackupEngine, type BackupFileError, type BackupProgress } from './core/backupEngine';
 import { IssueEngine, type Issue } from './core/issueEngine';
@@ -36,7 +39,6 @@ let heartbeatTimer: NodeJS.Timeout | null = null;
 let queueDrainTimer: NodeJS.Timeout | null = null;
 let configRefreshTimer: NodeJS.Timeout | null = null;
 let streamTunnelTimer: NodeJS.Timeout | null = null;
-let mediaDeletionTimer: NodeJS.Timeout | null = null;
 let streamTunnelWs: WebSocket | null = null;
 let streamTunnelWsReconnectTimer: NodeJS.Timeout | null = null;
 let streamTunnelWsConnected = false;
@@ -50,6 +52,7 @@ let mascotMode: MascotMode = 'idle';
 
 let offlineQueue: OfflineQueue;
 let audit: AuditLogger;
+let tokenRefresher: TokenRefresher;
 let connectivity: ConnectivityMonitor;
 let lastQueueDrainAtIso: string | null = null;
 let lastOnline: boolean | null = null;
@@ -146,128 +149,6 @@ let lastAuthOk = false;
 let lastMascotNet: boolean | null = null;
 let lastMascotLive = false;
 let lastNetBubbleAtMs = 0;
-
-// Media Deletion / Data Protection
-async function checkAndProcessMediaDeletion(): Promise<void> {
-  const tokenData = await getToken();
-  if (!tokenData || isTokenExpired(tokenData.expiryIso)) {
-    return; // Not authenticated
-  }
-
-  const ping = connectivity.getSnapshot();
-  if (!ping.online) {
-    return; // Offline, will retry later
-  }
-
-  const currentDeviceId = getOrCreateDeviceId();
-  try {
-    const response = await api.getPendingDeletionTasks(currentDeviceId);
-    if (!response.tasks || response.tasks.length === 0) {
-      return; // No pending tasks
-    }
-
-    audit.info('media_deletion.tasks_received', { count: response.count });
-
-    for (const task of response.tasks) {
-      try {
-        await processMediaDeletionTask(task);
-      } catch (err) {
-        audit.warn('media_deletion.task_failed', { 
-          taskId: task.id, 
-          error: (err as Error)?.message 
-        });
-      }
-    }
-  } catch (err) {
-    // Silently fail - will retry on next interval
-    audit.warn('media_deletion.check_failed', { error: (err as Error)?.message });
-  }
-}
-
-async function processMediaDeletionTask(task: {
-  id: number;
-  event_id: number;
-  event_name: string;
-  media_id: number;
-  file_path: string;
-  filename: string;
-  file_size: number;
-  checksum: string;
-  scheduled_at: string;
-}): Promise<void> {
-  const fs = await import('fs/promises');
-  const path = await import('path');
-
-  audit.info('media_deletion.processing', { 
-    taskId: task.id, 
-    filename: task.filename,
-    eventName: task.event_name 
-  });
-
-  // Get watched folders from config
-  const cfg = store.get('config');
-  const watchedFolders: string[] = cfg?.watchedFolders ?? [];
-
-  let deleted = false;
-  let errorMessage: string | null = null;
-
-  // Search for the file in watched folders
-  for (const folder of watchedFolders) {
-    try {
-      // Try direct path first
-      const directPath = path.join(folder, task.filename);
-      try {
-        await fs.access(directPath);
-        await fs.unlink(directPath);
-        audit.info('media_deletion.file_deleted', { path: directPath, taskId: task.id });
-        deleted = true;
-        break;
-      } catch {
-        // File not at direct path, try searching subdirectories
-      }
-
-      // Search in subdirectories (one level deep)
-      const entries = await fs.readdir(folder, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isDirectory()) {
-          const subPath = path.join(folder, entry.name, task.filename);
-          try {
-            await fs.access(subPath);
-            await fs.unlink(subPath);
-            audit.info('media_deletion.file_deleted', { path: subPath, taskId: task.id });
-            deleted = true;
-            break;
-          } catch {
-            // Not found in this subdirectory
-          }
-        }
-      }
-      if (deleted) break;
-    } catch (err) {
-      errorMessage = (err as Error)?.message ?? 'Unknown error';
-    }
-  }
-
-  // Report completion to server
-  const currentDeviceId = getOrCreateDeviceId();
-  try {
-    await api.reportDeletionTaskCompletion({
-      task_id: task.id,
-      device_id: currentDeviceId,
-      status: deleted ? 'completed' : 'failed',
-      error_message: deleted ? undefined : (errorMessage ?? 'File not found in watched folders'),
-    });
-    audit.info('media_deletion.reported', { 
-      taskId: task.id, 
-      status: deleted ? 'completed' : 'failed' 
-    });
-  } catch (err) {
-    audit.warn('media_deletion.report_failed', { 
-      taskId: task.id, 
-      error: (err as Error)?.message 
-    });
-  }
-}
 
 type BackupHashScanCache = {
   key: string;
@@ -689,20 +570,13 @@ function inferMediaTypeFromFilename(filename: string): 'before' | 'after' {
 }
 
 function parseFilenameMetadata(filename: string): { full_name?: string; age?: number; condition?: string; region?: string } {
-  const base = path.basename(filename, path.extname(filename));
-  const parts = base.split('_').filter(Boolean);
-
-  // Expected: FULLNAME_AGE_CONDITION_REGION (per agent config)
-  if (parts.length < 4) return {};
-
-  const [fullName, ageRaw, condition, region] = parts;
-  const age = Number(ageRaw);
+  const details = parseFilenameDetails(filename);
 
   return {
-    full_name: fullName ? String(fullName) : undefined,
-    age: Number.isFinite(age) ? age : undefined,
-    condition: condition ? String(condition) : undefined,
-    region: region ? String(region) : undefined,
+    full_name: details.fullName ?? undefined,
+    age: details.age ?? undefined,
+    condition: details.condition ?? undefined,
+    region: details.region ?? undefined,
   };
 }
 
@@ -745,6 +619,9 @@ async function flushMediaBatch(reason: 'timer' | 'full' | 'session_end' | 'shutd
   clearMediaBatchTimer();
   if (!mediaBatch.length || !mediaBatchCtx) return;
 
+  // A token that is due is replaced first, so that the batch is not held back for an hour
+  await tokenRefresher.ensureFresh();
+
   const tokenData = await getToken();
   if (!tokenData || isTokenExpired(tokenData.expiryIso)) return;
 
@@ -768,8 +645,21 @@ async function flushMediaBatch(reason: 'timer' | 'full' | 'session_end' | 'shutd
   }
 
   try {
-    await api.request({ method: 'POST', url: '/media/batch-sync', data: payload, timeoutMs: 30000 });
-    audit.info('media.batch_sync_sent', { reason, batchSize, eventId: mediaBatchCtx.eventId });
+    const response = await api.request({ method: 'POST', url: '/media/batch-sync', data: payload, timeoutMs: 30000 });
+    const outcome = summarizeBatchSync(response);
+    audit.info('media.batch_sync_sent', {
+      reason,
+      batchSize,
+      eventId: mediaBatchCtx.eventId,
+      saved: outcome.saved,
+      duplicates: outcome.duplicates,
+      flagged: outcome.flagged.length,
+      notRecorded: outcome.notRecorded.length,
+    });
+    // A file the server did not record is invisible to everyone who reviews footage
+    for (const file of outcome.notRecorded) {
+      audit.warn('media.file_not_recorded', { eventId: mediaBatchCtx.eventId, filename: file.filename, message: file.message });
+    }
   } catch (e: any) {
     offlineQueue.enqueue({ endpoint: '/media/batch-sync', method: 'POST', payload });
     audit.warn('media.batch_sync_failed_queued', {
@@ -789,6 +679,7 @@ async function queueMediaForBatch(params: {
   createdAtIso?: string | null;
 }): Promise<void> {
   const agentId = store.get('agentId');
+  await tokenRefresher.ensureFresh();
   const tokenData = await getToken();
   if (!agentId || !tokenData || isTokenExpired(tokenData.expiryIso)) return;
 
@@ -2095,6 +1986,19 @@ async function drainQueueOnce(): Promise<void> {
     isOnline: () => true,
     maxProcessed: 20,
     timeBudgetMs: 1200,
+    onDropped: (item, error) => {
+      const status = (error as any)?.response?.status ?? null;
+      audit.warn('queue.item_dropped', { endpoint: item.endpoint, id: item.id, attempts: item.attempts, status });
+
+      // Clips the server will never take are invisible to everyone who reviews footage
+      if (item.endpoint === '/media/batch-sync') {
+        mainWindow?.webContents?.send('ui:toast', {
+          kind: 'error',
+          title: 'Some clips were not registered',
+          message: 'Reviewers cannot see them. Copy them in again, or report this to your team lead.',
+        });
+      }
+    },
     send: async (item) => {
       const res = await api.request({
         method: item.method,
@@ -2281,10 +2185,69 @@ function ensureTray() {
   });
 }
 
+/**
+ * Keeps a sign-in token where the rest of the agent finds it: in the system
+ * keychain, with its life, and in the header of every request.
+ */
+async function keepSignIn(state: TokenState): Promise<void> {
+  await setToken(state.token, new Date(state.expiresAtMs).toISOString());
+  store.set('tokenLifetimeSec', Math.round(state.lifetimeMs / 1000));
+  api.setToken(state.token);
+}
+
+/**
+ * The server will not take this sign-in any more, so nothing can be sent
+ * until the person signs in again. They are told in the window and by the
+ * mascot, which is visible even when the window is closed.
+ */
+async function endSignIn(reason: string): Promise<void> {
+  await clearToken();
+  api.setToken(null);
+  lastAuthOk = false;
+  updateMascotConnectivity();
+  // Kept until the person signs in again, so the window can say why whenever it is opened
+  store.set('signedOutReason', reason);
+  audit.warn('auth.signed_out', { reason });
+  showMessageBubble('Signed out', 'Open Gate 1 to sign in again.', 8000);
+}
+
 async function initCore() {
   // Locked to production API.
   // We keep config storage for future staging/dev, but v2 Windows-first is pinned to production.
   api = new ApiClient(DEFAULT_API_URL);
+
+  // The sign-in token is replaced before it runs out, and once more when the
+  // server refuses it, so that a session in progress never stops syncing.
+  tokenRefresher = new TokenRefresher({
+    read: async () => {
+      const saved = await getToken();
+      if (!saved) return null;
+
+      return {
+        token: saved.token,
+        expiresAtMs: Date.parse(saved.expiryIso),
+        lifetimeMs: (store.get('tokenLifetimeSec') ?? 3600) * 1000,
+      };
+    },
+    renew: async (token) => {
+      try {
+        const authorization = await api.renewSignIn(token);
+
+        audit.info('auth.token_renewed', { expiresInSec: authorization.expires_in });
+
+        return {
+          token: authorization.token,
+          expiresAtMs: Date.now() + authorization.expires_in * 1000,
+          lifetimeMs: authorization.expires_in * 1000,
+        };
+      } catch (err: any) {
+        return classifyRenewalError(err);
+      }
+    },
+    save: (state) => keepSignIn(state),
+    signedOut: (reason) => endSignIn(reason),
+  });
+  api.renewToken = () => tokenRefresher.afterUnauthorized();
 
   // Force persisted config apiUrl back to production if it drifted.
   const cfg = store.get('config');
@@ -2310,7 +2273,7 @@ async function initCore() {
   const dataDir = path.join(app.getPath('userData'), 'data');
   audit = new AuditLogger({ dir: dataDir });
   await audit.init();
-  offlineQueue = new OfflineQueue({ dir: dataDir });
+  offlineQueue = new OfflineQueue({ dir: dataDir, isFinalRejection });
   await offlineQueue.init();
 
   dupIndex = new DuplicationIndex({ dir: dataDir });
@@ -2803,21 +2766,31 @@ async function initCore() {
     copyObserver.start(cfg?.watchedFolders ?? []);
   }
 
+  // A saved sign-in is picked up again. One that ran out while the agent was
+  // closed is exchanged for a new one when the server can be reached.
   const saved = await getToken();
-  if (saved && !isTokenExpired(saved.expiryIso)) {
+  if (saved) {
     api.setToken(saved.token);
-    lastAuthOk = !!store.get('agentId');
-    audit.info('auth.token_restored', { expiresAt: saved.expiryIso });
-  } else if (saved) {
-    await clearToken();
-    api.setToken(null);
-    lastAuthOk = false;
-    audit.warn('auth.token_expired_cleared');
+
+    if (await tokenRefresher.ensureFresh()) {
+      lastAuthOk = !!store.get('agentId');
+      audit.info('auth.token_restored', { expiresAt: (await getToken())?.expiryIso ?? null });
+    } else if (await getToken()) {
+      // Still signed in, but the server could not be reached; the next heartbeat tries again
+      lastAuthOk = false;
+      audit.warn('auth.token_restore_pending', { reason: 'server_unreachable' });
+    } else {
+      lastAuthOk = false;
+      audit.warn('auth.token_expired_cleared');
+    }
   }
 
   // Heartbeat loop (only when authenticated and registered)
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = setInterval(async () => {
+    // The sign-in token is replaced here once it is past half its life
+    await tokenRefresher.ensureFresh();
+
     const agentId = store.get('agentId');
     const tokenData = await getToken();
 
@@ -2927,19 +2900,11 @@ async function initCore() {
     void refreshActiveEventSummary();
   }, 5 * 60_000);
 
-  // Media deletion check loop (every 5 minutes)
-  if (mediaDeletionTimer) clearInterval(mediaDeletionTimer);
-  mediaDeletionTimer = setInterval(() => {
-    void checkAndProcessMediaDeletion();
-  }, 5 * 60_000);
 
   // initial best-effort refresh (do not block startup)
   void refreshAgentConfig();
   void refreshActiveEventSummary();
-  
-  // Initial media deletion check (delayed to allow auth to complete)
-  setTimeout(() => void checkAndProcessMediaDeletion(), 30_000);
-}
+  }
 
 function registerIpc() {
   ipcMain.handle('ui:pick-folder', async () => {
@@ -3001,6 +2966,7 @@ function registerIpc() {
       agentId: store.get('agentId') || null,
       hasToken: !!token,
       tokenExpired: token ? isTokenExpired(token.expiryIso) : null,
+      signedOutReason: store.get('signedOutReason') ?? null,
       online: ping.online,
       latencyMs: ping.latencyMs,
       lastPingAtIso: ping.checkedAtIso,
@@ -3775,9 +3741,14 @@ function registerIpc() {
       try {
         const res = await api.login(email, password);
 
-        const expiryIso = new Date(Date.now() + res.authorization.expires_in * 1000).toISOString();
-        await setToken(res.authorization.token, expiryIso);
-        api.setToken(res.authorization.token);
+        const expiresAtMs = Date.now() + res.authorization.expires_in * 1000;
+        await keepSignIn({
+          token: res.authorization.token,
+          expiresAtMs,
+          lifetimeMs: res.authorization.expires_in * 1000,
+        });
+        const expiryIso = new Date(expiresAtMs).toISOString();
+        store.set('signedOutReason', null);
         lastAuthOk = true; // User has valid token after login
         updateMascotConnectivity();
         audit.info('auth.login_success', { userId: res.user.id, expiresAt: expiryIso });
