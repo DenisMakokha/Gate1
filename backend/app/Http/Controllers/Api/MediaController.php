@@ -173,8 +173,17 @@ class MediaController extends Controller
         $details = ClipName::read($file['filename']);
         $parseResult = ClipName::review($file['filename']);
 
+        $mediaId = 'MED-' . Str::random(8);
+
         $media = Media::create([
-            'media_id' => 'MED-' . Str::random(8),
+            'media_id' => $mediaId,
+            // The short tag every later file name of this clip ends with
+            'clip_tag' => strtoupper(substr($mediaId, 4)),
+            // Indexed by an agent that does not upload files: it stays out of the counts of the upload flow
+            'ingest_state' => Media::LEGACY,
+            'tag_status' => Media::LEGACY,
+            'storage_state' => Media::LEGACY,
+            'proxy_state' => Media::PROXY_NOT_NEEDED,
             'filename' => $file['filename'],
             'original_filename' => $file['filename'],
             'file_path' => $file['original_path'],

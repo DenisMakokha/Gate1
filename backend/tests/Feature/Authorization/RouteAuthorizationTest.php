@@ -17,7 +17,7 @@ use Tests\ApiTestCase;
  */
 class RouteAuthorizationTest extends ApiTestCase
 {
-    private const ROLES = ['admin', 'team-lead', 'group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'editor'];
+    private const ROLES = ['admin', 'team-lead', 'group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'editor', 'broadcast'];
 
     /** Reachable without signing in. */
     private const PUBLIC_URIS = [

@@ -24,12 +24,43 @@ class CameraSession extends Model
         'removal_decision',
         'started_at',
         'ended_at',
+        'agent_id',
+        'state',
+        'bytes_total',
+        'bytes_copied',
+        'files_verified',
+        'files_failed',
+        'files_unreadable',
+        'completed_at',
+        'card_cleared_at',
     ];
+
+    /** How a copy session went. Sessions that predate this are legacy. */
+    public const STATE_ACTIVE = 'active';
+    public const STATE_PAUSED_CARD_REMOVED = 'paused_card_removed';
+    public const STATE_COMPLETED = 'completed';
+    public const STATE_PARTIAL = 'partial';
+    public const STATE_FAILED = 'failed';
+    public const STATE_CANCELLED = 'cancelled';
+    public const STATE_LEGACY = 'legacy';
 
     protected $casts = [
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'card_cleared_at' => 'datetime',
     ];
+
+    public function agent()
+    {
+        return $this->belongsTo(Agent::class);
+    }
+
+    /** Sessions of the upload flow only. */
+    public function scopeWhereNotLegacy($query)
+    {
+        return $query->where('state', '<>', self::STATE_LEGACY);
+    }
 
     public function event()
     {

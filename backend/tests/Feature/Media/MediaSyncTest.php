@@ -43,6 +43,23 @@ class MediaSyncTest extends ApiTestCase
         $this->assertSame(1, AuditLog::where('action', 'media.sync')->where('target_id', $media->id)->count());
     }
 
+    public function test_a_clip_registered_here_is_set_aside_from_the_upload_flow(): void
+    {
+        $event = $this->createEvent();
+        $this->actingAsRole('editor');
+
+        $response = $this->postJson('/api/media/sync', $this->singleFile($event, 'MARY_WANJIKU_34_ASTHMA_NAIROBI.mp4'));
+
+        $response->assertOk()->assertJsonPath('status', 'synced');
+
+        $clip = Media::where('media_id', $response->json('media_id'))->firstOrFail();
+
+        // This agent does not upload files, so none of its clips may count as waiting
+        $this->assertTrue($clip->isLegacy());
+        $this->assertSame(strtoupper(substr($clip->media_id, 4)), $clip->clip_tag);
+        $this->assertSame(0, Media::whereNotLegacy()->count());
+    }
+
     public function test_the_details_are_read_from_the_file_name_and_not_taken_from_the_caller(): void
     {
         $event = $this->createEvent();

@@ -103,6 +103,15 @@ class RoleSeeder extends Seeder
                     'dashboard.backup',
                 ],
             ],
+            [
+                'name' => 'Broadcast',
+                'slug' => 'broadcast',
+                'description' => 'Chooses and takes clips that may be broadcast. Sees only the fields a broadcast may show.',
+                'permissions' => [
+                    'broadcast.view', 'broadcast.flag', 'broadcast.export',
+                    'dashboard.broadcast',
+                ],
+            ],
         ];
 
         foreach ($roles as $roleData) {

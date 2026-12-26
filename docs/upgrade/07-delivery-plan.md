@@ -241,3 +241,12 @@ Recorded so the next phase starts from what is true, not from what was planned.
 | 0.6 | The first CI run needs a push, and branch protection and making the repository private are things only the owner can do. PostgreSQL 15 could not be pulled on the implementing machine (registry unreachable); the local runs were on PostgreSQL 16, and the first CI run on 15 is the proof. |
 | For the owner | `gate1:seeded-accounts` finds the eight accounts the first setup created with a known password and can switch them off, refusing to switch off the last administrator. `docs/DEVELOPMENT.md` holds the release and rollback steps. |
 | Carried to Phase 1 | The token deny-list lives in the Redis cache, which is configured to evict any key under memory pressure and is cleared by the deployment's last step; it needs a store of its own. |
+
+## 9. Progress
+
+A slice is listed here when its commit is on the branch.
+
+| Slice | Branch | What was decided while implementing |
+|---|---|---|
+| Phase 0, all | `phase-0-stabilize` | Section 8 |
+| 1.3 Schema | `phase-1-storage-core` | Rows that predate the schema are set aside: clips and sessions are `legacy`, devices already in use are approved, meetings that predate close-out are closed. Clips registered through the older agent's sync routes are `legacy` as well, because their files never reach the server. Hash and token columns are plain strings: PostgreSQL's `char(64)` pads a shorter value, which let a quick hash pass as a full one. |

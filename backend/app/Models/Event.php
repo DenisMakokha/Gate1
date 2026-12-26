@@ -24,7 +24,20 @@ class Event extends Model
         'auto_delete_days_after_end',
         'media_deleted_at',
         'deletion_reason',
+        'timezone',
+        'closeout_state',
+        'closeout_started_at',
+        'closed_at',
+        'closed_by',
+        'upload_untagged_allowed',
     ];
+
+    /** Close-out of a meeting: who has not finished, and whether it may close. */
+    public const CLOSEOUT_NOT_STARTED = 'not_started';
+    public const CLOSEOUT_OPEN = 'open';
+    public const CLOSEOUT_IN_PROGRESS = 'in_progress';
+    public const CLOSEOUT_READY = 'ready';
+    public const CLOSEOUT_CLOSED = 'closed';
 
     protected $appends = ['event_code'];
 
@@ -34,6 +47,9 @@ class Event extends Model
         'auto_delete_date' => 'date',
         'auto_delete_enabled' => 'boolean',
         'media_deleted_at' => 'datetime',
+        'closeout_started_at' => 'datetime',
+        'closed_at' => 'datetime',
+        'upload_untagged_allowed' => 'boolean',
     ];
 
     /** The screens and the exports call the meeting's code "event_code". */

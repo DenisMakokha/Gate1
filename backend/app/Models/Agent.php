@@ -30,7 +30,35 @@ class Agent extends Model
         'clips_renamed_total',
         'clips_backed_up_total',
         'metrics_date',
+        'device_type',
+        'enrollment_state',
+        'enrolled_by',
+        'approved_by',
+        'approved_at',
+        'revoked_at',
+        'revoke_reason',
+        'last_ip',
+        'os_version',
+        'app_version',
+        'working_root',
+        'disk_type',
+        'free_disk_mb',
+        'encryption_enabled',
+        'pinned_ca_fp',
     ];
+
+    /** A device that copies cards, or a backup station. */
+    public const TYPE_EDITOR = 'editor';
+    public const TYPE_BACKUP_STATION = 'backup_station';
+
+    /** A device joins by enrolling; a revoked device is refused from then on. */
+    public const ENROLLMENT_PENDING = 'pending';
+    public const ENROLLMENT_APPROVED = 'approved';
+    public const ENROLLMENT_REVOKED = 'revoked';
+
+    public const DISK_SSD = 'ssd';
+    public const DISK_HDD = 'hdd';
+    public const DISK_UNKNOWN = 'unknown';
 
     protected $hidden = [
         'token',
@@ -40,7 +68,15 @@ class Agent extends Model
         'watched_folders' => 'array',
         'last_seen_at' => 'datetime',
         'metrics_date' => 'date',
+        'approved_at' => 'datetime',
+        'revoked_at' => 'datetime',
+        'encryption_enabled' => 'boolean',
     ];
+
+    public function isEnrolled(): bool
+    {
+        return $this->enrollment_state === self::ENROLLMENT_APPROVED;
+    }
 
     public function user()
     {
