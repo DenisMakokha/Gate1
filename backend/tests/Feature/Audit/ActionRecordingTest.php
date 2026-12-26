@@ -68,6 +68,29 @@ class ActionRecordingTest extends ApiTestCase
         $this->get('/api/export/backup-report')->assertStatus(200);
     }
 
+    public function test_the_audit_screen_can_filter_by_target_and_shows_it(): void
+    {
+        $admin = $this->actingAsRole('admin');
+
+        AuditLog::log('user.update', $admin, 'User', 42, null, ['name' => 'Ada']);
+        AuditLog::log('camera_updated', $admin, 'Camera', 7, null, []);
+
+        $response = $this->getJson('/api/audit-logs?entity_type=User')->assertOk();
+
+        $this->assertCount(1, $response->json('data'));
+        $this->assertSame('User', $response->json('data.0.entity_type'));
+        $this->assertSame(42, $response->json('data.0.entity_id'));
+    }
+
+    public function test_a_search_on_the_audit_screen_finds_the_target(): void
+    {
+        $admin = $this->actingAsRole('admin');
+        AuditLog::log('camera_updated', $admin, 'Camera', 7, null, []);
+
+        $this->getJson('/api/audit-logs?search=Camera')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/audit-logs?search=nothing-matches')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     private function createGroup(): \App\Models\Group
     {
         return \App\Models\Group::create([

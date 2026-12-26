@@ -3,9 +3,19 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class AuditLog extends Model
 {
+    /** Number of the database lock that lets one writer at a time append to the chain. */
+    private const CHAIN_LOCK_KEY = 4021977001;
+
+    /** Fields whose values are part of an entry's hash, in this order. */
+    private const HASHED_FIELDS = [
+        'user_id', 'user_role', 'action', 'target_type', 'target_id',
+        'old_values', 'new_values', 'reason', 'ip_address', 'user_agent', 'device_id', 'created_at',
+    ];
+
     public $timestamps = false;
 
     protected $fillable = [
@@ -21,13 +31,29 @@ class AuditLog extends Model
         'user_agent',
         'device_id',
         'created_at',
+        'prev_hash',
+        'entry_hash',
     ];
+
+    protected $appends = ['entity_type', 'entity_id'];
 
     protected $casts = [
         'old_values' => 'array',
         'new_values' => 'array',
         'created_at' => 'datetime',
+        'target_id' => 'integer',
     ];
+
+    /** The screens call the target an "entity". */
+    public function getEntityTypeAttribute()
+    {
+        return $this->target_type;
+    }
+
+    public function getEntityIdAttribute()
+    {
+        return $this->target_id;
+    }
 
     public function user()
     {
@@ -43,7 +69,11 @@ class AuditLog extends Model
         ?array $newValues = null,
         ?string $reason = null
     ): self {
-        return self::create([
+        // The column keeps whole seconds; a fraction would be rounded by the
+        // database and no longer match the hash.
+        $createdAt = now()->startOfSecond();
+
+        $entry = new self([
             'user_id' => $user?->id,
             'user_role' => $user?->roles->first()?->slug,
             'action' => $action,
@@ -55,7 +85,48 @@ class AuditLog extends Model
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'device_id' => request()->header('X-Device-ID'),
-            'created_at' => now(),
+            'created_at' => $createdAt,
         ]);
+
+        return DB::transaction(function () use ($entry) {
+            DB::select('SELECT pg_advisory_xact_lock(?)', [self::CHAIN_LOCK_KEY]);
+
+            $previousHash = self::whereNotNull('entry_hash')->orderByDesc('id')->value('entry_hash');
+
+            $entry->prev_hash = $previousHash;
+            $entry->entry_hash = self::hashOf($entry, $previousHash);
+
+            $entry->save();
+
+            return $entry;
+        });
+    }
+
+    /** Hash of an entry's contents together with the hash of the entry before it. */
+    public static function hashOf(self $entry, ?string $previousHash): string
+    {
+        $parts = [];
+
+        foreach (self::HASHED_FIELDS as $field) {
+            $value = $entry->getAttribute($field);
+
+            if ($value === null) {
+                $parts[] = '';
+            } elseif ($field === 'created_at') {
+                $parts[] = $value->format('Y-m-d H:i:s');
+            } elseif (is_array($value)) {
+                $parts[] = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '';
+            } else {
+                $parts[] = (string) $value;
+            }
+        }
+
+        return hash('sha256', ($previousHash ?? '') . "\n" . implode("\n", $parts));
+    }
+
+    /** Recomputes this entry's hash from what is stored now. */
+    public function recomputedHash(): string
+    {
+        return self::hashOf($this, $this->prev_hash);
     }
 }
