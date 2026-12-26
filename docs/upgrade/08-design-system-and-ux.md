@@ -168,8 +168,9 @@ has the same name and the same states, and has a rendering test.
 ## 6. Voice
 
 The system is a calm, competent colleague: warm, brief, never chummy, never
-stern. Written in English and ready for Kiswahili (decision D-13): all copy
-lives in message files, never in components.
+stern. Written in English only (decision D-13, taken on 27 December 2026): no
+second language is planned. All copy lives in message files, never in
+components, so a word is changed in one place.
 
 | Rule | Not this | This |
 |---|---|---|
@@ -238,7 +239,7 @@ Page templates, so that a new screen is assembled rather than invented:
 | **Tagging** | Player and form, clip n of m (04 section 7) | Save and next |
 | **Sync** | The queue with a position, a speed and a *Retry* per failed clip | Retry failed |
 | **Issues** | What needs the editor, with its fix | The fix |
-| **Settings** | Server, folder, language, start at login, diagnostics, mascot | — |
+| **Settings** | Server, folder, start at login, diagnostics, mascot | — |
 | **Signed out** | Why, and the sign-in form | Sign in |
 
 The mascot bubble follows rule 9 above.
@@ -285,7 +286,7 @@ A screen is not finished until all of these exist for it.
 - Components in `src/ui` on each surface, one rendering test each, plus a
   contrast test and, from Phase 4, a Playwright screenshot comparison of the
   five most used screens.
-- Copy in message files (`en`, `sw`), never inside components.
+- Copy in message files (`en`), never inside components.
 - A developer-only **Gallery** page on the dashboard shows every component in
   every state, so a change is seen before it reaches a screen.
 
@@ -305,7 +306,7 @@ A screen is not finished until all of these exist for it.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D-13 | Languages. English and Kiswahili from the start, or English first with Kiswahili added in a later phase? | English and Kiswahili for the agent from Phase 2 (the wizard already offers both); dashboard English first, Kiswahili in Phase 7. All copy is written so that adding a language needs no component change. |
+| D-13 | Languages. | **Decided on 27 December 2026: English only.** No second language is planned. |
 | D-14 | The mascot. | Keep it as the quiet companion of rule 9, off by default on shared computers and switchable in Settings. |
 | D-15 | Does an editor see their group's board? | No. An editor sees their own numbers. Group comparison is for leaders. |
 | D-16 | Thanks between leaders and editors. | Build it in Phase 4. It is small and it is the one social feature that carries no pressure. |

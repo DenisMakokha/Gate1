@@ -236,7 +236,7 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 
 ### 2.7 `users`
 
-- `preferred_language` string, default `en` (`en` or `sw`), for agent labels.
+- No new column. The interface is English only (decision D-13), so there is no preferred-language field.
 
 ### 2.8 `roles`
 
@@ -251,8 +251,7 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 | Key | Default |
 |---|---|
 | `tag_form.required` | `{full_name:true, age:false, condition:true, region:true, consent:true}` |
-| `tag_form.conditions`, `tag_form.regions` | admin-managed lists of `{value, en, sw}` |
-| `tag_form.languages` | `["en","sw"]` |
+| `tag_form.conditions`, `tag_form.regions` | admin-managed lists of `{value, label}` |
 | `tag_form.filename_template` | `{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}` |
 | `upload.slots` | 8 |
 | `upload.chunk_mb` | 16 |
@@ -348,7 +347,7 @@ Prefixes are set at implementation time.
 |---|---|---|
 | 1 | `add_default_to_audit_logs_created_at` | 0 |
 | 2 | `add_hash_chain_to_audit_logs` (includes the immutability trigger) | 0 |
-| 3 | `add_preferred_language_to_users` | 1 |
+| 3 | Not used: `add_preferred_language_to_users` was planned here. The interface is English only (D-13) | — |
 | 4 | `add_closeout_fields_to_events` | 1 |
 | 5 | `add_lifecycle_fields_to_sd_cards` | 1 |
 | 6 | `create_custody_events` | 1 |

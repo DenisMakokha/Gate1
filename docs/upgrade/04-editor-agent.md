@@ -38,7 +38,7 @@ The agent is where the editor's day is won or lost. Everything in this section s
 
 | Screen | Content | Checks before **Next** |
 |---|---|---|
-| 1. Welcome | Language (English / Kiswahili) | – |
+| 1. Welcome | What the agent does, in three lines, and the version | – |
 | 2. Server | Address field, default `https://gate1.local` | `GET /api/health` answers. The certificate authority's fingerprint is shown and must be confirmed once ("Trust this server"). The same fingerprint is printed on the NAS welcome page and on a label on the NAS, so the editor can compare |
 | 3. Sign in | Email and password | `/auth/login` succeeds and the account is active and approved. Tokens are stored with `safeStorage` |
 | 4. Working folder | Default per system, can be changed | The folder is on a **local** disk (not a network share, not the card), has at least 100 GB free, and is on an SSD. Results are shown plainly: "D: · SSD · 412 GB free · encrypted". A hard disk or missing disk encryption is a warning, not a block, and is reported to the server so admins see it |
@@ -46,7 +46,7 @@ The agent is where the editor's day is won or lost. Everything in this section s
 
 Defaults: Windows `%USERPROFILE%\Videos\Gate1`, macOS `~/Movies/Gate1`, Linux `~/Videos/Gate1`.
 
-The wizard can be reopened from Settings (change server, folder or language). Changing the server or signing in as a different user asks for confirmation and never touches existing clips.
+The wizard can be reopened from Settings (change server or folder). Changing the server or signing in as a different user asks for confirmation and never touches existing clips.
 
 **Certificate pinning.** The pin is the SHA-256 of the certificate authority's public key. Every later connection must present a certificate issued by that authority. A mismatch shows a blocking screen ("The server identity changed. Ask your coordinator.") and does not send credentials. Renewing the server certificate does not change the pin.
 
@@ -164,7 +164,7 @@ After the last file the agent flushes, closes its handles and shows **"You can n
 | Drafts | Every keystroke is saved locally as a draft. A crash loses nothing. A draft is not a revision and sends nothing to the server |
 | Meeting closed | Saving answers `423`; the form becomes read-only with the message from the server |
 
-The form's fields, required flags, option lists and languages come from the server (`tag_form.*`), so admins can change them without a new release.
+The form's fields, required flags and option lists come from the server (`tag_form.*`), so admins can change them without a new release. The interface is English only (decision D-13).
 
 ### 7.3 Playback
 
@@ -224,7 +224,7 @@ Badge per clip: not queued (dash) · queued with position · uploading with perc
 | `TaggingPage` | Section 7 |
 | `SyncPage` | The upload queue with positions, speeds and a *Retry* button per failed clip |
 | `IssuesPage` | Existing screen, kept |
-| `SettingsPage` | Server, folder, language, start at login, version, **Copy diagnostics** |
+| `SettingsPage` | Server, folder, start at login, version, **Copy diagnostics** |
 | `FloatingTagWindow` | The form that sits beside the system player |
 
 ## 11. IPC channels
@@ -238,7 +238,7 @@ Events from main to renderer: `drive:added`, `drive:removed`, `ingest:progress`,
 
 | Data | Where | Notes |
 |---|---|---|
-| Server address, certificate pin, working folder, language, login item | `electron-store` config | Plain settings |
+| Server address, certificate pin, working folder, login item | `electron-store` config | Plain settings |
 | Tokens | `safeStorage` | Encrypted by the operating system |
 | Clip registry | One JSON file in the user data folder, written atomically | About 200 bytes per clip. Revisit only above 5,000 clips per device |
 | Drafts | Same mechanism | Cleared per clip after save |

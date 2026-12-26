@@ -55,9 +55,8 @@ Returns the active meeting, policies, upload parameters and the tag form in one 
                 "upload": { "slots": 8, "chunk_bytes": 16777216, "per_editor_mb_s": 60, "parallel_per_editor": 2 },
                 "ingest": { "extensions": ["mp4","mov","mts","m2ts","mxf","avi"], "sidecars": ["jpg","thm","xmp","wav","nrt"] } },
   "tag_form": { "required": { "full_name": true, "age": false, "condition": true, "region": true, "consent": true },
-                "conditions": [ { "value": "asthma", "en": "Asthma", "sw": "Pumu" } ],
-                "regions":     [ { "value": "nairobi", "en": "Nairobi", "sw": "Nairobi" } ],
-                "languages": ["en", "sw"],
+                "conditions": [ { "value": "asthma", "label": "Asthma" } ],
+                "regions":     [ { "value": "nairobi", "label": "Nairobi" } ],
                 "filename_template": "{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}" }
 }
 ```
@@ -159,7 +158,7 @@ Rules: only clips listed as eligible are accepted; each deletion is one audit ro
 ### `POST /agent/clips/{media}/tag`
 Request:
 ```json
-{ "revision": 1, "language": "en",
+{ "revision": 1,
   "values": { "full_name": "Mary Wanjiku", "age": 34, "condition": "asthma",
               "region": "nairobi", "consent_status": "yes", "consent_note": null, "notes": "" } }
 ```

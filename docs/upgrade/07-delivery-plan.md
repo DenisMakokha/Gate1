@@ -109,7 +109,7 @@ If all editors use one operating system, 2.2 and 2.6 lose about 3 days and the o
 | 3.3 | **Rename.** Local rename, report, NAS rename job for clips already stored | 2 |
 | 3.4 | **Sync.** Queue, chunker, token bucket, resume, `429` and `409` handling, badges, `SyncPage` | 4 |
 | 3.5 | **Observation.** Manual copies detected and verified; local deletions raise an issue within one minute | 2 |
-| 3.6 | **Polish.** Discard flow, Back to an earlier clip, English and Kiswahili labels | 2 |
+| 3.6 | **Polish.** Discard flow, Back to an earlier clip, a pass on every label with the people who use it (English only, D-13) | 2 |
 
 **Gate 3.** AT-09, AT-10. Ten clips tagged while listening by three editors who did not build it; their corrections are recorded.
 
