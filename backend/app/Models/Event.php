@@ -26,6 +26,8 @@ class Event extends Model
         'deletion_reason',
     ];
 
+    protected $appends = ['event_code'];
+
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
@@ -33,6 +35,12 @@ class Event extends Model
         'auto_delete_enabled' => 'boolean',
         'media_deleted_at' => 'datetime',
     ];
+
+    /** The screens and the exports call the meeting's code "event_code". */
+    public function getEventCodeAttribute()
+    {
+        return $this->code;
+    }
 
     public function creator()
     {

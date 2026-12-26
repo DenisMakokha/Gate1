@@ -43,11 +43,14 @@ class BackupController extends Controller
             ]
         );
 
+        $drive = $disk->matchingDrive();
+
         AuditLog::log('backup_disk.register', $user, 'BackupDisk', $disk->id);
 
         return response()->json([
             'status' => 'registered',
             'disk_id' => $disk->id,
+            'drive_id' => $drive->id,
             'name' => $disk->name,
         ]);
     }

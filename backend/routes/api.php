@@ -24,7 +24,6 @@ use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\StorageForecastController;
 use App\Http\Controllers\Api\UserController;
-use App\Http\Controllers\Api\WorkAllocationController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -160,14 +159,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
         // Streaming tunnel (persistent WS) auth token
         Route::post('/stream/ws-token', [AgentStreamController::class, 'wsToken']);
-    });
-
-    // Work allocation
-    Route::middleware("role:{$leaders}")->prefix('work-allocation')->group(function () {
-        Route::get('/overview', [WorkAllocationController::class, 'overview']);
-        Route::post('/assign', [WorkAllocationController::class, 'assign']);
-        Route::post('/auto-distribute', [WorkAllocationController::class, 'autoDistribute']);
-        Route::post('/reassign', [WorkAllocationController::class, 'reassign']);
     });
 
     // Camera session routes

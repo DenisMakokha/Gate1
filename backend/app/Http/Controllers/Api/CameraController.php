@@ -104,7 +104,7 @@ class CameraController extends Controller
             'notes' => $validated['notes'] ?? null,
         ]);
 
-        AuditLog::log('camera_created', 'Camera', $camera->id, null, $camera->toArray());
+        AuditLog::log('camera_created', $user, 'Camera', $camera->id, null, $camera->toArray());
 
         return response()->json([
             'message' => 'Camera created successfully',
@@ -154,7 +154,7 @@ class CameraController extends Controller
         $oldData = $camera->toArray();
         $camera->update($validated);
 
-        AuditLog::log('camera_updated', 'Camera', $camera->id, $oldData, $camera->toArray());
+        AuditLog::log('camera_updated', $user, 'Camera', $camera->id, $oldData, $camera->toArray());
 
         return response()->json([
             'message' => 'Camera updated successfully',
@@ -172,7 +172,7 @@ class CameraController extends Controller
         $cameraData = $camera->toArray();
         $camera->delete();
 
-        AuditLog::log('camera_deleted', 'Camera', $camera->id, $cameraData, null);
+        AuditLog::log('camera_deleted', $user, 'Camera', $camera->id, $cameraData, null);
 
         return response()->json(['message' => 'Camera deleted successfully']);
     }
@@ -185,7 +185,7 @@ class CameraController extends Controller
 
         $camera->update(['current_sd_card_id' => $validated['sd_card_id']]);
 
-        AuditLog::log('sd_card_bound', 'Camera', $camera->id, null, [
+        AuditLog::log('sd_card_bound', auth('api')->user(), 'Camera', $camera->id, null, [
             'sd_card_id' => $validated['sd_card_id'],
         ]);
 
@@ -200,7 +200,7 @@ class CameraController extends Controller
         $oldSdCardId = $camera->current_sd_card_id;
         $camera->update(['current_sd_card_id' => null]);
 
-        AuditLog::log('sd_card_unbound', 'Camera', $camera->id, [
+        AuditLog::log('sd_card_unbound', auth('api')->user(), 'Camera', $camera->id, [
             'sd_card_id' => $oldSdCardId,
         ], null);
 

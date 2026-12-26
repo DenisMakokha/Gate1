@@ -109,7 +109,7 @@ class ExportController extends Controller
             'created_at' => 'Created At',
         ]);
 
-        AuditLog::log('media_exported', 'Media', null, null, ['count' => $media->count()]);
+        AuditLog::log('media_exported', auth('api')->user(), 'Media', null, null, ['count' => $media->count()]);
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv',
@@ -155,7 +155,7 @@ class ExportController extends Controller
             'resolved_at' => 'Resolved At',
         ]);
 
-        AuditLog::log('issues_exported', 'Issue', null, null, ['count' => $issues->count()]);
+        AuditLog::log('issues_exported', auth('api')->user(), 'Issue', null, null, ['count' => $issues->count()]);
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv',
@@ -210,26 +210,30 @@ class ExportController extends Controller
         $query = HealingCase::with(['event', 'group']);
 
         if ($request->has('status')) {
-            $query->where('status', $request->status);
+            $query->withStatus($request->status);
         }
         if ($request->has('event_id')) {
             $query->where('event_id', $request->event_id);
         }
 
-        $cases = $query->orderBy('healing_date', 'desc')->get();
+        $cases = $query->orderByRaw('healing_date desc nulls last')->orderByDesc('created_at')->get();
 
         $csv = $this->generateCsv($cases, [
             'case_id' => 'Case ID',
             'person_name' => 'Person Name',
+            'age' => 'Age',
+            'condition' => 'Condition',
+            'region' => 'Region',
             'description' => 'Description',
             'healing_date' => 'Healing Date',
             'status' => 'Status',
+            'verification_status' => 'Verification',
             'event.event_code' => 'Event',
             'group.group_code' => 'Group',
             'created_at' => 'Created At',
         ]);
 
-        AuditLog::log('healing_cases_exported', 'HealingCase', null, null, ['count' => $cases->count()]);
+        AuditLog::log('healing_cases_exported', auth('api')->user(), 'HealingCase', null, null, ['count' => $cases->count()]);
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv',
@@ -558,7 +562,7 @@ class ExportController extends Controller
             'error_rate' => 'Error Rate (%)',
         ]);
 
-        AuditLog::log('editor_performance_exported', 'Report', null, null, [
+        AuditLog::log('editor_performance_exported', auth('api')->user(), 'Report', null, null, [
             'from_date' => $fromDate,
             'to_date' => $toDate,
         ]);
@@ -575,7 +579,7 @@ class ExportController extends Controller
     public function backupReport(Request $request): Response
     {
         $user = auth('api')->user();
-        if (!$user->isAdmin() && !$user->isBackup()) {
+        if (!$user->isAdmin() && !$user->isBackupTeam() && !$user->isBackupLead()) {
             abort(403, 'Unauthorized');
         }
 

@@ -38,4 +38,29 @@ class BackupDrive extends Model
         }
         return 'Backup Drive ' . $this->id;
     }
+
+    /**
+     * The counterpart of BackupDisk::matchingDrive(): a drive bound by an agent
+     * also exists as a disk, so that backup records always find it.
+     */
+    public function matchingDisk(): BackupDisk
+    {
+        $disk = BackupDisk::withTrashed()->where('hardware_id', $this->hardware_id)->first()
+            ?? new BackupDisk([
+                'hardware_id' => $this->hardware_id,
+                'name' => $this->label ?: "Drive {$this->hardware_id}",
+                'purpose' => 'secondary',
+            ]);
+
+        $disk->fill([
+            'capacity_bytes' => $disk->capacity_bytes ?: $this->capacity_bytes,
+            'status' => 'active',
+            'last_used_at' => now(),
+        ]);
+
+        $disk->deleted_at = null;
+        $disk->save();
+
+        return $disk;
+    }
 }

@@ -32,7 +32,6 @@ import {
   Activity,
   HelpCircle,
   Download,
-  Target,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -89,7 +88,6 @@ export default function Layout({ children }) {
       items: [
         { name: 'Events', href: '/events', icon: Calendar, roles: ['admin', 'team-lead'] },
         { name: 'Groups', href: '/groups', icon: Users, roles: ['admin', 'team-lead', 'group-leader'] },
-        { name: 'Work Allocation', href: '/work-allocation', icon: Target, roles: ['admin', 'team-lead', 'group-leader'] },
         { name: 'Cameras', href: '/cameras', icon: Camera, roles: ['admin', 'team-lead'] },
       ]
     },

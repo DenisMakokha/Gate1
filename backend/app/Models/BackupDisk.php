@@ -29,6 +29,27 @@ class BackupDisk extends Model
         return $this->hasMany(Backup::class);
     }
 
+    /**
+     * Two registries describe the same drives until they are merged: backup
+     * records point at this table, while agents bind drives in backup_drives.
+     * Registering a disk here keeps a matching drive there, and brings back
+     * one that was retired.
+     */
+    public function matchingDrive(): BackupDrive
+    {
+        $drive = BackupDrive::firstOrNew(
+            ['hardware_id' => $this->hardware_id],
+            ['label' => $this->name],
+        );
+
+        $drive->fill([
+            'capacity_bytes' => $drive->capacity_bytes ?: $this->capacity_bytes,
+            'status' => 'active',
+        ])->save();
+
+        return $drive;
+    }
+
     public function getUsagePercentageAttribute(): float
     {
         if ($this->capacity_bytes === 0) return 0;

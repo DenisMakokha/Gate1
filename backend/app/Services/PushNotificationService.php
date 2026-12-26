@@ -2,86 +2,35 @@
 
 namespace App\Services;
 
-use App\Models\SystemSetting;
 use App\Models\User;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
+/**
+ * Phone push notifications.
+ *
+ * The Firebase API this service used has been closed by Google, so nothing is
+ * sent. The methods stay so that callers keep working, and nothing waits on
+ * the internet. In-app notifications, stored on the server, replace them.
+ */
 class PushNotificationService
 {
-    protected ?string $serverKey = null;
-    protected string $fcmUrl = 'https://fcm.googleapis.com/fcm/send';
-
-    public function __construct()
-    {
-        $this->serverKey = SystemSetting::get('firebase_server_key');
-    }
-
     public function sendToUser(User $user, string $title, string $body, array $data = []): bool
     {
-        if (!$user->fcm_token) {
-            Log::info("No FCM token for user {$user->id}");
-            return false;
-        }
-
-        return $this->send($user->fcm_token, $title, $body, $data);
+        return false;
     }
 
     public function sendToUsers(array $users, string $title, string $body, array $data = []): int
     {
-        $sent = 0;
-        foreach ($users as $user) {
-            if ($this->sendToUser($user, $title, $body, $data)) {
-                $sent++;
-            }
-        }
-        return $sent;
+        return 0;
     }
 
     public function sendToTopic(string $topic, string $title, string $body, array $data = []): bool
     {
-        return $this->send("/topics/{$topic}", $title, $body, $data);
+        return false;
     }
 
     public function send(string $to, string $title, string $body, array $data = []): bool
     {
-        if (!$this->serverKey) {
-            Log::warning('Firebase server key not configured');
-            return false;
-        }
-
-        try {
-            $payload = [
-                'to' => $to,
-                'notification' => [
-                    'title' => $title,
-                    'body' => $body,
-                    'sound' => 'default',
-                    'badge' => 1,
-                ],
-                'data' => array_merge($data, [
-                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-                ]),
-                'priority' => 'high',
-            ];
-
-            $response = Http::withHeaders([
-                'Authorization' => 'key=' . $this->serverKey,
-                'Content-Type' => 'application/json',
-            ])->post($this->fcmUrl, $payload);
-
-            if ($response->successful()) {
-                Log::info("Push notification sent: {$title}");
-                return true;
-            }
-
-            Log::error('FCM error: ' . $response->body());
-            return false;
-
-        } catch (\Exception $e) {
-            Log::error('Push notification error: ' . $e->getMessage());
-            return false;
-        }
+        return false;
     }
 
     public function notifyNewIssue($issue): void

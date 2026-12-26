@@ -380,17 +380,14 @@ export default function HealingCases() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Event *</label>
-                  <select
-                    value={formData.event_id}
-                    onChange={(e) => setFormData({ ...formData, event_id: e.target.value })}
-                    className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-rose-500"
-                    required
-                  >
-                    <option value="">Select event...</option>
-                    {events.map((e) => (
-                      <option key={e.id} value={e.id}>{e.event_code} - {e.name}</option>
-                    ))}
-                  </select>
+                  {/* Cases are always filed under the active meeting */}
+                  <input
+                    type="text"
+                    value={activeEvent?.name || ''}
+                    className="w-full px-4 py-2.5 border border-gray-200 bg-gray-50 rounded-xl text-gray-700"
+                    readOnly
+                    aria-label="Event"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Group *</label>

@@ -230,6 +230,16 @@ class AgentController extends Controller
 
         $user = auth('api')->user();
 
+        // A drive belongs to the account that bound it; another account cannot take it over
+        $existing = BackupDrive::where('hardware_id', $request->hardware_id)->first();
+
+        if ($existing?->bound_by_user_id && $existing->bound_by_user_id !== $user->id && ! $user->hasOperationalAccess()) {
+            return response()->json([
+                'error' => 'drive_already_bound',
+                'message' => 'This backup drive is already bound to another account.',
+            ], 409);
+        }
+
         $drive = BackupDrive::updateOrCreate(
             ['hardware_id' => $request->hardware_id],
             [
@@ -243,11 +253,14 @@ class AgentController extends Controller
             ]
         );
 
+        $disk = $drive->matchingDisk();
+
         AuditLog::log('backup_drive.bind', $user, 'BackupDrive', $drive->id);
 
         return response()->json([
             'status' => 'bound',
             'backup_drive_id' => $drive->id,
+            'disk_id' => $disk->id,
             'display_label' => $drive->display_label,
         ]);
     }

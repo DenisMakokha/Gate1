@@ -27,12 +27,13 @@ class AuditLogController extends Controller
             $query->where('user_id', $request->user_id);
         }
 
+        // The screen calls the target an "entity"; the column is named target.
         if ($request->filled('entity_type')) {
-            $query->where('entity_type', $request->entity_type);
+            $query->where('target_type', $request->entity_type);
         }
 
         if ($request->filled('entity_id')) {
-            $query->where('entity_id', $request->entity_id);
+            $query->where('target_id', $request->entity_id);
         }
 
         if ($request->filled('date_from')) {
@@ -47,7 +48,7 @@ class AuditLogController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('action', 'like', "%{$search}%")
-                  ->orWhere('entity_type', 'like', "%{$search}%")
+                  ->orWhere('target_type', 'like', "%{$search}%")
                   ->orWhereHas('user', function ($uq) use ($search) {
                       $uq->where('name', 'like', "%{$search}%")
                          ->orWhere('email', 'like', "%{$search}%");

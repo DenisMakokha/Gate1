@@ -44,7 +44,6 @@ import Reports from './pages/Reports';
 import Shifts from './pages/Shifts';
 import ActivityFeed from './pages/ActivityFeed';
 import Help from './pages/Help';
-import WorkAllocation from './pages/WorkAllocation';
 import LiveOperations from './pages/LiveOperations';
 import Operations from './pages/Operations';
 import Search from './pages/Search';
@@ -219,12 +218,7 @@ function App() {
               <Help />
             </PrivateRoute>
           } />
-          <Route path="/work-allocation" element={
-            <PrivateRoute roles={['admin', 'team-lead', 'group-leader']}>
-              <WorkAllocation />
-            </PrivateRoute>
-          } />
-          
+
           <Route path="*" element={<Navigate to="/" />} />
           </Routes>
           <Toasts />
