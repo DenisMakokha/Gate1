@@ -1,0 +1,243 @@
+# 07 — Delivery plan
+
+## 1. How the work is run
+
+| Item | Rule |
+|---|---|
+| Repository | This one. Short-lived branches, pull request, green CI, one review, merge to `main` |
+| Order | Fix the foundation first, then the NAS, then the editor's path, then oversight, Broadcast and close-out |
+| Gates | Each phase ends at a gate. A gate passes only with the evidence listed. A drill that was not run is reported as not run |
+| Estimates | Working days for one implementer who knows the code. They exclude waiting for owner decisions and hardware |
+| Environments | Development (laptop), lab NAS (the chosen model or any machine running the same stack), production NAS. CI needs internet; releases reach the venue as the offline bundle on a USB stick |
+| Scope control | New ideas go to a backlog and are decided at gates. Nothing is inserted into a running phase because a gate failed for a different reason |
+
+**Phases 0.1 to 0.4 ship to the existing server.** The removals in 0.5 and the new agent are released only at the cutover to the NAS (Phase 1.7), because today's playback depends on the tunnel that 0.5 removes.
+
+## 2. Defect backlog from the study
+
+Everything here was re-checked against the code while writing this plan.
+
+| # | Finding | Evidence | Fixed in |
+|---|---|---|---|
+| 1 | Password reset returns the reset token in its own response: anyone can take over any account by email | `PasswordResetController.php:31-38` | 0.1 |
+| 2 | No route checks a role. All 180 routes sit behind sign-in only; the role middleware exists but is never used | `routes/api.php:60`; `Http/Kernel.php:40` | 0.1 |
+| 3 | Sign-in checks "active" but not approval; public self-registration gives the editor role when approval is switched off | `AuthController.php:30`; `RegistrationController.php:52-60` | 0.1 |
+| 4 | The setup guide documents the admin account with the password `password123`, in a public repository | `PRODUCTION_SETUP.md:514-515`, `602-603` | Owner now; 0.1 |
+| 5 | 14 audit calls pass a class name where a user is required, so creating, updating or deleting a camera, every healing-case action and every export fail with a server error | `CameraController.php:107,157,175,188,203`; `ExportController.php:112,158,232,561`; `HealingCaseController.php:70,104,122,140,164` | 0.2 |
+| 6 | Work allocation filters on a column that exists only on issues, not on clips | `WorkAllocationController.php:65-339` (`assigned_to`); `create_issues_table.php:32` is its only definition | 0.2 |
+| 7 | The agent never refreshes its token. After expiry it returns early from every task and reports nothing, silently | `main.ts:153,401,749,793,1013,1919,2071`; `main.ts:2807-2815` | 0.4 |
+| 8 | The single-file sync reads `checksum` without checking that it was sent | `MediaController.php:42` | 0.3 |
+| 9 | Batch sync runs one full sync per file inside one request, with no limit and no transaction | `MediaController.php:136-163` | 0.3 |
+| 10 | Two drive registries: backups are recorded against `backup_disks`, agents bind drives in `backup_drives`, so coverage can never agree | `BackupController.php:59-124`; `AgentController.php:229`; two migrations | Stop-gap 0.2; unified in 6.3 |
+| 11 | The deletion pipeline deletes clips from editors' machines by date, pushed by the server and executed by the agent, with no proof that a verified copy exists elsewhere | `MediaDeletionController.php:162-203`; `ProcessMediaDeletion.php:24-90`; `main.ts:150-270` | Disabled 0.5; rebuilt 6.4, 6.5 |
+| 12 | Push notifications use the retired legacy FCM API | `PushNotificationService.php:13,69` | Retired 0.2; replaced 4.3 |
+| 13 | One rate limit of 60 requests per minute per user is shared by the editor's agent, the tunnel poll loop and the dashboard | `RouteServiceProvider.php:18` | 0.5, 0.1 |
+| 14 | CI has never run (0 runs in the repository's history); the dashboard lockfile is not tracked, so builds are not reproducible | `.github/workflows/`; `git ls-files web-dashboard` | 0.6 |
+| 15 | No automated tests of any kind | Repository | 0.7 and every phase |
+| 16 | The v1 agent runs with Node integration on and context isolation off, and is still in the repository | `desktop-agent/src/main.js:72-73` | 0.5 |
+| 17 | Server address is hard-coded to the cloud and reset to it on start | `main.ts:2287`, `2291-2292`; `core/constants.ts:6` | 0.5 |
+| 18 | Windows detection uses `wmic`, which current Windows 11 builds no longer have | `sdDetectorWin.ts:63` | 2.2 |
+| 19 | The server image has no ffmpeg, so the server cannot make previews; previews are streamed from agents through a tunnel | `backend/Dockerfile` | 1.1, 1.5 |
+| 20 | Redis may evict queued jobs | `docker-compose.yml:57` (`allkeys-lru`) | 1.1 |
+| 21 | The thumbnail upload records a path but never writes the image, so no thumbnail exists | `MediaController.php:300-307`; `routes/api.php:105` | 1.5 |
+| 22 | The agent reads the first four parts of a clip's name, so for every name of two words the stored condition and region are shifted by one; the server stored whatever the agent claimed and never read the name itself | `main.ts:691-707` (before 0.3); `MediaController.php:54` | 0.3 |
+| 23 | Recording that a clip was watched, or taken out, fails with a server error: the record is written with columns the audit table does not have | `MediaController.php:384-447` (before 0.5) | 0.5 |
+| 24 | The nightly deletion job cannot run on PostgreSQL (a MySQL function), writes its audit record the same wrong way as 23, and ends by calling a notification method that does not exist | `ProcessMediaDeletion.php:33`, `102-109`, `207` | Switched off 0.5; rebuilt 6.4, 6.5 |
+| 25 | A deployment kept no copy of the database and removed the server's logs on every run | `.github/workflows/deploy.yml:138-148`; `deploy/before.sh` | 0.5 |
+
+### What is sound and kept
+
+- The role model and helpers such as `hasOperationalAccess()`; invitation registration counts its uses.
+- Public clip identifiers (`MED-…`) and a PostgreSQL schema that grows by adding columns.
+- Queue workers, scheduler, supervisor-based image and a signed release workflow.
+- The agent's durable report queue, policy cache, connectivity monitor, audit logger and copy-and-verify pattern in `backupEngine.ts`, which becomes the copy engine.
+
+## 3. Phases and work packages
+
+### Phase 0 — Stabilize and secure (20 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 0.6 | **CI foundation.** Commit `web-dashboard/package-lock.json`. Add `.github/workflows/ci.yml` (06 section 8.4). Branch protection on `main` | 2 |
+| 0.7 | **Test foundation.** PHPUnit on PostgreSQL 15 and Redis in CI; factories and helpers; the route × role harness with the current routes; Vitest for agent and web | 3 |
+| 0.1 | **Security hotfixes.** Reset token removed from responses; generic message; sign-in normalises email and refuses unapproved accounts (`EnsureAccountActive`); log-out deny-list; role rules on every route; self-registration requires approval by default; `gate1:admin:create` command with a generated password; the guide no longer prints a password | 3 |
+| 0.2 | **Correctness repairs.** The 14 audit calls; remove the work-allocation routes and controller; retire push calls; stop-gap that marks backup coverage as unavailable until 6.3; fix the pages that showed these errors | 4 |
+| 0.3 | **Media sync repair.** Safe checksum access; batches of at most 200 files in a transaction with a result per file; duplicates scoped to the meeting | 2 |
+| 0.4 | **Agent token refresh.** Refresh at half the token's life; on `401` refresh once and retry; a visible "signed out" state instead of silent stops; tests | 2 |
+| 0.8 | **Audit chain.** Migrations 1 and 2 of 02; chain verification command | 1 |
+| 0.5 | **Remove unsafe and dead code.** Deletion of clips switched off on server and agent; the unrouted registration method removed; limits per purpose. The tunnel client, poll loop and `ws`, `desktop-agent/` (v1), the folder rename and the hard-coded address are done at 1.7, when playback no longer depends on them (section 8) | 3 |
+
+**Gate 0.** CI green on `main`. The route × role test covers every route. Findings 1 to 15 above are closed or disabled, with tests. The fixes are deployed to the existing server from a database backup, with the rollback recorded.
+
+### Phase 1 — Venue NAS and storage core (17 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 1.1 | **Image and stack.** Multi-stage `Dockerfile` with the dashboard built in and ffmpeg; `deploy/nas/docker-compose.yml`; nginx changes (06 section 3.4); Redis `noeviction`; `.env.example` | 3 |
+| 1.2 | **Install and trust.** Certificate authority, `install.sh`, `upgrade.sh`, `rollback.sh`, release bundle, welcome page | 2 |
+| 1.3 | **Schema.** Migrations 3 to 11 of 02; models and their constants; existing clip rows marked `legacy` so they stay out of every count | 2 |
+| 1.4 | **Upload protocol.** `Agent\UploadController`, `UploadService` (token, offsets, slots, sweeper), `MediaStorageService` (editor folders, atomic move, `landing/`) | 4 |
+| 1.5 | **Media jobs and playback.** `FfmpegService`; probe, thumbnail, proxy jobs; X-Accel downloads; `stream-url`; remove `AgentStreamController`, `MediaProxyController` and the thumbnail stub | 3 |
+| 1.6 | **Devices.** `/agent/enrol`, heartbeat, `/agent/config`, `AgentDevice` middleware | 2 |
+| 1.7 | **Cutover rehearsal.** Install from the bundle on the lab NAS; restore a dump; point one agent at it; then the production cutover with the 0.5 release | 1 |
+
+**Gate 1.** AT-01, AT-02, AT-16. Upload protocol tests pass (chunks, offsets, wrong hash, duplicate). One editor uploads 100 clips end to end. Restore drill AT-17 performed once.
+
+### Phase 2 — Onboarding, copy, clear (27 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 2.1 | **Onboarding.** Wizard, `core/config`, `core/device`, `safeStorage` migration, certificate pinning, single instance, auto-start | 4 |
+| 2.2 | **Drives.** `core/drives` for Windows, macOS and Linux; recorded-output fixtures; `wmic` removed | 4 |
+| 2.3 | **Cards.** Identity, registry, relink, custody events, camera-folder check | 3 |
+| 2.4 | **Copy engine.** `core/ingest`: session, one-pass copy with hashing, verification in parallel, free space, pause and resume, `.part` sweep | 5 |
+| 2.5 | **Clear card.** Five checks, file-by-file deletion, report, "safe to remove" | 3 |
+| 2.6 | **Packaging.** Installers for three systems, start at login, installers on the welcome page, unsigned-install guide | 3 |
+| 2.7 | **Hardware matrix.** Three systems × three card types × two readers; speed measurements; the camera accepts cleared cards | 4 |
+| 2.8 | **Agent release** including the code from 0.5 | 1 |
+
+**Gate 2.** AT-03 to AT-08 and A-1 to A-10 (04 section 15). Measured copy speed reported. No editor needs a support call to install (tried with three people who were not involved in building it).
+
+If all editors use one operating system, 2.2 and 2.6 lose about 3 days and the other systems move to after the pilot.
+
+### Phase 3 — Tagging and sync (18 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 3.1 | **Tag form and revisions.** `tag_form.*` settings, admin editor for option lists, template, migration 12, `/tag`, `/discard`, `/undiscard`, `/renamed` | 3 |
+| 3.2 | **Tagging workspace.** `TaggingPage`, player choice, shortcuts, drafts, floating form window, revision-conflict dialog | 5 |
+| 3.3 | **Rename.** Local rename, report, NAS rename job for clips already stored | 2 |
+| 3.4 | **Sync.** Queue, chunker, token bucket, resume, `429` and `409` handling, badges, `SyncPage` | 4 |
+| 3.5 | **Observation.** Manual copies detected and verified; local deletions raise an issue within one minute | 2 |
+| 3.6 | **Polish.** Discard flow, Back to an earlier clip, English and Kiswahili labels | 2 |
+
+**Gate 3.** AT-09, AT-10. Ten clips tagged while listening by three editors who did not build it; their corrections are recorded.
+
+### Phase 4 — Live oversight (12 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 4.1 | **Service and endpoints.** `OversightService` with the definitions of 05, scoping in the query, 5-second cache, `/oversight/*`, CSV export | 3 |
+| 4.2 | **Board.** Headline, group board, editor board, clip list, nudge, export | 4 |
+| 4.3 | **Alerts.** `notifications` (migration 13), `NotificationService`, alert rules, escalation timers | 3 |
+| 4.4 | **Exceptions and badge.** Exceptions panel; the editor's own counts in the agent; `LiveOperations` and `EditorStatus` retired | 2 |
+
+**Gate 4.** AT-11, AT-12. Leaders find an overdue card and a failed sync from the board alone, in a timed exercise.
+
+### Phase 5 — Broadcast library (10 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 5.1 | **Role and rules.** `broadcast` role, `broadcast.visible_fields`, consent filter | 1 |
+| 5.2 | **Search.** `/broadcast/search`, `/broadcast/flagged`, flag and unflag | 2 |
+| 5.3 | **Broadcast screen.** Search, results, preview, flagged queue | 3 |
+| 5.4 | **Downloads.** Signed URLs, manifest, `download_events` (migration 14), download-complete | 2 |
+| 5.5 | **Playback for staff.** Leaders and QA preview through `stream-url` in the existing players | 2 |
+
+**Gate 5.** AT-14. A clip with consent *no* is not found in Broadcast search.
+
+### Phase 6 — Close-out, backup, lifecycle (16 days)
+
+| WP | Work | Days |
+|---|---|---|
+| 6.1 | **Close-out.** State machine, `meeting_signoffs` (migration 15), `/closeout/*`, close-out page, scheduler commands | 3 |
+| 6.2 | **Upload as untagged.** Admin action, `untagged/` storage, block close | 1 |
+| 6.3 | **Drives and replicas.** Migrate to one registry (migration 16); agent `backup_station` mode: copies masters for a meeting from the NAS to a USB drive over the LAN, verifies each hash, reports replicas; drive attach, verify and mark-lost; `GET /replicas?event_id=` | 5 |
+| 6.4 | **Local cleanup.** After the meeting is closed and a clip is `stored` with one replica, the agent may move the local copy to the trash and purge after 7 days; `cleanup.enabled` setting; `POST /agent/clips/{media}/local-cleanup` report | 4 |
+| 6.5 | **Removal requests.** `POST /removal-requests` (reason, clip ids), `POST /removal-requests/{id}/approve` by a second admin, job deletes master and proxy, `removed_from_storage_at` set, audited | 2 |
+| 6.6 | **Retention report.** Per-meeting summary and what may be archived | 1 |
+
+**Gate 6.** AT-13. Replicas verified on two drives for a full test meeting. Cleanup never removes a clip without a replica (tested with a missing replica).
+
+### Phase 7 — Hardening and pilot (11 days, then the pilot)
+
+| WP | Work | Days |
+|---|---|---|
+| 7.1 | **Load and failure drills.** 06 section 8.5; results written into a drill log | 3 |
+| 7.2 | **Security review.** Walk S-1 to S-20 of 06; close or accept each finding | 2 |
+| 7.3 | **Documentation.** Admin guide, editor guide, coordinator guide, runbook (install, upgrade, rollback, restore) | 3 |
+| 7.4 | **Training and UAT.** Scenarios of 06 section 10 with test recordings; AT-20 signed | 3 |
+
+**Gate 7 and the pilot.** AT-01 to AT-20 all have evidence. Pilot: one group for one meeting day, review, then all groups.
+
+### Totals
+
+| Phase | Days | Cumulative |
+|---|---|---|
+| 0 Stabilize and secure | 20 | 20 |
+| 1 Venue NAS and storage core | 17 | 37 |
+| 2 Onboarding, copy, clear | 27 | 64 |
+| 3 Tagging and sync | 18 | 82 |
+| 4 Live oversight | 12 | 94 |
+| 5 Broadcast library | 10 | 104 |
+| 6 Close-out, backup, lifecycle | 16 | 120 |
+| 7 Hardening and pilot | 11 | 131 |
+
+About **131 working days: six months for one implementer.** With two (one on server and infrastructure, one on the agent) the agent work of 0.4, 0.5 and 2.1 to 2.3 runs in parallel with Phase 1, and the total is about **four to four and a half months**.
+
+The editor's complete path (card in to synced) exists at the end of Phase 3: about week 17 alone, or week 11 with two.
+
+## 4. Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| The chosen NAS cannot run the stack well (no Docker, weak CPU, 1 GbE only) | Medium | High | Requirement checklist in 06 section 2, confirmed before Phase 1. Fallback: a small server next to the NAS |
+| Copying is slower than hoped (USB 2.0 readers, UHS-I cards) | High | Medium | Measured early in 2.7; UHS-II readers bought; measured rates shown to admins |
+| Unsigned installers confuse editors | High if no certificates | Medium | Certificates (owner input 6); otherwise a one-page guide and an install session |
+| Camera codecs do not play in the built-in player | Depends on cameras | Medium | Camera input before Phase 3; system-player path exists |
+| Editors' machines are old, on hard disks, or without admin rights | Medium | Medium | Per-user installer; upload rules adapt to disk type; devices flagged to admins |
+| Scope grows from the reference documents | High | High | Non-goals in the index; decisions only at gates |
+| One implementer | Medium | High | Second implementer; small pull requests; the plan as the shared map |
+| Legal review is late | Medium | High (blocks real footage) | Start now (owner input 11) |
+| The existing cloud system is in use during the upgrade | Medium | Medium | 0.1 to 0.4 deployed with a backup and rollback; cutover date agreed |
+| Power or network is unstable at the venue | Medium | High | UPS, wired editors, degraded modes in 01 section 8 |
+
+## 5. Definition of done, for every work package
+
+1. Merged through a pull request with green CI.
+2. Tests for the new behaviour, and the route × role matrix updated for any new endpoint.
+3. `02` and `03` updated if a column or an endpoint changed.
+4. No person names or conditions in logs.
+5. One line in the release note.
+
+## 6. Owner inputs and what they block
+
+| Input (index section 6) | Blocks |
+|---|---|
+| 1 NAS and switches | 1.1 sizing, 1.7, AT-19 |
+| 2 Cameras and card types | 2.7, 3.2 (player), 7.4 |
+| 3 Editors' machines and disks | 2.1, 3.4 |
+| 4 TLS approach | 1.2, 2.1 |
+| 5 Filename convention | 3.1 |
+| 6 Signing certificates | 2.6 |
+| 7 Card labelling | 2.3 |
+| 8 Policy values | 4.3, 6.1, 6.4 |
+| 9 Pilot date and venue | Phase 7 |
+| 10 Repository private; admin password changed | Now; 0.1 |
+| 11 Legal review | AT-20 with real footage |
+| 12 Fate of the cloud instance | Where 0.1 to 0.4 are deployed; 1.7 |
+
+## 7. The first ten working days after approval
+
+| Days | Work |
+|---|---|
+| 1–2 | 0.6: lockfile committed, `ci.yml` running on the repository, branch protection on |
+| 3–5 | 0.7: tests run in CI with PostgreSQL and Redis; first route × role report for the current 180 routes |
+| 6–8 | 0.1: reset-token fix, approval check, role rules on every route, admin command, guide corrected; deployed from a backup |
+| 9–10 | 0.8 and the start of 0.2: audit chain; the first audit call sites repaired with tests |
+
+At the end of those ten days the account-takeover path is closed, every route has a role rule that is tested, and CI is real.
+
+## 8. What Phase 0 changed as it was implemented
+
+Recorded so the next phase starts from what is true, not from what was planned.
+
+| Where | What was decided, and why |
+|---|---|
+| 0.3 | The server reads a clip's details from its file name (`App\Support\ClipName`) with the rule the agent's own rename guidance already used: the last three parts are age, condition and region, the name is the rest. The agent's `parsed_metadata` is still accepted and no longer decides anything. A batch is one transaction with a savepoint per file, so one bad record cannot hold back the others; each result says whether the server has the file on record. `gate1:media:reparse` corrects clips indexed before this (dry run by default). |
+| 0.4 | `/auth/refresh` is public with a limit of its own, because a token that has run out must be able to reach it. The library allows a token to be replaced for two weeks from the moment of signing in; after that the person signs in again. An account that was switched off cannot renew. Agent and dashboard replace the token at half its life and once more after a `401`. Only the server refusing the token or the account signs the person out; being offline does not. The agent keeps the reason and shows it on its sign-in page. |
+| 0.5 | Split in two. What is safe next to Phase 0 on the existing server is done: deletion switched off behind `MEDIA_DELETION_ENABLED` (default off), on the server and in the agent; the nightly job made correct for when it is rebuilt. The tunnel, the v1 agent folder, the rename and the agent's fixed address are **not** done now: watching a clip in today's dashboard depends on the tunnel, so removing it before the NAS can serve clips would break playback in production. They belong to 1.7 and 2.x, where 04 already places them. |
+| 0.5 | Every deployment now saves a copy of the database first and stops if it cannot; logs, the saved copies and the settings file are no longer removed by the file sync. |
+| 0.6 | The first CI run needs a push, and branch protection and making the repository private are things only the owner can do. PostgreSQL 15 could not be pulled on the implementing machine (registry unreachable); the local runs were on PostgreSQL 16, and the first CI run on 15 is the proof. |
+| For the owner | `gate1:seeded-accounts` finds the eight accounts the first setup created with a known password and can switch them off, refusing to switch off the last administrator. `docs/DEVELOPMENT.md` holds the release and rollback steps. |
+| Carried to Phase 1 | The token deny-list lives in the Redis cache, which is configured to evict any key under memory pressure and is cleared by the deployment's last step; it needs a store of its own. |

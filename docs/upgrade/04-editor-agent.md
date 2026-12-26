@@ -1,0 +1,285 @@
+# 04 — Editor agent
+
+The agent is where the editor's day is won or lost. Everything in this section serves one path: **card in → copy → verify → card back to the camera → tag while listening → renamed clips sync.**
+
+## 1. What the agent does, end to end
+
+| Step | What the editor sees | What the agent does |
+|---|---|---|
+| First run | A five-screen wizard | Saves server address and certificate pin, signs in, checks the working folder, enrols the device |
+| Card inserted | Popup: "SD-014 · 10 clips · 58 GB · about 11 min" with **Copy all** | Identifies the card, lists its media files, estimates the time |
+| Copy | Per-file progress, speed, time left | One pass from the card with SHA-256 computed on the fly; each finished file is immediately re-read and compared |
+| Verify | "10 of 10 verified" | Sends each hash to the server; the server records the confirmation |
+| Clear card | "All clips verified. Clear SD-014 for the camera?" | Checks the release rules again, deletes only the ingested files, reports each one |
+| Card out | "You can remove SD-014" | Flushes, closes handles, records the removal when the volume disappears |
+| Tag | Player and form, clip 1 of 10 | Plays, saves, renames, moves to the next clip |
+| Sync | Small badge on each clip: queued, uploading 43 %, synced | Uploads only renamed clips, in the background, with resume |
+
+## 2. Module map
+
+| Path | Status | Responsibility |
+|---|---|---|
+| `src/core/config/serverConfig.ts` | new | Server URL, certificate pin, refetch of `/agent/config` |
+| `src/core/device/enrolment.ts` · `deviceInfo.ts` · `autoStart.ts` · `singleInstance.ts` | new | Device identity, enrolment, login item, one running instance |
+| `src/core/drives/types.ts` · `win.ts` · `mac.ts` · `linux.ts` · `index.ts` | new, replaces `sdDetectorWin.ts` | Detect added and removed volumes on three systems |
+| `src/core/cards/identity.ts` · `registry.ts` · `custody.ts` | new, replaces `sdSessionEngine.ts` | Volume id, known or unknown, relink, custody events |
+| `src/core/ingest/session.ts` · `copyEngine.ts` · `verify.ts` · `freeSpace.ts` · `clearCard.ts` | new, built from `backupEngine.ts` | The copy session, hashing, verification, clearing |
+| `src/core/tagging/queue.ts` · `rename.ts` · `template.ts` · `drafts.ts` · `playback.ts` | new | Undecided list, save and rename, drafts, player choice |
+| `src/core/sync/uploadQueue.ts` · `chunker.ts` · `throttle.ts` · `resume.ts` | new | Upload renamed clips with resume and fair share |
+| `src/core/observe/copyWatcher.ts` · `deleteWatcher.ts` | rewrite of `copyObserver.ts` | Manual copies, local deletions |
+| `src/core/clipRegistry.ts` | new, replaces `snapshotEngine.ts` | Local record of every clip: id, path, hash, states |
+| `src/core/apiClient.ts`, `offlineQueue.ts`, `policyCache.ts`, `connectivityMonitor.ts`, `auditLogger.ts`, `issueEngine.ts`, `filenameRules.ts` | keep, extend | Existing, sound code |
+| `src/core/secureToken.ts` | rewrite | Electron `safeStorage` instead of `keytar` |
+| `src/main.ts` | shrink | App lifecycle and window creation only; engines move to `core/*` |
+| `src/preload.ts` | extend | New channels (section 11) |
+| `src/renderer/OnboardingPage` · `TodayPage` · `TaggingPage` · `SyncPage` · `SettingsPage` · `FloatingTagWindow` | new or rewritten | Screens |
+
+## 3. Onboarding wizard
+
+| Screen | Content | Checks before **Next** |
+|---|---|---|
+| 1. Welcome | Language (English / Kiswahili) | – |
+| 2. Server | Address field, default `https://gate1.local` | `GET /api/health` answers. The certificate authority's fingerprint is shown and must be confirmed once ("Trust this server"). The same fingerprint is printed on the NAS welcome page and on a label on the NAS, so the editor can compare |
+| 3. Sign in | Email and password | `/auth/login` succeeds and the account is active and approved. Tokens are stored with `safeStorage` |
+| 4. Working folder | Default per system, can be changed | The folder is on a **local** disk (not a network share, not the card), has at least 100 GB free, and is on an SSD. Results are shown plainly: "D: · SSD · 412 GB free · encrypted". A hard disk or missing disk encryption is a warning, not a block, and is reported to the server so admins see it |
+| 5. This computer | Computer name and "Start Gate 1 at login" (on by default) | `POST /agent/enrol` returns `approved`, or the screen shows "Waiting for approval" and polls |
+
+Defaults: Windows `%USERPROFILE%\Videos\Gate1`, macOS `~/Movies/Gate1`, Linux `~/Videos/Gate1`.
+
+The wizard can be reopened from Settings (change server, folder or language). Changing the server or signing in as a different user asks for confirmation and never touches existing clips.
+
+**Certificate pinning.** The pin is the SHA-256 of the certificate authority's public key. Every later connection must present a certificate issued by that authority. A mismatch shows a blocking screen ("The server identity changed. Ask your coordinator.") and does not send credentials. Renewing the server certificate does not change the pin.
+
+**Session.** Access token 60 minutes, refresh token 30 days, both stored with `safeStorage`. On Windows and macOS this is always available. On Linux without a keyring the agent keeps the session in memory only and asks for sign-in after each restart.
+
+## 4. Drive and card detection
+
+| System | Command | Fields used |
+|---|---|---|
+| Windows 10/11 | PowerShell `Get-Volume` and `Get-Disk` through CIM (`Get-CimInstance`), one long-lived process streaming volume-change events; polling every 2 s as fallback | `DriveLetter`, `FileSystemLabel`, `UniqueId`, `FileSystem`, `Size`, `SizeRemaining`; `BusType` (USB, SD), `SerialNumber` |
+| macOS | `diskutil list -plist external physical`, then `diskutil info -plist <dev>`; polling every 2 s | `MountPoint`, `VolumeName`, `VolumeUUID`, `FilesystemType`, `TotalSize`, `ContainerFreeSpace`, `Ejectable`, `Protocol` |
+| Linux | `lsblk -J -b -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINT,RM,TRAN,MODEL,SERIAL,ROTA`; `udevadm monitor` when available, polling every 2 s as fallback | `RM`, `TRAN` (`usb`, `mmc`), `UUID`, `FSTYPE`, `MOUNTPOINT`, `ROTA` |
+
+`wmic` is removed: it is absent from current Windows 11 builds.
+
+**Volume id:** `<filesystem UUID or serial>:<capacity in bytes>`. The label (for example `SD-014`) is the human key. A known label with a different volume id is a card that was formatted in a camera: the agent offers **"This is SD-014, formatted again. Relink?"**.
+
+**Is it a camera card?** Removable or on a USB/SD bus, FAT32 or exFAT, and containing a camera folder (`DCIM`, `PRIVATE`, `AVCHD`, `MPROOT`, `VIDEO`). Anything else is ignored unless the editor opens the popup and chooses **Copy anyway**. Drives registered for backup are never treated as cards.
+
+**Media files.** Video files with extensions in `ingest.extensions` (default `mp4, mov, mts, m2ts, mxf, avi`). Sidecar files with the same base name (`jpg`, `thm`, `xmp`, `wav`, `nrt`) are copied next to their clip and cleared together with it. Every other file on the card is left alone.
+
+## 5. Copy engine
+
+### 5.1 What bounds the speed
+
+The copy can only be as fast as its slowest part. The plan removes every software limit and tells the editor when the hardware is the limit.
+
+| Part | Typical rate | Software answer |
+|---|---|---|
+| SD card, sequential read | UHS-I 40–100 MB/s; UHS-II 200–280 MB/s; CFexpress B 1 GB/s and more | Nothing to do; measured and shown |
+| Card reader | USB 2.0 stops at about 35 MB/s; USB 3.0 UHS-I about 90–100 MB/s; UHS-II readers 250 MB/s and more | Measured per session and reported to admins, so slow readers can be replaced |
+| Local disk write | SSD 500 MB/s and more; hard disk 80–160 MB/s | Working-folder check in the wizard |
+| SHA-256 hashing | 1–2 GB/s per core with hardware instructions; 300–500 MB/s without | Self-test at startup; hashing always runs off the main process |
+
+Expected times for a 58 GB card: about **4 minutes** with a UHS-II card and a UHS-II reader, **10–12 minutes** with UHS-I, **about 28 minutes** on a USB 2.0 reader. The popup's estimate uses the rate measured on this computer for this card, so it becomes accurate after the first session.
+
+### 5.2 The recipe
+
+1. **One pass.** Each file is read once from the card in 8 MB blocks. Every block goes to the SHA-256 hash and to the output file. The card is never read a second time.
+2. **Preallocated output.** The output file is created at its final size before writing, which avoids fragmentation and keeps the write sequential.
+3. **Sequential for large files.** Files above 64 MB are read one at a time so the card sees one sequential stream. Smaller files are read four at a time.
+4. **Verify in parallel.** As soon as a file is written it is re-read **from the local disk** and hashed again while the next file is still copying. The card and the local disk are different devices, so this costs no extra waiting. The two hashes must agree.
+5. **Work off the main process.** Copying and hashing run in a utility process. The window stays responsive.
+6. **One flush per file.** The output is flushed to disk when its verification passes, not after every block.
+7. **No network traffic during copy** except small progress calls (one per 2 seconds).
+
+A clip is **verified** when: bytes written equal the size on the card, the source hash equals the re-read hash, and the server has acknowledged `POST /agent/clips/{media}/copied`.
+
+### 5.3 Session flow
+
+```
+card inserted → list media files → popup with count, size and estimate
+   Copy all → POST /agent/ingest-sessions → server returns media ids
+   for each file: copy + hash → re-read + hash → compare → POST …/copied → next
+   all files done → POST …/ingest-sessions/{session}/finish
+   server confirms every clip → release check → clear prompt → tagging prompt
+```
+
+| Event | Behaviour |
+|---|---|
+| Card pulled out during copy | Session pauses. Files in progress lose only their `.part` file. The same card reinserted resumes with the unfinished files |
+| Read error on one file | File is marked `copy_failed` or `unreadable`, the session continues with the others, the card is **not** offered for clearing |
+| Not enough local space | Refused before the session starts, with the numbers shown |
+| App closed during copy | On restart the open session is found in the clip registry, `.part` files are swept, and the editor is asked to reinsert the card |
+| Server unreachable | Copy and verify continue locally. Reports wait in the durable queue. Clearing waits for the server's release check, because the server must confirm too |
+
+## 6. Clearing the card
+
+The card is offered for clearing as soon as its local copies are verified; nothing waits for the NAS.
+
+Checks, all of which must pass:
+
+| # | Check | Where |
+|---|---|---|
+| 1 | `clear_card.enabled` is true (admin switch) | Agent, from config |
+| 2 | `GET …/release-check` returned `all_clear: true` a moment ago | Server |
+| 3 | Every eligible clip has a local file whose size equals the verified size | Agent, just before deleting |
+| 4 | Each file on the card still has the size and modification time recorded at discovery (same file, not a new recording) | Agent, just before deleting |
+| 5 | The card is the same volume id as the one that was copied | Agent |
+
+Then, file by file: delete, record, continue. A file that cannot be deleted (locked by another program) is reported as kept with the reason. The agent never formats the card, never deletes folders, and never deletes files it did not copy. The report `POST /agent/cards/{card}/cleared` lists every file, so the server and the agent agree on exactly what was removed.
+
+After the last file the agent flushes, closes its handles and shows **"You can now remove SD-014."**
+
+## 7. Tagging workspace
+
+### 7.1 Layout
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ SD-014 · Clip 3 of 10 · undecided 8        [Back] [Discard] [Save ⌘↵] │
+├───────────────────────────────────────┬──────────────────────────────┤
+│                                       │ Full name *  [Mary Wanjiku  ] │
+│                                       │ Age          [34]             │
+│               video                   │ Condition *  [Asthma      ▾]  │
+│                                       │ Region *     [Nairobi     ▾]  │
+│                                       │ Consent *    ( ) Yes ( ) No   │
+│                                       │ Note         [               ]│
+│  ▶  00:12:04 / 00:15:31               │                               │
+│                                       │ Will be saved as:             │
+│                                       │ MARY_WANJIKU_34_ASTHMA_       │
+│                                       │ NAIROBI__7F3A91C2.mp4   [sync] │
+└───────────────────────────────────────┴──────────────────────────────┘
+```
+
+### 7.2 Behaviour
+
+| Action | Result |
+|---|---|
+| **Save** (Ctrl/Cmd+Enter) | Required fields are validated. The tag is saved with the current revision. The server returns the filename. The agent renames the local file, reports the rename, marks the clip *queued*, and loads the next undecided clip with playback started |
+| **Back** (Alt+←) | Opens the previous clip with its latest saved values. Saving again creates a new revision. If the clip is already on the NAS only its name and record change; the bytes are not uploaded again |
+| **Next without saving** (Alt+→) | Asks "Leave this clip undecided?" The clip stays undecided and appears on the leader's list |
+| **Discard** (Ctrl/Cmd+D) | Needs a reason from a short list plus an optional note. The file stays on the computer, marked discarded, and is never uploaded |
+| **Revision conflict** | "This clip was updated by someone else." The editor chooses *Reload* (loads the latest values) or keeps editing and overwrites with a note |
+| Drafts | Every keystroke is saved locally as a draft. A crash loses nothing. A draft is not a revision and sends nothing to the server |
+| Meeting closed | Saving answers `423`; the form becomes read-only with the message from the server |
+
+The form's fields, required flags, option lists and languages come from the server (`tag_form.*`), so admins can change them without a new release.
+
+### 7.3 Playback
+
+The file is probed once with `ffprobe` (already a dependency).
+
+| Case | Player |
+|---|---|
+| H.264 or VP9 in MP4, MOV, WebM or MKV, with AAC or Opus audio | Built-in `<video>` player: frame-accurate seeking, autoplay, keyboard control |
+| Anything else (HEVC, ProRes, MXF, XAVC) | System default player opens the file. A small always-on-top form window stays beside it with the same fields and shortcuts |
+
+A local transcoded preview for the second case is a post-pilot item; it would add CPU load and waiting during the meeting.
+
+### 7.4 Keyboard
+
+Space play/pause · ←/→ seek 5 s · Shift+←/→ previous/next clip · Tab next field · Ctrl/Cmd+Enter save · Ctrl/Cmd+D discard. The shortcuts are printed on the screen.
+
+### 7.5 Where "prevents deletion" applies
+
+The agent never deletes anything itself except the files it cleared from a card after verification. On a personal computer the editor can still delete a file with the file manager, so the control is detection:
+
+- The working folder is watched. When a registered clip disappears, the agent records `deleted_by_user` with the time, sends `POST /agent/clips/{media}/deleted`, and the server raises a critical issue for the group leader and notifies them.
+- A clip that was already synced to the NAS is safe; the issue says so. A clip that was not synced is a real loss and is escalated immediately.
+
+## 8. Sync
+
+Only clips with `tag_status = tagged` are uploaded. The queue is rebuilt from the local clip registry on every start.
+
+| Aspect | Rule |
+|---|---|
+| Order | Flagged for Broadcast first, then oldest renamed first |
+| Chunk size | `upload.chunk_mb` (16 MB), read from the local file as a stream |
+| Parallel uploads per editor | `upload.parallel_per_editor` (2) |
+| Bandwidth cap | Token bucket at `upload.per_editor_mb_s` (60 MB/s) per device |
+| Server busy (`429`) | Show the queue position, retry after `retry_after` seconds |
+| Offset mismatch (`409`) | Ask the server for its offset and continue from there |
+| Hash mismatch at completion | Mark failed, show *Retry*, upload again from zero |
+| Connection lost | Resume from the last acknowledged offset after reconnect |
+| During a copy session | Uploads drop to one at a time at 20 MB/s so that copying has the disk and CPU. On a hard-disk computer uploads pause until the copy ends |
+| Server down | Stay queued. Nothing is lost; the badge shows *waiting for server* |
+
+Badge per clip: not queued (dash) · queued with position · uploading with percent · synced (tick) · failed (retry).
+
+## 9. Manual copies and other local changes
+
+| Detected | Action |
+|---|---|
+| A new video file appears in the working folder outside a copy session | Quick hash, registered through the existing `/media/batch-sync` (repaired in Phase 0), then fully verified and confirmed like any other clip. Not offered for card clearing, because the agent did not copy it from a card |
+| A registered clip is renamed in the file manager | The new name is sent and confirmed in the app (`POST …/renamed`). If it does not follow the template, the clip is listed as *needs a proper name* |
+| A registered clip is deleted | Section 7.5 |
+
+## 10. Screens
+
+| Screen | Purpose |
+|---|---|
+| `OnboardingPage` | The wizard of section 3 |
+| `TodayPage` | The home screen: card popup, copy progress, clear prompt, "Start tagging" prompt, counts of the day (loaded, verified, tagged, syncing, synced) |
+| `TaggingPage` | Section 7 |
+| `SyncPage` | The upload queue with positions, speeds and a *Retry* button per failed clip |
+| `IssuesPage` | Existing screen, kept |
+| `SettingsPage` | Server, folder, language, start at login, version, **Copy diagnostics** |
+| `FloatingTagWindow` | The form that sits beside the system player |
+
+## 11. IPC channels
+
+Each new channel is added to the allowlist in `src/preload.ts`:
+
+`onboarding:check-server`, `onboarding:trust-server`, `onboarding:choose-folder`, `onboarding:enrol`, `drives:list`, `cards:seen`, `cards:register`, `cards:relink`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
+Events from main to renderer: `drive:added`, `drive:removed`, `ingest:progress`, `ingest:file-verified`, `ingest:finished`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
+
+## 12. Local data
+
+| Data | Where | Notes |
+|---|---|---|
+| Server address, certificate pin, working folder, language, login item | `electron-store` config | Plain settings |
+| Tokens | `safeStorage` | Encrypted by the operating system |
+| Clip registry | One JSON file in the user data folder, written atomically | About 200 bytes per clip. Revisit only above 5,000 clips per device |
+| Drafts | Same mechanism | Cleared per clip after save |
+| Durable report queue | `offlineQueue.ts` | Replayed in order on reconnect |
+| Local audit log | `auditLogger.ts` | Kept |
+
+## 13. Packaging and platform work
+
+| Item | Windows | macOS | Linux |
+|---|---|---|---|
+| Installer | NSIS (x64) | DMG and ZIP (Apple Silicon and Intel) | AppImage and `.deb` |
+| Unsigned behaviour | SmartScreen warning ("More info → Run anyway") | Gatekeeper blocks; the documented step is right-click → Open, or `xattr -d com.apple.quarantine` | None |
+| Start at login | `app.setLoginItemSettings` | `app.setLoginItemSettings` | `~/.config/autostart/gate1-agent.desktop` |
+| Card reader note | USB 2.0 front-panel readers are the usual cause of slow copies; detected from the measured rate | Built-in SD slots are UHS-I on most machines | Built-in SD slots depend on the model |
+
+Installers are published on the NAS welcome page (`https://gate1.local/downloads`), so no internet is needed to install. Code-signing certificates are an owner decision (section 6 of the index); without them the two documented steps above are part of onboarding.
+
+Electron version: stay on the current major during the upgrade; bump after the pilot.
+
+## 14. What is removed from the agent
+
+| Removed | Replaced by |
+|---|---|
+| Tunnel client, `ws` dependency, poll loop in `main.ts`, `AgentStreamController` client | Direct HTTPS calls and background sync |
+| Deletion handler in `main.ts` (server-pushed file deletion) | Nothing. The agent never deletes local copies on request; Phase 6 adds a verified cleanup flow |
+| `wmic` detector | PowerShell CIM |
+| `keytar` | `safeStorage` |
+| Hard-coded default server address and the code that resets to it | The wizard and Settings |
+| Windows-only guards | Three-system drive module |
+
+## 15. Acceptance criteria for the agent
+
+| # | Criterion |
+|---|---|
+| A-1 | On a fresh Windows, macOS and Linux machine the wizard reaches "Insert an SD card" without a support call |
+| A-2 | A 64 GB card is copied and verified at the measured maximum of the card and reader, with the window responsive throughout |
+| A-3 | Pulling the card mid-copy and reinserting it resumes without duplicating or losing files |
+| A-4 | The clear prompt appears only when all five checks pass; a card with one failed file is never offered |
+| A-5 | After clearing, the card still opens in the camera with its folder structure intact |
+| A-6 | Save renames the file, advances to the next clip and starts playback; Back returns and creates a second revision |
+| A-7 | Only tagged clips reach the NAS. A discarded clip and an undecided clip never upload |
+| A-8 | An upload interrupted at any point resumes from the server's offset and passes the server's hash check |
+| A-9 | With the server off, copy, verify and tag continue locally and nothing is lost on reconnect |
+| A-10 | Deleting a registered clip in the file manager raises a critical issue within one minute |

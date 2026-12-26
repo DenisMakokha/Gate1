@@ -85,6 +85,7 @@ Gate1System/
 | Document | Description |
 |----------|-------------|
 | [QUICK_START.md](./QUICK_START.md) | Setup instructions |
+| [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | Running the tests, releasing, server commands |
 | [docs/SYSTEM_ARCHITECTURE.md](./docs/SYSTEM_ARCHITECTURE.md) | Technical architecture |
 | [docs/API_REFERENCE.md](./docs/API_REFERENCE.md) | API documentation |
 | [docs/DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md) | Production deployment |

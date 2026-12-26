@@ -1,0 +1,274 @@
+# 05 — Live oversight
+
+The requirement: **at any moment, admins and leaders know how many clips have been renamed, how many have not, and everything else that needs action.**
+
+Three rules make the numbers trustworthy:
+
+1. Every number is **counted from records** on the server. Agents never send totals.
+2. Every number has **one written definition** (section 2), used by the board, the export and the alerts.
+3. A leader sees **only their own groups**, enforced in the query.
+
+## 1. What each screen answers
+
+| Screen | Question it answers | Who |
+|---|---|---|
+| Meeting headline | Where are we overall? | Admin, coordinator (team-lead), group leaders |
+| Group board | Which group is behind? | Admin and coordinator: all groups. Group leader: their groups |
+| Editor board | Who has work waiting, and what kind? | Same scoping |
+| Clip list | Exactly which clips are undecided or failed? | Same scoping |
+| Exceptions | What should I do right now? | Same scoping, plus admins for system exceptions |
+| Close-out | Who has not finished, and can the meeting close? | Admin, coordinator, group leaders |
+| Agent badge | What is my own status? | Editor |
+
+## 2. Metric definitions
+
+Scope of every count: one meeting (`event_id`). For group leaders the editor set is restricted to the groups they lead; for the coordinator and admins it is all editors in the meeting's groups. Groups already belong to meetings (`groups.event_id`), members are in `group_members`, and each group has `leader_id`, so this needs no new tables.
+
+### 2.1 Cards
+
+| Metric | Definition |
+|---|---|
+| **Cards received** | Cards with a `received` custody event in the meeting |
+| **Cards in hand** | Cards whose latest custody event is anything other than `removed`, `quarantined` or `lost` |
+| **Minutes in hand** | Now minus the time of the latest `received` event |
+| **Card overdue** | In hand and copied (`copied` or `clear_ready`) for longer than `cards.return_target_minutes` (default 20). The clip is safe; the camera is waiting |
+| **Cards cleared today** | Cards with a `cleared` event today |
+| **Cards with problems** | `quarantined` (cannot be read), `lost`, or a session that ended `partial` |
+
+### 2.2 Clips, per editor and per group
+
+| Metric | Definition (rows in `media`) | Plain meaning |
+|---|---|---|
+| **Loaded** | all rows of the editor in the meeting | Clips the editor took in |
+| **Copying** | `ingest_state = discovered` or `copying` | Not yet safe |
+| **Verified** | `ingest_state = local_verified` | Safe on the editor's computer |
+| **Copy failed** | `ingest_state` in (`copy_failed`, `unreadable`) | Needs a retry or a new card |
+| **Renamed** | `tag_status = tagged` | Tagged and renamed |
+| **Discarded** | `tag_status = discarded` | Marked not for broadcast |
+| **Undecided** | `tag_status = pending` and `ingest_state = local_verified` | **Verified but neither renamed nor discarded.** This is "how many have not" |
+| **Corrected** | `tag_status = tagged` and `revision > 1` | Renamed, then changed |
+| **Deleted locally** | a device copy in (`deleted_by_user`, `missing`) and `storage_state` is not `stored` | The only copy is gone |
+| **Decided share** | renamed ÷ (renamed + discarded + undecided) | Progress of tagging |
+
+### 2.3 Sync to the NAS
+
+| Metric | Definition | Plain meaning |
+|---|---|---|
+| **Queued** | `storage_state = queued` | Renamed, waiting for a slot |
+| **Uploading** | `storage_state = uploading` | On its way |
+| **On NAS** | `storage_state = stored` | Verified by the server |
+| **Sync failed** | `storage_state = failed` | Needs attention after 15 minutes |
+| **Renamed, not on NAS** | `tag_status = tagged` and `storage_state` in (`queued`, `uploading`, `failed`) | Should fall to zero shortly after tagging |
+| **Backlog** | Sum of sizes of queued, uploading and failed clips | How much the NAS has not received |
+| **Upload rate** | Bytes accepted in the last 60 s ÷ 60 | Whether the NAS is keeping up |
+
+### 2.4 Devices and people
+
+| Metric | Definition |
+|---|---|
+| **Editors expected** | Active users with the editor role who are members of the meeting's groups |
+| **Online** | Heartbeat within `oversight.stale_after_seconds` (90 s) |
+| **Stale** | Heartbeat older than 90 s, but some activity in the last 24 hours |
+| **Not seen today** | Expected, no heartbeat and no clip today |
+| **Disk** | Free space, type (SSD or hard disk) and encryption from the last heartbeat |
+
+### 2.5 System
+
+| Metric | Definition |
+|---|---|
+| **NAS free** | Free bytes on the storage volume, and the share remaining |
+| **Hours of space left** | Free bytes ÷ average upload rate of the last hour |
+| **Preview backlog** | Clips with `proxy_state` in (`pending`, `processing`), and the age of the oldest |
+| **Open issues** | By severity, in the meeting |
+
+### 2.6 The query behind the editor board
+
+One grouped query returns every clip count for every editor at once:
+
+```sql
+SELECT m.editor_id,
+  count(*)                                                              AS loaded,
+  count(*) FILTER (WHERE m.ingest_state IN ('discovered','copying'))    AS copying,
+  count(*) FILTER (WHERE m.ingest_state = 'local_verified')             AS verified,
+  count(*) FILTER (WHERE m.ingest_state IN ('copy_failed','unreadable')) AS copy_failed,
+  count(*) FILTER (WHERE m.tag_status = 'tagged')                       AS renamed,
+  count(*) FILTER (WHERE m.tag_status = 'tagged' AND m.revision > 1)    AS corrected,
+  count(*) FILTER (WHERE m.tag_status = 'discarded')                    AS discarded,
+  count(*) FILTER (WHERE m.tag_status = 'pending'
+                     AND m.ingest_state = 'local_verified')             AS undecided,
+  count(*) FILTER (WHERE m.storage_state = 'queued')                    AS sync_queued,
+  count(*) FILTER (WHERE m.storage_state = 'uploading')                 AS syncing,
+  count(*) FILTER (WHERE m.storage_state = 'stored')                    AS on_nas,
+  count(*) FILTER (WHERE m.storage_state = 'failed')                    AS sync_failed
+FROM media m
+WHERE m.event_id = :event AND m.editor_id IN (:editors)
+GROUP BY m.editor_id;
+```
+
+Cards in hand, device status and disk figures come from three equally small queries. A meeting of 100 editors and 30,000 clips stays well under 100 ms.
+
+## 3. Screens
+
+### 3.1 Meeting headline
+
+```
+Day 2 · 14:32                                   updated 3 s ago
+ Loaded 12,480   Renamed 7,905   Undecided 1,742   On NAS 7,410   Needs action 23
+ Cards in hand 41 (6 overdue)   Editors online 94 of 101   NAS 61 % free · 19 h left
+```
+
+Under it, one line per hour of the day showing loaded and renamed, so the shape of the day is visible at a glance.
+
+### 3.2 Group board
+
+One row per group, sorted by the number of things needing action:
+
+```
+Group            Editors      Cards in hand   Loaded  Renamed  Undecided  On NAS  Failed   Decided
+Nairobi East     24 online/25  9 (2 overdue)   3,120   2,140    610        2,022   4        ▓▓▓▓▓▓▓░░░ 78 %
+Coast            22 online/24  11 (3 overdue)  2,980   1,510    1,095      1,402   11       ▓▓▓▓░░░░░░░ 58 %
+```
+
+Click a group to open its editor board.
+
+### 3.3 Editor board
+
+The main working screen for leaders. Rows needing action sort to the top; each column can be sorted; a search box finds a name.
+
+```
+ ● Jane W. (EDT-042)   SD-014 · 14 min   Loaded 120  Renamed 96  Undecided 21  Queued 9  On NAS 87  Failed 0   SSD · 380 GB · lock on
+ ● Peter K. (EDT-017)  SD-007 · 38 min ! Loaded 88   Renamed 61  Undecided 14  Queued 0  On NAS 60  Failed 1 ! SSD · 210 GB · lock on
+ ○ Mary N. (EDT-023)   — · off 12 min    Loaded 64   Renamed 64  Undecided 0   Queued 0  On NAS 64  Failed 0   HDD · 55 GB ! · lock off
+```
+
+`●` online, `○` stale or off. `!` marks something to act on. Click a number to open the list of those clips.
+
+### 3.4 Clip list
+
+The clips behind a number, newest first: thumbnail, clip code, duration, time copied, sync state, and for leaders the actions **Nudge** (sends a notification to the editor) and **Flag for Broadcast**.
+
+### 3.5 Exceptions
+
+One list, most severe first, each row with a button:
+
+| Exception | Shown to | Action |
+|---|---|---|
+| Card overdue (camera waiting) | Group leader | *Nudge* |
+| Clip deleted locally and not on NAS | Group leader, coordinator | *View*, *Mark resolved* |
+| Sync failed for more than 15 minutes | Group leader | *Nudge* (the editor sees *Retry*) |
+| Copy failed or card unreadable | Group leader | *View* |
+| Editor offline with undecided clips | Group leader | *Call* (shows the phone on file) |
+| Low disk (under 20 GB), hard disk, no disk encryption | Admin, group leader | *View device* |
+| NAS under 10 % free | Admin, coordinator | *Open storage* |
+| Preview backlog over 200 clips or over 30 minutes | Admin | *View queue* |
+| Close-out blocked | Admin, coordinator | *Open close-out* |
+
+### 3.6 Agent badge
+
+The editor sees the same counts for themselves in the agent's home screen: **Loaded 30 · Renamed 21 · Undecided 9 · On NAS 18**. People fix what they can see.
+
+### 3.7 Export
+
+**Export CSV** on each board produces exactly the rows and columns on screen, plus the meeting code and the export time. Used for the daily meeting review.
+
+## 4. Freshness
+
+| Item | Rule |
+|---|---|
+| Board refresh | Every 10 seconds while the board is visible; immediately on click |
+| Server cache | 5 seconds per (meeting, scope) |
+| Time shown | "updated N s ago" and the server time, so nobody argues about a stale screen |
+| Activity feed | The existing feed, now fed by custody events and audit rows: "SD-014 cleared by Jane", "Peter renamed 5 clips" |
+
+The existing `LiveOperations` page (3-second polling) and `EditorStatus` (30-second polling) are replaced by this board, so the server answers one poller per open screen instead of three.
+
+## 5. Alerts
+
+Alerts are rows in `notifications` plus entries in the exceptions list. Timers run every minute in the scheduler.
+
+| Alert | Condition | To | Severity |
+|---|---|---|---|
+| Card overdue | In hand and copied for more than 20 minutes | Group leader | warning |
+| Card very overdue | More than 40 minutes | Group leader, coordinator | critical |
+| Clip deleted locally | Not on NAS | Group leader, coordinator | critical |
+| Sync stuck | Failed for more than `escalation.sla_minutes` | Group leader | warning |
+| Copy problem | `copy_failed` or `unreadable` | Group leader | warning |
+| Editor went off | Stale and has undecided clips | Group leader | info |
+| Undecided near close | Two hours before the meeting ends and undecided > 0 | Editor, group leader | warning |
+| Device risk | No disk encryption, hard disk, or free space under 20 GB | Admin (encryption), editor (disk) | info / warning |
+| NAS space | Under 10 % free; critical under 5 % | Admin, coordinator | warning / critical |
+| Preview backlog | Over 200 clips or the oldest over 30 minutes | Admin | warning |
+| Close-out | Sign-off waiting for more than 30 minutes | Group leader | warning |
+
+Escalation: a warning that is still true after `escalation.sla_minutes` is raised one level and the next role up is notified. Each escalation is audited.
+
+## 6. Close-out check
+
+This is how undecided clips are dealt with at the end of a meeting, **without** automatically uploading anything (decision D-09).
+
+```
+meeting end time reached (or admin starts close-out)
+   → closeout_state = open; one sign-off row (open) per editor with clips
+   → a sign-off becomes ready by itself when undecided = 0 and sync pending = 0
+   → leader signs off ready editors; admin may exempt an editor with a reason
+   → no open sign-offs left → ready
+   → admin closes the meeting → closed; tagging is locked
+```
+
+| State | Meaning | Who acts |
+|---|---|---|
+| `open` | Undecided clips or pending sync remain | Editor |
+| `ready` | Nothing outstanding | Group leader signs off |
+| `signed_off` | Confirmed by a leader | – |
+| `exempt` | Admin decided the remainder does not need tagging (reason recorded) | Admin |
+
+What the editor sees at close-out: a banner in the agent, "2 clips undecided · 1 still syncing", with a button that opens the tagging screen on the first undecided clip.
+
+**Upload as untagged** (admin only): for clips that must be kept although nobody will tag them. It requires `events.upload_untagged_allowed`, a reason, and one audit row per clip. Files keep their original names, are stored under `masters/<meeting>/untagged/`, are never shown to Broadcast, and are counted as `uploaded_untagged_count` on the editor's sign-off. It is never automatic.
+
+**Close-out screen:** one row per editor with undecided, sync pending, sign-off state and minutes since close-out started; buttons *Sign off ready editors* (bulk, per group) and *Exempt*. The meeting cannot be closed while a sign-off is `open`, unless `closeout.block_close` is off.
+
+**After closing:** a per-editor summary (cards, loaded, renamed, discarded, uploaded untagged, on NAS, failed) is exported and attached to the meeting. Local cleanup and drive replicas follow in Phase 6.
+
+## 7. Permissions
+
+| Capability | Admin | Coordinator | Group leader | Editor |
+|---|---|---|---|---|
+| Meeting headline | ✓ | ✓ | ✓ | – |
+| Group board | all groups | all groups | own groups | – |
+| Editor board and clip list | all | all | own groups | own counts only (in the agent) |
+| Nudge | ✓ | ✓ | own groups | – |
+| Exceptions | all | all | own groups, plus device risks | – |
+| Close-out sign-off | ✓ | ✓ | own groups | – |
+| Exempt, upload as untagged, close meeting | ✓ | – | – | – |
+| Export | ✓ | ✓ | own groups | – |
+
+## 8. What is built
+
+| Piece | Work |
+|---|---|
+| `OversightService` | The definitions of section 2 as query builders; caching; scoping by role |
+| `OversightController` | The `/oversight/*` endpoints of 03-api |
+| `Oversight` page | Headline, group board, editor board, drill-down, export |
+| `Exceptions` panel | Section 3.5 |
+| `Closeout` page | Section 6 |
+| `AlertCommands` | Scheduler: evaluate rules, write notifications, escalate |
+| `SignoffCommands` | Scheduler: create sign-off rows, flip `open` to `ready` |
+| Agent home screen | The badge of section 3.6 |
+| Retired | `LiveOperations` polling page, `EditorStatus` |
+
+A presentation mode (large text, group totals only, no person names) is a toggle on the same page for a screen on the wall.
+
+## 9. Acceptance criteria
+
+| # | Criterion |
+|---|---|
+| O-1 | On a seeded meeting with known counts, every board number equals a direct count from the database |
+| O-2 | An editor saves a tag; the leader's board shows it within 15 seconds |
+| O-3 | A group leader cannot read another group's numbers or clip list through the interface or by changing an id in the request |
+| O-4 | "Undecided" is zero exactly when every verified clip is renamed or discarded |
+| O-5 | The editor board answers in under 200 ms for 100 editors and 30,000 clips |
+| O-6 | The CSV export equals the board |
+| O-7 | A card left in an editor's computer raises an overdue alert at 20 minutes and a critical one at 40 |
+| O-8 | A meeting with one `open` sign-off cannot be closed |
+| O-9 | Upload as untagged is impossible without the event flag and a reason, and is audited per clip |

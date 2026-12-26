@@ -1,0 +1,182 @@
+# Working on Gate 1
+
+For the people who change the system: what runs the tests, what every change
+must keep true, and how a change reaches the server.
+
+For using the system, see the training manuals in this folder.
+
+## The parts
+
+| Part | Where | Made of |
+|---|---|---|
+| Server (the API) | `backend/` | Laravel 10, PHP 8.3, PostgreSQL 15, Redis |
+| Desktop agent | `desktop-agent-v2/` | Electron, TypeScript |
+| Dashboard | `web-dashboard/` | React, Vite |
+
+## Running the tests
+
+Everything below is what CI runs, so a green run on your machine means a green
+run there.
+
+### Server
+
+Needs Docker. The first run builds an image and starts a PostgreSQL and a
+Redis that exist only for the tests.
+
+```bash
+docker compose -f docker-compose.test.yml run --rm app php artisan test
+```
+
+One file:
+
+```bash
+docker compose -f docker-compose.test.yml run --rm app php artisan test tests/Feature/Auth
+```
+
+The tests stop unless the database is called `gate1_test`, the cache lives in
+memory, queued work runs at once and no mail can leave. They cannot touch a
+real database by mistake.
+
+### Desktop agent
+
+```bash
+cd desktop-agent-v2
+npm ci
+npm ci --prefix renderer
+npm test                                  # unit tests
+npx tsc --noEmit -p tsconfig.json         # types
+npm run build:renderer                    # the window's bundle
+```
+
+### Dashboard
+
+```bash
+cd web-dashboard
+npm ci
+npm test
+npx vite build --outDir /tmp/gate1-dashboard --emptyOutDir
+```
+
+Build somewhere other than the default folder. `web-dashboard/dist` is kept in
+the repository, so a build there changes tracked files, and the server does not
+use it anyway: each deployment builds the dashboard fresh.
+
+## What CI runs
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push
+and on every pull request: the server on PHP 8.3 with PostgreSQL 15 and Redis
+7, the agent on Node 20, the dashboard on Node 22. The test report and the
+list of routes are kept with each run.
+
+## Rules every change keeps
+
+Each one has a test that fails when it is broken.
+
+- **Every route is one of three things**: public, open to every signed-in
+  account, or open to the roles it names. A route added without saying which
+  fails `tests/Feature/Authorization/RouteAuthorizationTest.php`.
+  `php artisan gate1:route-report` lists them all.
+- **Audit records go through `AuditLog::log`**, which chains every entry to
+  the one before it. The database refuses any other write to the audit log.
+  `php artisan gate1:audit-verify` checks the chain.
+- **A clip's details come from its file name**, read by
+  `App\Support\ClipName`, never from what a client says about the clip.
+- **Sign-in tokens last 60 minutes.** The agent and the dashboard each replace
+  theirs once half that has passed, and once more if the server refuses it. A
+  token can be replaced for two weeks from the moment of signing in; after
+  that the person signs in again.
+- **Limits**: signing in five times a minute per account, replacing a token
+  sixty times a minute, everything else 240 times a minute per account.
+- **The agent never deletes a file on anyone's request.** Removing clips on
+  the server is switched off as well (`MEDIA_DELETION_ENABLED=false`) until a
+  verified copy elsewhere is confirmed for each clip.
+
+## Commands on the server
+
+Run them as `docker compose exec -T app php artisan <command>`. The exception is
+`gate1:admin:create`, which asks for anything not given as an option: pass
+`--name= --email=` or run it without `-T` so that it can ask.
+
+| Command | What it does |
+|---|---|
+| `gate1:admin:create` | Creates an administrator. Asks for name and email, or takes `--name= --email= --password=`. Prints a generated password once. |
+| `gate1:audit-verify` | Walks the audit log and stops at the first entry that does not match its hash or does not follow the one before. Exit code 1 means the log is not intact. |
+| `gate1:route-report --format=markdown` | Lists every route and who may call it. |
+| `gate1:media:reparse` | Reports the clips whose stored details differ from what their file name says. Changes nothing unless `--apply` is given. `--event=` limits it to one meeting. |
+| `gate1:seeded-accounts` | Finds the accounts the first setup created with a known password. `--deactivate` switches them off; it refuses to switch off the last administrator. |
+
+## Releasing to the existing server
+
+1. Push. Wait for CI to be green.
+2. In GitHub, run **Deploy Gate1 to Production** by hand (Actions, choose the
+   workflow, **Run workflow**). It runs CI again first and stops if anything
+   fails.
+3. The deployment, in order: saves a copy of the settings file and of the
+   database, puts the app in maintenance mode, syncs the code, builds and
+   starts the containers, runs the migrations, rebuilds the caches, copies the
+   dashboard in, leaves maintenance mode.
+
+Nothing deploys on a push. The deployment is always started by a person.
+
+### After a deployment
+
+- Open `/api/health`.
+- Sign in and open two or three pages.
+- `docker compose exec -T app php artisan gate1:audit-verify`
+- `docker compose exec -T app php artisan migrate:status`
+- `docker compose exec -T app php artisan gate1:media:reparse` and read the
+  report. If it lists clips, correct them with `--apply` once you have read
+  what will change.
+
+### Accounts with a known password
+
+The first setup could create eight accounts that all share a password printed
+in the repository: `admin@gate1.com`, `leader@gate1.com`, `editor@gate1.com`,
+`teamlead@gate1.com`, `qalead@gate1.com`, `qa@gate1.com`,
+`backuplead@gate1.com` and `backup@gate1.com`. The repository is public, so
+that password is public.
+
+The setup no longer creates them on a server. Accounts created earlier stay
+until someone switches them off:
+
+```bash
+docker compose exec -T app php artisan gate1:admin:create --name="Your name" --email=you@example.com   # a real administrator first
+docker compose exec -T app php artisan gate1:seeded-accounts        # look
+docker compose exec -T app php artisan gate1:seeded-accounts --deactivate
+```
+
+Switched-off accounts still exist. An administrator can switch one back on
+from **Users**.
+
+### Rolling back
+
+- **Code and configuration:** deploy the previous commit again.
+- **Database:** every deployment first saves a copy under
+  `/opt/apps/gate1/backups/` (the ten most recent are kept). Restoring one
+  replaces everything recorded since it was taken, so it is a decision for the
+  owner, never a reflex:
+
+  ```bash
+  cd /opt/apps/gate1
+  docker compose exec -T db pg_restore --list < backups/gate1-YYYYMMDDHHMMSS.dump   # look inside first
+  docker compose exec -T app php artisan down --retry=60
+  docker compose exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+  docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < backups/gate1-YYYYMMDDHHMMSS.dump
+  docker compose exec -T app php artisan up
+  ```
+
+## Not there yet
+
+So that nobody is surprised:
+
+- **Limits and audit records see the reverse proxy's address**, not the
+  person's, until trusted proxies are configured.
+- **Watching a clip still runs through the tunnel** from an editor's machine.
+  The tunnel, the first agent (`desktop-agent/`) and the agent's fixed server
+  address go when the system moves to its own server on the network.
+- **`php artisan cache:clear` also forgets which tokens were withdrawn.** A
+  token that was replaced or signed out then works again until it runs out,
+  at most an hour later. The deployment's final step clears the cache this
+  way once.
+- **The agent's installer installs for the whole machine**, not for the
+  signed-in person.

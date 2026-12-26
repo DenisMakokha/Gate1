@@ -1,0 +1,256 @@
+# 06 — Infrastructure, security and testing
+
+## 1. What exists today, and what changes
+
+| Item | Today | Target |
+|---|---|---|
+| Host | Cloud server at `gate1.cloud`, reached over the internet | NAS at the venue, reached on the LAN |
+| Entry point | Host nginx in front of the app container | Caddy: TLS, reverse proxy, welcome page |
+| App image | `php:8.3-fpm-alpine` with nginx and FPM under supervisor; **no ffmpeg**; source bind-mounted | Self-contained multi-stage image: web dashboard built in, ffmpeg installed, two FPM pools |
+| Services | app, db, redis, worker, scheduler | Same plus Caddy; separate workers for media jobs |
+| Redis policy | `allkeys-lru` with 256 MB | `noeviction` with 1 GB: a queued job must never be evicted |
+| Uploads | Proxies streamed through PHP from agents | Chunked uploads into `landing/`, downloads served by nginx (X-Accel) |
+| TLS | Public certificate | Internal certificate authority, pinned in the agent |
+| Time | Internet time | NAS serves time to the LAN |
+| Backups | Backups of clips to USB drives | Unchanged (Phase 6), plus database dumps and NAS snapshots |
+
+## 2. NAS requirements (to confirm against the chosen model)
+
+| Requirement | Why | How it is checked |
+|---|---|---|
+| Docker (Container Manager or equivalent) | Runs the stack | Install step 1 |
+| 4 cores or more, 8 GB RAM or more | ffmpeg proxies while the API serves 100 editors | Load test AT-19 |
+| 10GbE, or two 1 GbE ports bonded | Section 7 of 01-architecture | Sustained upload test |
+| RAID with two-disk redundancy; Btrfs or ZFS snapshots | Disk failure and accidental-loss recovery | Snapshot schedule runs |
+| Separate SSD or NVMe volume for the database and `landing/` | Small random writes and upload bursts do not compete with clip storage | `landing/` mount |
+| UPS with USB signalling | Clean shutdown; uploads resume | Power drill AT-18 |
+| SHA-256 above the expected upload peak | The server re-hashes every clip | `openssl speed -sha256` on the NAS must exceed 480 MB/s (8 slots × 60 MB/s). Low-power ARM models usually do not; if the test fails, lower `upload.slots` or the per-editor cap |
+
+## 3. Deployment on the NAS
+
+### 3.1 Compose stack (`deploy/nas/docker-compose.yml`)
+
+| Service | Image | Notes |
+|---|---|---|
+| `caddy` | `caddy:2` | Only service with published ports (80 redirects, 443 serves). Serves the welcome page and installer downloads from a static folder; proxies `/api/*` and the dashboard to `app` |
+| `app` | Gate 1 image | nginx + FPM pool `www` (API) + FPM pool `uploads` (chunk writes), under supervisor |
+| `worker` | Gate 1 image | `queue:work` on the `default` queue: notifications, renames on the NAS, database tasks. 2 instances |
+| `worker-media` | Gate 1 image | `queue:work` on the `media` queue: probe, thumbnail, proxy. 2 instances, CPU-limited so the API keeps its share |
+| `scheduler` | Gate 1 image | `schedule:run` every minute |
+| `postgres` | `postgres:15-alpine` | Data on the SSD volume. App connects as a non-superuser |
+| `redis` | `redis:7-alpine` | `appendonly yes`, `maxmemory-policy noeviction`, password set, no published port |
+| `ntp` | `chrony` container, or the NAS's own time-server setting | Serves time to the LAN; the NAS's clock is set manually or from a GPS/phone source once |
+
+Only Caddy publishes ports. PostgreSQL, Redis and FPM are reachable inside the Compose network only.
+
+### 3.2 Storage mounts
+
+| Host path | Container path | Purpose |
+|---|---|---|
+| `/volume1/gate1/masters` | `/srv/gate1/masters` | Verified clips |
+| `/volumeNVMe/gate1/landing` | `/srv/gate1/landing` | Uploads in progress |
+| `/volume1/gate1/proxies`, `/volume1/gate1/thumbs` | `/srv/gate1/proxies`, `/srv/gate1/thumbs` | Previews (NVMe preferred) |
+| `/volume1/gate1/db-backups` | `/srv/gate1/db-backups` | Database dumps |
+| `/volume1/gate1/installers` | Caddy static | Agent installers for the three systems |
+
+The paths are variables in `.env`; the install script creates them with the right owner and mode.
+
+### 3.3 Image (`backend/Dockerfile`)
+
+```
+stage 1  node:20        → build web-dashboard → dist/
+stage 2  composer:2     → composer install --no-dev
+stage 3  php:8.3-fpm-alpine + ffmpeg, supervisor, nginx
+         COPY backend, vendor from stage 2, dist into public/
+         FPM pools: www.conf, uploads.conf
+         healthcheck: /api/health
+```
+
+Tags are the git commit. Images are built once and loaded on the NAS (section 3.5), so the NAS never needs internet or a compiler.
+
+### 3.4 nginx changes (`docker/nginx/default.conf`)
+
+| Change | Detail |
+|---|---|
+| Chunk uploads | `location ~ ^/api/agent/clips/[^/]+/upload$` → FPM pool `uploads`; `client_max_body_size 32m` (chunk 16 MB plus headroom); request body buffered to disk |
+| Downloads | `location /protected/ { internal; }` with `X-Accel-Redirect`; Laravel issues the signed URL and sends the header. Files never pass through PHP |
+| Timeouts | `fastcgi_read_timeout 60s` for API, 300 s for upload and proxy jobs |
+| Logging | Do not log query strings (signed URLs carry tokens) |
+| Headers | `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, a Content-Security-Policy for the dashboard |
+
+### 3.5 Installing and upgrading without internet
+
+| Item | Content |
+|---|---|
+| Release bundle | `gate1-release-<version>.tar.gz`: images (`docker save`), Compose file, `.env.example`, `install.sh`, `upgrade.sh`, `rollback.sh`, SHA-256 sums |
+| `install.sh` | Checks the NAS (Docker, CPU, memory, disk, `openssl speed`), creates folders, writes `.env` from the template with generated secrets, creates the certificate authority, loads images, starts the stack, runs migrations and the seeders, prints the address, the CA fingerprint and the first admin password |
+| `upgrade.sh` | Backs up the database, loads images, runs migrations, clears caches, waits for `/api/health`, prints the version. On failure it restores the previous image tag and the database dump |
+| Rollback | The previous bundle is kept on the NAS; `rollback.sh <version>` returns to it |
+| Welcome page | Static page served by Caddy: status, CA certificate download (`/gate1-ca.crt`), server fingerprint, links to installers and to the dashboard |
+
+## 4. TLS and trust
+
+| Step | Detail |
+|---|---|
+| 1 | `install.sh` creates a root certificate authority **Gate 1 CA** (10 years) and a server certificate for `gate1.local` and the NAS's IP address (2 years), both stored under `/volume1/gate1/tls` with mode 600 |
+| 2 | Browsers: each staff member opens `https://gate1.local`, downloads the CA certificate once and installs it. A one-page guide is on the welcome page |
+| 3 | Agent: the wizard shows the **CA fingerprint** (SHA-256 of the CA public key). The editor compares it with the sticker on the NAS or the coordinator's sheet and confirms once |
+| 4 | The agent stores the CA fingerprint and rejects any connection whose certificate does not chain to that CA. Renewing the server certificate does not change the CA, so agents keep working |
+| 5 | If the CA itself must be replaced, a new agent release carries the new fingerprint; this is treated as a security event |
+
+Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days remain and prints a reminder.
+
+## 5. Backup and recovery
+
+| What | Method | Frequency | Kept |
+|---|---|---|---|
+| Database | `pg_dump -Fc` to `db-backups/`, then copied to the USB replica drive | Every 6 hours during a meeting, nightly otherwise | 14 daily, 8 weekly |
+| Masters and proxies | Replication to USB drives through the backup workflow (Phase 6) | After each meeting day | Until the meeting is archived |
+| NAS snapshots | Btrfs or ZFS snapshot of the `gate1` volume | Hourly during a meeting | 24 |
+| Settings and `.env` | Copy with each database dump | With dumps | Same |
+
+| Measure | Target | How it is proven |
+|---|---|---|
+| RPO (data that can be lost) | 6 hours of metadata; zero verified masters (they are on the editors' machines until replicated) | AT-17 |
+| RTO (time to serve again) | 2 hours on a replacement NAS from bundle plus dump | AT-17, performed once on spare hardware |
+
+**Restore drill (AT-17), run once before the pilot and after every major release:** load the bundle on a scratch machine, restore the latest dump, start the stack, sign in, open a clip record, and record the time taken.
+
+A RAID is not a backup. The USB replicas and the dumps are the backup.
+
+## 6. Time, power, network
+
+| Topic | Setting |
+|---|---|
+| Clocks | NAS is the time source for the LAN. Containers run in UTC; the meeting timezone is display-only. The agent shows a warning if the computer's clock differs from the server's by more than 60 seconds |
+| Power | NAS and the main switch on the UPS. The NAS shuts down cleanly at low battery and the stack restarts with `restart: unless-stopped` |
+| Switching | Editors on wired 1 GbE; a 10GbE (or bonded) link from the switch to the NAS; Wi-Fi only for dashboards |
+| Addressing | Static address or DHCP reservation for the NAS; name `gate1.local` from the NAS's own name service |
+| Isolation | The NAS management interface is on a management address, not exposed to the editor network |
+
+## 7. Security controls
+
+| # | Control | Where | Phase |
+|---|---|---|---|
+| S-1 | Password reset no longer returns the token in the response | `PasswordResetController` | 0 |
+| S-2 | Every route carries a role rule; the matrix in 03 section 8 is tested | `routes/api.php`, `RoleMiddleware` | 0 |
+| S-3 | Inactive or unapproved accounts are refused on every request | `EnsureAccountActive` middleware | 0 |
+| S-4 | Audit rows are hash-chained and immutable; broken `AuditLog::log` calls fixed | `AuditLog`, migration | 0 |
+| S-5 | Rate limits per account and per device; trusted proxies so limits and audit see real addresses | `RouteServiceProvider`, `TrustProxies` | 0 |
+| S-6 | Log-out revokes the token until it expires | `AuthController`, Redis deny list | 0 |
+| S-7 | Repository made private; production secrets and the documented admin password replaced | GitHub, `.env` | 0 |
+| S-8 | Agent routes are bound to an enrolled device | `AgentDevice` middleware | 1 |
+| S-9 | Upload parts live outside the web root, carry a token, and are verified by hash before they become masters | `UploadService`, `MediaStorageService` | 1 |
+| S-10 | The agent never mounts NAS shares and never holds NAS credentials | Architecture | 1 |
+| S-11 | Clearing is refused unless the server's release check and the agent's five checks pass; admins have a kill switch | `clear_card.enabled` | 2 |
+| S-12 | Tokens are stored encrypted by the operating system | `safeStorage` | 2 |
+| S-13 | Server identity is pinned in the agent | 04 section 3 | 2 |
+| S-14 | Person names and conditions never appear in log lines or notification payloads; notifications carry ids | Logging policy, `NotificationService` | 3 |
+| S-15 | Group leaders can read only their own groups, in the query | `OversightService` | 4 |
+| S-16 | Downloads use signed URLs that expire; every download is recorded | `MediaStreamController`, `download_events` | 5 |
+| S-17 | Broadcast sees only `broadcast.visible_fields`; clips with consent *no* are excluded from Broadcast search | `BroadcastController` | 5 |
+| S-18 | Deleting from the NAS is possible only through the removal-request flow, with two approvals and an audit row | Phase 6 | 6 |
+| S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed | Phase 6 | 6 |
+| S-20 | Dependency audit (`composer audit`, `npm audit`) in CI; container image scan | CI | 0 |
+| S-21 | Legal review of processing under the Kenya Data Protection Act before real footage is used | Owner | 7 |
+
+## 8. Tests
+
+No automated tests exist today. The test pyramid is built in Phase 0 and grows with every phase: **no work package is done without its tests**.
+
+### 8.1 Backend (PHPUnit, already configured; PostgreSQL and Redis services in CI)
+
+| Kind | Examples |
+|---|---|
+| Unit | Filename template tokens; state transitions of every machine in 02; offset arithmetic; slot semaphore; `Decided` share; close-out rules |
+| Route × role | One data provider lists every endpoint and every role. The test asserts the status for each cell of the matrix in 03 section 8. A new endpoint fails CI until it is added |
+| Feature | Idempotency replay; revision conflict `409`; `423` after close; release check; clear report validation; upload protocol with small chunks and a wrong hash; duplicate SHA-256 detection; oversight numbers on a seeded meeting |
+| Migrations | Each migration runs on a fresh database and on a database at the previous version; each `down` reverses it |
+| Jobs | Probe, thumbnail and proxy on a two-second clip generated with `ffmpeg -f lavfi` (no real footage in tests) |
+| Commands | Upload sweeper; alert rules; sign-off state changes; escalation |
+
+### 8.2 Agent (Vitest for logic; Playwright for Electron against a mock server)
+
+| Kind | Examples |
+|---|---|
+| Drive parsers | Recorded outputs of PowerShell, `diskutil` and `lsblk` are fixtures. Each parser is tested on all three systems' fixtures on any development machine |
+| Copy logic | Chunk feeding into the hash; pause and resume bookkeeping; `.part` sweep; free-space check; release checks 1 to 5 |
+| Tagging | Template preview while typing; Save, Back and revision handling; drafts survive a restart |
+| Sync | Chunker; token bucket; `429` and `409` handling; rebuild of the queue from the registry |
+| Screens | Onboarding flow and the tagging screen against a mock of the API (success, conflict, closed meeting) |
+| Hardware matrix | Manual, recorded on a form: three systems × three card types × two readers |
+
+### 8.3 Web dashboard (Vitest, Testing Library, Playwright)
+
+Components render the seeded counts correctly; scoping hides other groups; end-to-end: sign in → oversight board → clip list → close-out.
+
+### 8.4 Continuous integration (`.github/workflows/ci.yml`)
+
+| Job | Steps |
+|---|---|
+| backend | Lint → static analysis → migrations → tests (PostgreSQL 15, Redis 7) |
+| agent | Type-check → unit tests → build for Windows, macOS, Linux |
+| web | Lint → unit tests → build |
+| image | Build the Docker image; run its health check |
+| reports | JUnit XML, coverage and the route × role report uploaded as artifacts |
+
+CI runs on every pull request and on `main`. Merging requires green CI and one review.
+
+### 8.5 Load and failure drills (Phase 7)
+
+| Drill | Pass condition |
+|---|---|
+| 100 simulated agents for 2 hours: heartbeat every 30 s, reports, 8 concurrent uploads | API p95 under 300 ms; oversight board under 200 ms; no lost report |
+| NAS reboot during uploads | Every upload resumes from the server's offset; no clip `failed` |
+| Redis restart | No queued job lost (append-only file); upload slots rebuilt |
+| Storage volume full | Uploads pause with `503`; editors see *waiting for server*; admin alert |
+| Redis and database under the `noeviction` policy | Writes fail loudly; an alert fires; nothing is silently dropped |
+| NAS power loss on UPS battery | Clean shutdown; stack returns; offsets resume |
+| Switch reboot | Agents reconnect with staggered backoff; no request storm |
+| Certificate expired or replaced | Agents stop and show the identity screen; no credentials are sent |
+| NAS clock jumps by one hour | Audit order stays consistent (sequence plus hash); alerts re-evaluate |
+| Agent killed during copy; during tagging | `.part` swept and resumed; draft intact |
+
+## 9. Acceptance catalogue
+
+The reference blueprint lists twenty numbered acceptance items. We keep the idea (numbered, each producing evidence) and define our own list for this architecture.
+
+| # | Item | Evidence |
+|---|---|---|
+| AT-01 | Install from the offline bundle on the NAS reaches a healthy API and the welcome page | Install log, `/api/health` output |
+| AT-02 | Dashboard sign-in over HTTPS with the internal CA in Chrome, Edge, Firefox and Safari | Screenshots |
+| AT-03 | Agent onboarding on Windows, macOS and Linux | Screen recordings |
+| AT-04 | Card detection across the hardware matrix | Filled matrix form |
+| AT-05 | Copy speed at 90 % or more of the card's own sequential read speed on reference equipment | Session log with measured rates |
+| AT-06 | Card pulled mid-copy and reinserted resumes with no duplicates | Agent log, server records |
+| AT-07 | Card is cleared only after two hashes and the server's confirmation; the camera accepts the card | Video of the test |
+| AT-08 | Clearing is refused in each of: one failed file, server down, admin switch off, verified elsewhere | Test report |
+| AT-09 | Tagging: Save, next, Back, second revision, template filename, `423` after close | Automated test output |
+| AT-10 | Sync: only tagged clips upload; interruption at several points resumes; a corrupted upload is rejected | Test report |
+| AT-11 | Oversight numbers equal direct counts from the database; group leaders see only their groups | Automated test output |
+| AT-12 | Alerts arrive within 60 s for card overdue, local deletion and sync stuck | Notification timestamps |
+| AT-13 | Close-out: sign-offs, exemption, upload as untagged, blocked close | Test report |
+| AT-14 | Broadcast: search, preview through the proxy, bulk download with manifest and audit rows | Screenshots, `download_events` rows |
+| AT-15 | Every endpoint × every role returns the expected status | Route × role report from CI |
+| AT-16 | Audit chain verifies; `UPDATE` and `DELETE` on `audit_logs` are rejected | Query output |
+| AT-17 | Database restored from the latest dump on scratch hardware within the RTO | Timed drill record |
+| AT-18 | Failure drills of section 8.5 | Drill log |
+| AT-19 | Load targets met | Load report |
+| AT-20 | On-site UAT with editors and group leaders using test recordings; sign-off sheet | Signed sheet |
+
+**No phase gate is passed without its evidence attached to the release note.** A drill that was not run is reported as not run.
+
+## 10. UAT scenarios (Phase 7, on site)
+
+Borrowed in shape from the reference UAT checklist, rewritten for this architecture.
+
+| Area | Scenario |
+|---|---|
+| Onboarding | A new editor installs from the welcome page and reaches "Insert an SD card" unaided, on each system |
+| Intake | Card in → popup → copy → clear prompt → card back in the camera, timed |
+| Problems | Unreadable card; card pulled early; low disk; card already copied by another editor |
+| Tagging | Twenty clips tagged while listening; one corrected through Back; one discarded with a reason |
+| Oversight | Leader finds an overdue card, an editor with undecided clips and a failed sync from the board alone |
+| Close-out | Meeting ends with two editors unfinished; leader signs off one, admin exempts the other |
+| Broadcast | Find flagged clips of one region, preview, download with checksums |
+| Recovery | NAS restarted during all of the above; work continues and catches up |

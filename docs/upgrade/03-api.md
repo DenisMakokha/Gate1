@@ -1,0 +1,271 @@
+# 03 — API specification
+
+## 1. Conventions
+
+| Item | Rule |
+|---|---|
+| Base path | `/api`, JSON bodies, HTTPS only |
+| Auth | `Authorization: Bearer <jwt>`; every request passes `EnsureAccountActive` (active and approved) |
+| Device binding | Agent routes additionally require `X-Agent-Id` matching an enrolled, non-revoked device owned by the caller |
+| Idempotency | Every agent `POST` carries `Idempotency-Key` (a UUID the agent generates once per logical action). The server stores the response for 24 h and replays it |
+| Concurrency | Tag saves carry `revision`; the server answers `409` on mismatch |
+| Time | ISO 8601 UTC in JSON; the agent converts for display using the meeting timezone |
+| Errors | `{ "error": "<code>", "message": "<human text>", "details": { ... } }` |
+| Status codes | 401 unauthenticated · 403 forbidden · 404 not found · 409 conflict · 422 validation · 423 meeting closed · 429 rate limited · 503 storage unavailable |
+| Documentation | OpenAPI generated from routes with `dedoc/scramble`, served at `/api/docs` on the LAN |
+
+Public ids stay strings: `media_id` (`MED-XXXXXXXX`), `agent_id` (`EDT-001`), `session_id` (`SESS-…`). Route parameters use these public ids for agent routes.
+
+## 2. Authentication and devices
+
+| Method | Path | Who | Change |
+|---|---|---|---|
+| POST | `/auth/login` | public | Email is lower-cased. Refuses users who are not active and approved. Rate limited per IP and per account. |
+| POST | `/auth/refresh` | bearer | Unchanged. Clients call it before expiry. |
+| POST | `/auth/forgot-password` | public | **No longer returns the token.** Sends the email. Always answers the same message whether or not the account exists. |
+| POST | `/agent/enrol` | bearer | **New.** Registers or re-registers a device. |
+
+### `POST /agent/enrol`
+
+Request:
+```json
+{
+  "device_id": "stable machine id",
+  "device_name": "DESKTOP-A17",
+  "os": "windows", "os_version": "11 23H2",
+  "app_version": "3.0.0",
+  "working_root": "D:/Gate1",
+  "disk_type": "ssd",
+  "encryption_enabled": true
+}
+```
+Response `201`:
+```json
+{ "agent_id": "EDT-042", "enrollment_state": "approved", "server_time": "…" }
+```
+Rules: `409 { error: "device_owned_by_other_user" }` if the device id belongs to someone else. With `devices.auto_approve` (default true) the device is approved when the caller is an active editor assigned to the meeting; otherwise `pending` until an admin approves. Revoked devices get `403 { error: "device_revoked" }` on every agent route.
+
+### `GET /agent/config`
+Returns the active meeting, policies, upload parameters and the tag form in one call:
+```json
+{
+  "server_time": "…", "config_version": 18,
+  "event": { "id": 7, "code": "2027-01-NAIROBI", "name": "…", "status": "active", "closeout_state": "not_started", "timezone": "Africa/Nairobi" },
+  "policies": { "clear_card_enabled": true, "stale_after_seconds": 90,
+                "upload": { "slots": 8, "chunk_bytes": 16777216, "per_editor_mb_s": 60, "parallel_per_editor": 2 },
+                "ingest": { "extensions": ["mp4","mov","mts","m2ts","mxf","avi"], "sidecars": ["jpg","thm","xmp","wav","nrt"] } },
+  "tag_form": { "required": { "full_name": true, "age": false, "condition": true, "region": true, "consent": true },
+                "conditions": [ { "value": "asthma", "en": "Asthma", "sw": "Pumu" } ],
+                "regions":     [ { "value": "nairobi", "en": "Nairobi", "sw": "Nairobi" } ],
+                "languages": ["en", "sw"],
+                "filename_template": "{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}" }
+}
+```
+
+### `POST /agent/heartbeat` (every 30 s)
+Request: `{ "disk": { "type": "ssd", "free_mb": 412000 }, "counts": { "copying": 1, "uploading": 2, "queued_uploads": 5 }, "encryption_enabled": true }`
+Response: `{ "ok": true, "server_time": "…", "config_version": 18 }`. A changed `config_version` tells the agent to refetch config.
+
+## 3. Cards and custody
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/agent/cards/seen` | Resolve an inserted card: known, relink suggested, or unknown |
+| POST | `/agent/cards` | Register a new card (label unique, case-insensitive) |
+| POST | `/agent/cards/{card}/relink` | Bind a new `volume_id` to a known label |
+| POST | `/agent/cards/{card}/custody` | Record `received`, `removed`, `lost` … |
+| POST | `/agent/cards/{card}/quarantine` | Card unreadable; symptoms recorded; no copy attempted |
+
+### `POST /agent/cards/seen`
+Request: `{ "volume_id": "A1B2-C3D4", "label": "SD-014", "capacity_bytes": 68719476736, "free_bytes": 1200, "mount": "E:", "filesystem": "exFAT" }`
+Response:
+```json
+{
+  "status": "known",
+  "card": { "id": 31, "label": "SD-014", "card_status": "cleared", "camera_number": 14,
+            "last_seen_at": "…", "last_editor": { "id": 9, "name": "…" } },
+  "open_session": null
+}
+```
+`status` is `unknown` (no volume id and no label match) or `relink_suggested` (label matches, volume id differs: a formatted card) with `relink_candidate`.
+
+Side effects on the server for a known card: `sd_cards.last_seen_at`, `last_agent_id`, `last_editor_id`, `current_event_id` are updated, and a `received` custody event is written when the card had no open session. An unknown card is **not** registered by this call; the agent asks the editor to confirm the label and then calls `POST /agent/cards`.
+
+## 4. Ingest
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/agent/ingest-sessions` | Start a session for a card; create clip records |
+| POST | `/agent/ingest-sessions/{session}/progress` | Bytes and file counts (agent throttles to one call per 2 s) |
+| POST | `/agent/ingest-sessions/{session}/pause` · `/resume` | Card removed and reinserted |
+| POST | `/agent/clips/{media}/copied` | **Dual confirmation**: the server accepts a verified local copy |
+| POST | `/agent/ingest-sessions/{session}/finish` | Close the session; set the card's status |
+| GET | `/agent/cards/{card}/release-check` | Which files are safe to clear, and why the rest are not |
+| POST | `/agent/cards/{card}/cleared` | Report exactly what was deleted |
+
+### `POST /agent/ingest-sessions`
+Request: `{ "sd_card_id": 31, "files": [ { "path": "E:/DCIM/100MEDIA/FILE0001.MP4", "name": "FILE0001.MP4", "size": 1932735283, "mtime": 1769000000 } ] }`
+Response `201`:
+```json
+{ "session": { "id": 88, "session_id": "SESS-SD-014-2027-8K2Q", "state": "active" },
+  "clips": [ { "media_id": "MED-7F3A91C2", "clip_tag": "7F3A91C2", "source_path": "E:/DCIM/100MEDIA/FILE0001.MP4",
+               "ingest_state": "discovered", "already_copied": false } ] }
+```
+Files already `local_verified` on this device for this card are returned with `already_copied: true` and are skipped by the agent.
+Side effects: the `camera_sessions` row is created (`state: active`, `bytes_total`), `custody_events` gets `copy_started`, and `sd_cards.card_status` becomes `copying`. Free space is checked by the agent before this call (04 section 5.3).
+
+### `POST /agent/ingest-sessions/{session}/progress`
+Request: `{ "bytes_copied": 6442450944, "current_media_id": "MED-7F3A91C2", "files_verified": 3, "files_failed": 0 }`
+Response: `204`. The clip named in `current_media_id` moves to `ingest_state: copying` and the session's counters are updated. The agent throttles to one call per 2 seconds, so the live board shows progress without flooding the API.
+
+### `POST /agent/clips/{media}/copied`
+Request: `{ "sha256": "…64 hex…", "size_bytes": 1932735283, "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/FILE0001.MP4" }`
+Response: `{ "media_id": "MED-7F3A91C2", "ingest_state": "local_verified", "confirmed": true }`
+Rules: the clip must belong to a session of this device; size must equal the discovered size; the same payload twice returns `200`. A mismatch answers `422 { error: "size_mismatch" }`.
+
+### `POST /agent/ingest-sessions/{session}/finish`
+Request: `{ "state": "completed", "files_verified": 10, "files_failed": 0, "files_unreadable": 0, "failed": [] }`
+Response: `{ "session": { "state": "completed" }, "card": { "id": 31, "card_status": "copied" } }`
+Rules: `state` is `completed` only when `files_failed` and `files_unreadable` are both zero; otherwise the server records `partial` and leaves the card `copying`, with the failed clips listed as exceptions. A `completed` session writes a `copy_completed` custody event. **The server does not decide that the card is clearable here**; that is the release check below.
+
+### `GET /agent/cards/{card}/release-check`
+The agent calls this immediately before showing the clear prompt and again immediately before deleting, so a card whose copies were verified on another device cannot be cleared here.
+Response:
+```json
+{ "all_clear": true,
+  "eligible": [ "MED-7F3A91C2", "MED-11AA00BB" ],
+  "blocked": [ { "media_id": "MED-5C5C0001", "reason": "copy_failed" } ] }
+```
+`reason`: `not_copied`, `copy_failed`, `unreadable`, `verified_on_other_device`.
+When `all_clear` is true the server sets `sd_cards.card_status = clear_ready` and writes a `clear_ready` custody event. The agent must **not** offer clearing unless this call returned `all_clear: true` and `policies.clear_card_enabled` is true.
+
+### `POST /agent/cards/{card}/cleared`
+Request: `{ "deleted": [ { "media_id": "MED-7F3A91C2", "path": "E:/DCIM/100MEDIA/FILE0001.MP4", "size": 1932735283, "mtime": 1769000000 } ], "kept": [] }`
+Response: `{ "card": { "id": 31, "card_status": "cleared" } }`
+Rules: only clips listed as eligible are accepted; each deletion is one audit row.
+
+## 5. Tagging
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/agent/clips?event_id=&status=undecided` | This device's clips with their latest saved values and local path. `status`: `undecided`, `tagged`, `discarded`, `failed`. Builds the tagging list and rebuilds the sync queue after a restart |
+| GET | `/agent/tag-form` | Form configuration (also inside `/agent/config`) |
+| POST | `/agent/clips/{media}/tag` | Save values; server computes the filename; clip is queued for sync |
+| POST | `/agent/clips/{media}/discard` | Reason required |
+| POST | `/agent/clips/{media}/undiscard` | Undo, audited |
+| POST | `/agent/clips/{media}/renamed` | Agent confirms the physical rename |
+| POST | `/agent/clips/{media}/deleted` | Agent detected that the local file was deleted |
+
+### `POST /agent/clips/{media}/tag`
+Request:
+```json
+{ "revision": 1, "language": "en",
+  "values": { "full_name": "Mary Wanjiku", "age": 34, "condition": "asthma",
+              "region": "nairobi", "consent_status": "yes", "consent_note": null, "notes": "" } }
+```
+Response `200`:
+```json
+{ "media_id": "MED-7F3A91C2", "tag_status": "tagged", "revision": 2,
+  "display_filename": "MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4", "storage_state": "queued" }
+```
+Errors: `422` with per-field messages; `409 { error: "revision_conflict", "current_revision": 3, "current_values": {…} }`; `423 { error: "meeting_closed" }`.
+The server creates a `media_metadata_revisions` row, sets `tag_status`, sets `storage_state = queued` and raises `upload_priority` by 1 for each flag.
+
+### `POST /agent/clips/{media}/renamed`
+Request: `{ "filename": "MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4", "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/MARY_…__7F3A91C2.mp4" }`. Updates the device copy path and `media.file_path`. If the clip is already stored, the server renames the NAS file in place (queued job) and updates `storage_path`.
+
+### `POST /agent/clips/{media}/deleted`
+Request: `{ "path": "…", "detected_at": "…" }`. Marks the device copy `deleted_by_user`, writes `media.deleted_locally_at`, raises a critical issue for the group leader and a notification. This is how "prevents deletion" works in practice on a personal machine: every deletion is seen and escalated.
+
+## 6. Upload (renamed clips only)
+
+| Step | Method and path | Notes |
+|---|---|---|
+| 1 | `POST /agent/clips/{media}/upload/init` | Body `{ "size_bytes": n, "sha256": "…" }` |
+| 2 | `GET /agent/clips/{media}/upload` | Current offset (for resume) |
+| 3 | `PUT /agent/clips/{media}/upload` | One chunk per request |
+| 4 | `POST /agent/clips/{media}/upload/complete` | Server verifies and stores |
+| — | `POST /agent/clips/{media}/upload/cancel` | Agent gives up for now |
+
+**Init** answers `201 { "upload_id": 501, "token": "…", "offset": 0, "chunk_bytes": 16777216 }`, or `{ "duplicate_of": "MED-OTHER01", "storage_state": "stored" }` when a clip with the same SHA-256 is already stored (the agent skips the upload), or `503 { "error": "storage_unavailable", "retry_after": 120 }`. `409 { error: "clip_not_tagged" }` if the clip is not tagged.
+
+**Chunk** request: headers `X-Upload-Token`, `X-Upload-Offset`, `Content-Type: application/octet-stream`; body is at most `chunk_bytes`.
+- `409 { "error": "offset_mismatch", "offset": 33554432 }` tells the agent to resume from the server's offset.
+- `429 { "retry_after": 5, "queue_position": 3 }` when all upload slots are busy. The agent shows the position and retries.
+- Success: `200 { "offset": 50331648 }`.
+
+**Complete**: the server hashes the `.part` file, compares it with the clip's `checksum` and size, moves it atomically to `masters/<meeting-code>/<editor-id>/<display_filename>`, sets `storage_state = stored`, queues probe, thumbnail and proxy. Mismatch: `422 { "error": "hash_mismatch" }` and `storage_state = failed`; the agent deletes its local `.part` state and re-queues.
+
+Slots: a Redis semaphore of `upload.slots`. Priority: flagged clips, then oldest queued. A per-editor token bucket limits each device to `upload.per_editor_mb_s`.
+
+## 7. Oversight, notifications, playback, Broadcast
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | `/oversight/overview?event_id=` | admin, team-lead, group-leader | Meeting totals and pipeline counts |
+| GET | `/oversight/groups?event_id=` | same | Per-group totals; group leaders get only their groups |
+| GET | `/oversight/editors?event_id=&group_id=` | same | Per-editor live counts |
+| GET | `/oversight/editors/{user}/clips?event_id=&status=undecided` | same | The actual undecided, failed or unsynced clips |
+| GET | `/oversight/exceptions?event_id=` | same | Action-first list (see 05-oversight) |
+| GET | `/oversight/export?event_id=` | same | CSV of the editor board |
+| POST | `/oversight/editors/{user}/nudge` | same | Body `{ "message": "Card SD-014 is needed at camera 4" }` (optional). Sends a notification to the editor. Audited |
+| GET | `/notifications` · POST `/notifications/{id}/read` · POST `/notifications/read-all` | any staff | In-app notifications |
+| GET | `/clips/{media}/stream-url` | staff with clip access | `{ "proxy_url", "original_url", "expires_at", "proxy_state" }`, signed, 10-minute URLs |
+| GET | `/clips/{media}/download-url` | broadcast, admin, team-lead | `{ "url", "expires_at", "filename", "size_bytes", "sha256" }` |
+| GET | `/broadcast/search?event_id=&q=&condition=&region=&age_min=&age_max=&date_from=&date_to=&flagged=&page=` | broadcast (+ admin, team-lead read) | Tagged and stored clips only; only `broadcast.visible_fields` |
+| GET | `/broadcast/flagged?event_id=` | same | Priority queue |
+| POST · DELETE | `/clips/{media}/flag` | all staff roles | Flag or unflag for Broadcast |
+| POST | `/broadcast/downloads` | broadcast, admin, team-lead | Body `{ "media_ids": [...] }` → `{ "manifest": [ { "media_id", "filename", "url", "size_bytes", "sha256" } ] }` and one `download_events` row per clip |
+| POST | `/clips/{media}/download-complete` | same | Body `{ "bytes": n, "sha_ok": true }` completes the audit row |
+
+`GET /media/{mediaId}/playback-source` (existing) keeps its path and now returns the same payload as `stream-url`.
+
+### Close-out (Phase 6; behaviour in 05-oversight, section 6)
+
+| Method | Path | Who | Rules |
+|---|---|---|---|
+| GET | `/closeout?event_id=` | admin, team-lead, group-leader | One row per editor: undecided, sync pending, sign-off state, minutes since close-out started |
+| POST | `/closeout/start` | admin, team-lead | Body `{ "event_id": 7 }`. `closeout_state → open`, sign-off rows created for every editor with clips |
+| POST | `/closeout/signoffs/{signoff}/sign-off` | admin, team-lead, group-leader (own groups) | `409 { error: "signoff_not_ready" }` unless the state is `ready` |
+| POST | `/closeout/signoffs/bulk-sign` | same | Body `{ "event_id": 7, "group_id": 3 }`. Signs every `ready` sign-off in the scope |
+| POST | `/closeout/signoffs/{signoff}/exempt` | admin | Body `{ "reason": "…" }` (required) |
+| POST | `/closeout/upload-untagged` | admin | Body `{ "media_ids": [ "…" ], "reason": "…" }`. `403 { error: "untagged_upload_disabled" }` unless `events.upload_untagged_allowed` |
+| POST | `/closeout/finish` | admin | Body `{ "event_id": 7 }`. `409 { error: "signoffs_open", "count": 2 }` while any sign-off is `open` |
+
+Phase 6 also adds `/replicas/*` and `/removal-requests/*`, specified in 07-delivery-plan.
+
+## 8. Authorization for new endpoints
+
+| Area | admin | team-lead (coordinator) | group-leader (group head) | qa / qa-lead | backup / backup-lead | editor | broadcast |
+|---|---|---|---|---|---|---|---|
+| Agent routes (cards, ingest, tag, upload) | ✓ with a device | ✓ with a device | ✓ with a device | – | – | ✓ with a device | – |
+| Oversight | all groups | all groups | own groups | – | – | own counts | – |
+| Flag for Broadcast | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| stream-url | ✓ | proxy only | own group | ✓ | – | own clips | proxy |
+| download-url, bulk download | ✓ | ✓ | – | – | – | – | ✓ |
+| Broadcast search | ✓ | ✓ | – | – | – | – | ✓ |
+| Close-out sign-off, exempt, upload-untagged | ✓ | sign-off | sign-off (own group) | – | – | – | – |
+
+Row scope is applied in the query, not filtered after: a group leader's requests never read another group's rows.
+
+## 9. Rate limits
+
+| Limiter | Limit | Key |
+|---|---|---|
+| `auth` | 10 / min, and 5 failures / 15 min | IP and account |
+| `api` (general) | 240 / min | user |
+| `agent-reports` | 600 / min | device |
+| `uploads` | by slots, not by count | device |
+| `/health` | none | – |
+
+## 10. Removed endpoints
+
+| Removed | Reason |
+|---|---|
+| `/agent/stream/poll`, `/agent/stream/respond`, `/agent/stream/ws-token` | Tunnel retired |
+| `/media/{id}/proxy-stream`, `/media/{id}/proxy-download` | Replaced by `stream-url` and `download-url` |
+| `POST /media/thumbnail` | Recorded a path but never wrote the image; thumbnails are now generated on the server |
+| `/work-allocation/*` | Written against columns that do not exist; no working UI |
+| `/storage/*` | Rebuilt in Phase 6 on real data |
+| `/media-deletion/tasks`, `/media-deletion/tasks/complete`, `/media-deletion/event/{id}/trigger` | Unsafe and broken; rebuilt in Phase 6 as cleanup tasks |
+| `/agent/register` | Replaced by `/agent/enrol` (kept for one release, then removed) |
