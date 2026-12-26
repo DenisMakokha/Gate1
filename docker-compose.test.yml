@@ -1,0 +1,70 @@
+# Gate1 System - Local Test Environment
+# Runs the backend test suite on the PHP version CI and production use,
+# with a PostgreSQL and a Redis that hold test data only.
+#
+#   docker compose -f docker-compose.test.yml build
+#   docker compose -f docker-compose.test.yml run --rm app composer install
+#   docker compose -f docker-compose.test.yml run --rm app php artisan test
+#
+# Nothing here is used in production.
+
+name: gate1-test
+
+services:
+  app:
+    build:
+      context: ./backend
+      dockerfile: docker/Dockerfile.dev
+    working_dir: /var/www
+    # The source tree is mounted over the image, so make sure Laravel's working
+    # folders exist before every command.
+    entrypoint: ['docker-php-entrypoint']
+    command: >
+      sh -c "mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/app/public storage/logs && exec \"\$@\"" sh
+    volumes:
+      - ./backend:/var/www
+    environment:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: gate1_test
+      DB_USERNAME: gate1
+      DB_PASSWORD: gate1
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CACHE_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: gate1_test
+      POSTGRES_USER: gate1
+      POSTGRES_PASSWORD: gate1
+    volumes:
+      - gate1-test-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gate1 -d gate1_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  gate1-test-db:
+    driver: local

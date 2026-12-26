@@ -1,0 +1,46 @@
+# Gate1 System - Laravel Backend development image
+# PHP 8.3 CLI with the extensions CI installs, for running the test suite locally
+# in the same PHP version as production. Used by docker-compose.test.yml.
+
+FROM php:8.3-cli-alpine
+
+RUN apk add --no-cache --virtual .build-deps \
+        $PHPIZE_DEPS \
+        freetype-dev \
+        icu-dev \
+        libjpeg-turbo-dev \
+        libpng-dev \
+        libzip-dev \
+        oniguruma-dev \
+        postgresql-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+        bcmath \
+        gd \
+        intl \
+        opcache \
+        pcntl \
+        pdo_mysql \
+        pdo_pgsql \
+        zip \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
+    && apk add --no-cache \
+        freetype \
+        icu-libs \
+        libjpeg-turbo \
+        libpng \
+        libzip \
+        oniguruma \
+        libpq \
+    && apk del .build-deps
+
+RUN apk add --no-cache git unzip
+
+# Composer, pinned to a release and checked against the checksum published at
+# https://getcomposer.org/download/2.9.4/composer.phar.sha256sum
+ADD https://getcomposer.org/download/2.9.4/composer.phar /usr/bin/composer
+RUN echo "d3eb5c4cb2e708267dac5f9a76d2a57b07836c7ea68783a1a02bd6d94753ea80  /usr/bin/composer" | sha256sum -c - \
+    && chmod +x /usr/bin/composer
+
+WORKDIR /var/www

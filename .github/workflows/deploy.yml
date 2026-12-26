@@ -1,13 +1,11 @@
 # Gate1 System - Production Deployment Workflow
-# Triggers on push to main branch
+# Manual only. It first runs the CI workflow as a gate: nothing is deployed
+# unless install, migration on an empty database, tests and builds all pass.
 # Handles: Backend (Laravel), Web Dashboard (Vite), Database Migrations
 
 name: Deploy Gate1 to Production
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       skip_migrations:
@@ -21,12 +19,18 @@ env:
 
 jobs:
   # ==========================================
+  # JOB 0: CI gate
+  # ==========================================
+  ci:
+    name: CI gate
+    uses: ./.github/workflows/ci.yml
+
+  # ==========================================
   # JOB 1: Build & Test Backend
   # ==========================================
   build-backend:
     name: Build Backend
     runs-on: ubuntu-latest
-    
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -98,7 +102,7 @@ jobs:
   deploy:
     name: Deploy to Production
     runs-on: ubuntu-latest
-    needs: [build-backend, build-frontend]
+    needs: [ci, build-backend, build-frontend]
     environment: production
     
     steps:
@@ -130,16 +134,21 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           SKIP_MIGRATIONS: ${{ github.event.inputs.skip_migrations || 'false' }}
         run: |
-          # Sync code to server
+          # Sync code to server. Files on the server that are not in the
+          # repository are removed unless listed here, so logs, the saved
+          # database copies and the settings file are named with their full
+          # path from the repository root.
           rsync -avz --delete \
             --exclude='.git' \
             --exclude='node_modules' \
             --exclude='vendor' \
             --exclude='.env' \
-            --exclude='storage/logs/*' \
-            --exclude='storage/framework/cache/*' \
-            --exclude='storage/framework/sessions/*' \
-            --exclude='storage/framework/views/*' \
+            --exclude='.env.backup.*' \
+            --exclude='/backups/' \
+            --exclude='/backend/storage/logs/*' \
+            --exclude='/backend/storage/framework/cache/*' \
+            --exclude='/backend/storage/framework/sessions/*' \
+            --exclude='/backend/storage/framework/views/*' \
             ./ $SSH_USER@$SSH_HOST:/opt/apps/gate1/
 
           # Execute deployment on server
@@ -180,8 +189,11 @@ jobs:
             docker compose exec -T app php artisan view:cache
             docker compose exec -T app php artisan event:cache
 
-            echo "🔑 Generating app key if needed..."
-            docker compose exec -T app php artisan key:generate --force || true
+            echo "🔑 Generating app key only if the server has none..."
+            # Replacing an existing key would invalidate everything encrypted or signed with it.
+            if ! docker compose exec -T app sh -c 'grep -qE "^APP_KEY=.+" .env'; then
+              docker compose exec -T app php artisan key:generate --force
+            fi
 
             # Copy web dashboard to public folder
             echo "🌐 Deploying web dashboard..."
