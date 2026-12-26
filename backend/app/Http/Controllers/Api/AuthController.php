@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tymon\JWTAuth\Exceptions\JWTException;
 
 class AuthController extends Controller
 {
@@ -108,12 +109,43 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Exchange a sign-in token for a new one. Works while the old token is
+     * still valid and for a while after it has run out; a token can be renewed
+     * for two weeks from the moment of signing in, after which the person
+     * signs in again.
+     */
     public function refresh(): JsonResponse
     {
+        try {
+            $token = auth('api')->refresh();
+        } catch (JWTException $e) {
+            // Missing, forged, already replaced, or past renewal
+            return response()->json([
+                'error' => 'token_unusable',
+                'message' => 'Your sign-in has ended. Sign in again.',
+            ], 401);
+        }
+
+        // The old token has been withdrawn; the account is read from the new one
+        $user = auth('api')->setToken($token)->user();
+
+        if (!$user || !$user->is_active || $user->approval_status !== 'approved') {
+            // Withdraw the new token as well
+            auth('api')->logout();
+
+            AuditLog::log('user.token_refresh_refused', $user, 'User', $user?->id, null, ['reason' => 'account_not_active']);
+
+            return response()->json([
+                'error' => 'account_not_active',
+                'message' => $user ? $this->accessRefusalMessage($user) : 'Your account has been deactivated.',
+            ], 403);
+        }
+
         return response()->json([
             'status' => 'success',
             'authorization' => [
-                'token' => auth('api')->refresh(),
+                'token' => $token,
                 'type' => 'bearer',
                 'expires_in' => auth('api')->factory()->getTTL() * 60,
             ],

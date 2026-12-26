@@ -28,12 +28,12 @@ class RouteAuthorizationTest extends ApiTestCase
         'api/auth/invitation/{token}',
         'api/auth/forgot-password',
         'api/auth/reset-password',
+        'api/auth/refresh',
     ];
 
     /** Reachable by every signed-in account. Any other route must name roles. */
     private const OPEN_TO_ALL_SIGNED_IN = [
         'api/auth/logout',
-        'api/auth/refresh',
         'api/auth/me',
         'api/auth/change-password',
         'api/auth/fcm-token',
@@ -61,11 +61,15 @@ class RouteAuthorizationTest extends ApiTestCase
     public function test_public_routes_answer_without_a_token(): void
     {
         foreach (self::PUBLIC_URIS as $uri) {
-            $this->assertNotSame(
-                401,
-                $this->callFor($this->routeFor($uri))->getStatusCode(),
-                "{$uri} must be reachable without signing in."
-            );
+            $response = $this->callFor($this->routeFor($uri));
+
+            // Renewing is for tokens that have run out, so it answers 401 in its own words
+            if ($uri === 'api/auth/refresh') {
+                $response->assertJsonPath('error', 'token_unusable');
+                continue;
+            }
+
+            $this->assertNotSame(401, $response->getStatusCode(), "{$uri} must be reachable without signing in.");
         }
     }
 
@@ -78,6 +82,9 @@ class RouteAuthorizationTest extends ApiTestCase
                 "{$uri} must carry throttle:auth."
             );
         }
+
+        // Renewal needs a valid token, so it has a wider limit of its own
+        $this->assertContains('throttle:refresh', $this->routeFor('api/auth/refresh')->middleware());
     }
 
     public function test_every_other_route_requires_an_active_approved_account(): void

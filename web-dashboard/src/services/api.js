@@ -1,14 +1,50 @@
 import axios from 'axios';
+import { createSessionKeeper } from './session';
 
 // Uses relative URL in production (same domain), absolute in development
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
-const api = axios.create({
+export const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+// Renewing a sign-in goes straight to the server. A refusal there is the
+// answer to the renewal, not a reason to renew again.
+export const server = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+const signedOutListeners = new Set();
+
+/**
+ * Asks to be told when the server ends the sign-in, with the reason: either
+ * `token_unusable` or `account_not_active`. Returns a function that stops it.
+ */
+export function onSignedOut(listener) {
+  signedOutListeners.add(listener);
+
+  return () => signedOutListeners.delete(listener);
+}
+
+const session = createSessionKeeper({
+  renewRequest: async (token) => {
+    const response = await server.post('/auth/refresh', {}, { headers: { Authorization: `Bearer ${token}` } });
+
+    return response.data.authorization;
+  },
+  onSignedOut: (reason) => signedOutListeners.forEach((listener) => listener(reason)),
+});
+
+/** Replaces the sign-in token once it is past half its life. True while a token can be used. */
+export const keepSignInFresh = () => session.keepFresh();
+
+const isSignInCall = (url) => /\/auth\/(login|refresh)$/.test(String(url || ''));
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
@@ -20,12 +56,20 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response.data,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+  async (error) => {
+    const config = error.config;
+    const isRefused = error.response?.status === 401;
+
+    // A request refused because its token ran out is sent once more, with the
+    // renewed token. Signing in and renewing themselves are never retried.
+    if (isRefused && !isSignInCall(config?.url) && !config?.gate1Retried) {
+      config.gate1Retried = true;
+
+      if (await session.renew()) {
+        return api.request(config);
+      }
     }
+
     return Promise.reject(error.response?.data || error);
   }
 );
@@ -99,10 +143,6 @@ export const backupService = {
   getPending: (params) => api.get('/backup/pending', { params }),
   getDiskStatus: (diskId) => api.get(`/backup/disk/${diskId}`),
   getAnalytics: (eventId) => api.get('/backup/analytics', { params: { event_id: eventId } }),
-};
-
-export const agentService = {
-  getAll: () => api.get('/agents'),
 };
 
 export const userService = {
@@ -206,11 +246,6 @@ export const activityFeedService = {
 
 export const qualityControlService = {
   getOverview: (eventId) => api.get('/quality-control', { params: { event_id: eventId } }),
-  getDashboard: (eventId) => api.get('/quality-control', { params: { event_id: eventId } }),
-  getQueue: (params) => api.get('/quality-control/queue', { params }),
-  submit: (mediaId, data) => api.post(`/quality-control/${mediaId}/submit`, data),
-  getHistory: (mediaId) => api.get(`/quality-control/${mediaId}/history`),
-  getStats: (params) => api.get('/quality-control/stats', { params }),
 };
 
 export const storageForecastService = {
@@ -223,24 +258,6 @@ export const storageService = {
   getForecast: (params) => api.get('/storage', { params }),
   getUsage: () => api.get('/storage'),
   getDisks: () => api.get('/storage'),
-};
-
-export const mediaDeletionService = {
-  getPending: (params) => api.get('/media-deletion/pending', { params }),
-  request: (mediaId, reason) => api.post(`/media-deletion/${mediaId}/request`, { reason }),
-  approve: (requestId) => api.post(`/media-deletion/${requestId}/approve`),
-  reject: (requestId, reason) => api.post(`/media-deletion/${requestId}/reject`, { reason }),
-};
-
-export const workAllocationService = {
-  getOverview: (eventId) => api.get('/work-allocation/overview', { params: { event_id: eventId } }),
-  assign: (editorId, mediaIds) => api.post('/work-allocation/assign', { editor_id: editorId, media_ids: mediaIds }),
-  autoDistribute: (params) => api.post('/work-allocation/auto-distribute', params),
-  reassign: (fromEditorId, toEditorId, mediaIds) => api.post('/work-allocation/reassign', {
-    from_editor_id: fromEditorId,
-    to_editor_id: toEditorId,
-    media_ids: mediaIds,
-  }),
 };
 
 export const shiftService = {

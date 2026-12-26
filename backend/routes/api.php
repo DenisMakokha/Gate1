@@ -55,6 +55,13 @@ Route::middleware('throttle:auth')->group(function () {
     Route::post('/auth/reset-password', [PasswordResetController::class, 'resetPassword']);
 });
 
+// A sign-in token is exchanged for a new one here. This must work once the old
+// token has run out, so the route is not behind the sign-in check; the token
+// itself is checked, and the account must still be allowed in.
+Route::middleware('throttle:refresh')->group(function () {
+    Route::post('/auth/refresh', [AuthController::class, 'refresh']);
+});
+
 Route::get('/auth/invitation/{token}', [RegistrationController::class, 'checkInvitation']);
 
 // Protected routes
@@ -73,7 +80,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     // Auth (any signed-in user)
     Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::post('/refresh', [AuthController::class, 'refresh']);
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/change-password', [PasswordResetController::class, 'changePassword']);
         Route::post('/fcm-token', [AuthController::class, 'updateFcmToken']);

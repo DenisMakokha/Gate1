@@ -29,6 +29,12 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($email !== '' ? 'account:' . $email : 'address:' . $request->ip());
         });
 
+        // Renewing a sign-in needs a valid token, so this limit only guards
+        // against floods; every agent renews about once every half hour.
+        RateLimiter::for('refresh', function (Request $request) {
+            return Limit::perMinute(60)->by($request->ip());
+        });
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')

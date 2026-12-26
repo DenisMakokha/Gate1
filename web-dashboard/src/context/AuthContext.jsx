@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authService, eventService } from '../services/api';
+import { authService, eventService, keepSignInFresh, onSignedOut } from '../services/api';
+import { endSession, keepSession } from '../services/session';
 
 const AuthContext = createContext(null);
 
@@ -7,6 +8,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [activeEvent, setActiveEvent] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Set when the server ended the sign-in, so the sign-in page can say why
+  const [signedOutReason, setSignedOutReason] = useState(null);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -24,13 +27,25 @@ export function AuthProvider({ children }) {
         localStorage.setItem('user', JSON.stringify(userRes.user));
         setActiveEvent(eventRes?.event || null);
       }).catch(() => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        endSession(localStorage);
         setUser(null);
       }).finally(() => setLoading(false));
     } else {
       setLoading(false);
     }
+  }, []);
+
+  // The server can end a sign-in at any time: the person is told why and the
+  // app returns to the sign-in page, instead of failing request by request.
+  useEffect(() => onSignedOut((reason) => {
+    setUser(null);
+    setSignedOutReason(reason);
+  }), []);
+
+  // While the dashboard is open, its token is replaced before it runs out
+  useEffect(() => {
+    const timer = setInterval(() => void keepSignInFresh(), 60_000);
+    return () => clearInterval(timer);
   }, []);
 
   const refreshActiveEvent = async () => {
@@ -46,9 +61,10 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const response = await authService.login({ email, password });
-    localStorage.setItem('token', response.authorization.token);
+    keepSession(localStorage, response.authorization);
     localStorage.setItem('user', JSON.stringify(response.user));
     setUser(response.user);
+    setSignedOutReason(null);
     await refreshActiveEvent();
     return response;
   };
@@ -59,9 +75,9 @@ export function AuthProvider({ children }) {
     } catch (e) {
       // Ignore logout errors
     }
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    endSession(localStorage);
     setUser(null);
+    setSignedOutReason(null);
   };
 
   const getRoleNames = () => {
@@ -106,6 +122,7 @@ export function AuthProvider({ children }) {
       user,
       activeEvent,
       loading,
+      signedOutReason,
       login,
       logout,
       refreshActiveEvent,

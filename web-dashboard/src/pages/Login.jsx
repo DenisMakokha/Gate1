@@ -7,7 +7,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, signedOutReason } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -41,6 +41,14 @@ export default function Login() {
             {error && (
               <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm">
                 {error}
+              </div>
+            )}
+
+            {signedOutReason && (
+              <div role="status" className="bg-amber-50 text-amber-800 px-4 py-3 rounded-lg text-sm">
+                {signedOutReason === 'account_not_active'
+                  ? 'Your account was switched off. Contact your administrator.'
+                  : 'Your session ended. Sign in again and your work continues where it stopped.'}
               </div>
             )}
 
