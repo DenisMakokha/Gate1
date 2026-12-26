@@ -19,13 +19,6 @@ desktop-agent-v2/*.zip
 # Android build (can be regenerated with expo prebuild)
 mobile-app/android/
 
-# Lock files (optional - can be regenerated)
-package-lock.json
-
-# Allow lockfiles needed for CI builds
-!desktop-agent-v2/package-lock.json
-!desktop-agent-v2/renderer/package-lock.json
-
 # Environment files
 .env
 .env.local
@@ -50,6 +43,7 @@ Thumbs.db
 # Laravel
 /backend/storage/*.key
 /backend/bootstrap/cache/*
+!/backend/bootstrap/cache/.gitignore
 
 # Expo
 .expo/
