@@ -84,7 +84,7 @@ The image is built from the repository root, because the dashboard lives next to
 | Dashboard | `location /dashboard/` falls back to the page itself, so a path inside the single page is answered |
 | Headers | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in nginx; `Strict-Transport-Security` and the Content-Security-Policy for the dashboard where TLS ends (Caddy), the policy having been tried in a browser against the built dashboard |
 
-The reverse proxy's configuration is `deploy/nas/Caddyfile`: TLS from Gate 1's own authority, the welcome page as files, `/api/*` and the dashboard passed on to `app`, a limit of 32 MB on an API request body, and no query string in its access log.
+The reverse proxy's configuration is `deploy/nas/Caddyfile`: TLS from Gate 1's own authority, the welcome page as files, `/api/*` and the dashboard passed on to `app`, a limit of 32 MB on an API request body, and no query string in its access log. The application believes that proxy, and nothing else, about who asked and about the scheme (`TRUSTED_PROXIES: "*"` in the Compose file, read by the framework's `TrustProxies` middleware): without it every request would look like plain HTTP from the proxy's address, and a signed link to a clip would come out as `http://` on an `https` page.
 
 ### 3.5 Installing and upgrading without internet
 
@@ -207,7 +207,7 @@ Components render the seeded counts correctly; scoping hides other groups; end-t
 | agent | Type-check the main process → unit tests → build the renderer |
 | web | Unit tests → build |
 | image | Build the image from the repository root → look into it (ffmpeg, PHP, the dashboard, nginx and FPM configurations) → start it once and ask for the dashboard |
-| install | Needs `image`. Make the bundle and check its sums → install from scratch as root, behind the reverse proxy, with the certificate authority → HTTPS checks → the first administrator signs in → the audit records are verified and refuse a change → no migration pending → a database copy, an upgrade, a rollback with the copy put back → the installer again, which keeps what exists |
+| install | Needs `image`. Make the bundle and check its sums → install from scratch as root, behind the reverse proxy, with the certificate authority → HTTPS checks → the first administrator signs in → the audit records are verified and refuse a change → no migration pending → a database copy, an upgrade, a rollback with the copy put back → the installer again, which keeps what exists → `rehearse-uploads.sh`: one editor brings twenty clips in end to end (with **Run workflow**, `clips = 100`) |
 | reports | The JUnit report and the route × role report, kept with each run |
 
 CI runs on every push, on every pull request and on `main`. Merging requires green CI and one review. The `install` job is the rehearsal of section 3.5: a generic Linux machine, not the NAS.
