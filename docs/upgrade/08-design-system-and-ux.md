@@ -225,7 +225,7 @@ shown.
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
 | **Storage** | Coverage, Disks, Forecast | Admin, team lead, backup lead, backup |
 | **People** | Users, Groups, Shifts, Approvals | Those who manage them |
-| **System** | Devices, Activity, Audit, Reports, Settings | Admin; reports also team lead and group leader |
+| **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
 Page templates, so that a new screen is assembled rather than invented:
 
@@ -305,6 +305,23 @@ A screen is not finished until all of these exist for it.
   to at least the contrast Tailwind's own step had.
 - A developer-only **Gallery** page on the dashboard shows every component in
   every state, so a change is seen before it reaches a screen.
+- The **Tag form** page (3.1; System, administrators) is the first page of the
+  dashboard built on the kit. It is a Form, not a Settings screen saved on
+  change: the server keeps the form's five settings together and checks them
+  together, so one Save saves them as a whole and a mistake in one leaves every
+  one as it was. Sections with an explanation each; the one filled button, with
+  Undo beside it, stays in reach while the form is long and is not shown at all
+  while there is nothing to save. What is wrong is said in passing while the
+  person types and in red once Save is tried, and the cursor is put where the
+  mistake is. The option lists are made of `OptionList`: each option is what
+  the editor sees and the short name it is saved as, made from the name until
+  written by hand and never changed on its own once kept (or clips saved with
+  it would lose their value); Enter goes down the list and adds a row at its
+  end; on a phone's width each option is a block with its own labels, so that
+  nothing scrolls sideways. The file name's template shows, while it is typed,
+  the name it makes for an example clip. Pages built on the kit confirm with the
+  kit's toast, and its provider is mounted beside the toast of the pages built
+  before the kit, which keep theirs until they are rebuilt.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

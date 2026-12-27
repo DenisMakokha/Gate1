@@ -91,6 +91,8 @@ Every save of the tag form.
 
 Unique `(media_id, revision)`.
 
+**As implemented (3.1).** Migration `create_media_metadata_revisions` (number 12 of section 6). A revision is never edited: it has no `updated_at`. The clip itself is revision 1 (what the ingest left: no values), so the first save of its form is revision 2 and each later save is the next one. `values_json` keeps only the form's own fields that have something in them (`full_name`, `age`, `condition`, `region`, `consent_status`, `consent_note`, `notes`), never an empty string. A revision outlives the person and the device who made it (`edited_by` and `edited_by_agent_id` become null when either goes) and goes with its clip. `media` has the relations `revisions` (every one, earliest first) and `latestRevision` (the highest number), which is what the tagging list and a conflict answer read.
+
 ### 1.5 `notifications`
 
 | Column | Type |
@@ -251,7 +253,7 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 | Key | Default |
 |---|---|
 | `tag_form.required` | `{full_name:true, age:false, condition:true, region:true, consent:true}` |
-| `tag_form.conditions`, `tag_form.regions` | admin-managed lists of `{value, label}` |
+| `tag_form.conditions`, `tag_form.regions`, `tag_form.discard_reasons` | admin-managed lists of `{value, label}`; seeded with the conditions asthma, diabetes, hypertension, malaria, pneumonia and other; the regions nairobi, mombasa, kisumu, nakuru, eldoret and other; the reasons unusable, duplicate, mistake and other |
 | `tag_form.filename_template` | `{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}` |
 | `upload.slots` | 8 |
 | `upload.chunk_mb` | 16 |
@@ -270,6 +272,8 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 | `broadcast.visible_fields` | full_name, age, condition, region, event, date, clip_tag |
 
 Template tokens: `{FULLNAME}` `{AGE}` `{CONDITION}` `{REGION}` `{CLIPTAG}`. `{AGE}` is omitted when empty. Values are upper-cased and stripped of characters outside letters, digits and `_`.
+
+**As implemented (3.1).** The five keys are the group `tag_form`, seeded by a migration, and each has a default in `app/Support/TagForm.php`, so a missing row stops nothing. They are part of what a device is told (`tag_form` in `/agent/device/config`, counted in `config_version`, so a change is heard of within half a minute). The rules the server keeps: a template must name `{CLIPTAG}` (it is what keeps two clips from sharing a name), each token at most once, and nothing outside letters, digits, `_`, `.` and `-` and the tokens; a list's values are trimmed and kept in lower case, each must be there and no two the same, and a label is made from the value where none was given; an empty list will do, and then the editor types the value. An administrator's save of the form is checked before anything is kept, so a mistake in one key leaves every key as it was. A value with nothing in it takes its separator with it out of the name (the age, usually), and a name is made from what letters and digits the values have, with accented letters replaced by their nearest ones first. An administrator sets the form on the dashboard's Tag form page (08 section 11).
 
 ## 4. State machines
 
@@ -302,6 +306,8 @@ Only `local_verified` has `device_media_copies.sha256` set. `copy_failed` can be
 ### 4.3 Clip tag (`media.tag_status`)
 
 `pending → tagged` (first save) · `tagged → tagged` (new revision) · `pending | tagged → discarded` (reason required) · `discarded → pending` (undo, audited).
+
+**As implemented (3.1).** A clip set aside keeps its values and its revision, and cannot be set aside once it is `stored` (that is the removal work of a later release); taking it back leaves it `pending` with `storage_state = not_queued`, ready for the next save. Only the editor of the clip moves it along, and not once the meeting is closed (03 section 5).
 
 ### 4.4 Clip sync (`media.storage_state`)
 
@@ -357,6 +363,7 @@ Prefixes are set at implementation time.
 | 10 | `create_media_uploads` | 1 |
 | 11 | `add_enrolment_fields_to_agents` | 1 |
 | 12 | `create_media_metadata_revisions` | 3 |
+| 12a | `add_tag_form_settings`: the five rows of section 3 (it runs just before 12) | 3 |
 | 13 | `create_notifications` | 4 |
 | 14 | `create_download_events` | 5 |
 | 15 | `create_meeting_signoffs` | 6 |
