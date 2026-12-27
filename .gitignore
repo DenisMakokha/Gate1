@@ -86,3 +86,4 @@ deploy/deployment.log
 *.pem
 *.crt
 !docker/nginx/*.conf
+desktop-agent-v2/recorded/

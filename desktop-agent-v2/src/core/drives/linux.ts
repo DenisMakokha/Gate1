@@ -86,9 +86,12 @@ export function readLsblkDrives(answer: LsblkAnswer): Drive[] {
 
 const COLUMNS = 'NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINT,RM,TRAN,MODEL,SERIAL';
 
+/** What lsblk is asked, so that a recording on hardware asks the same (scripts/record-drives.mjs). */
+export const LSBLK_ARGS = ['-J', '-b', '-o', COLUMNS];
+
 /** The mounted volumes of this computer. Throws when lsblk does not answer. */
 export async function listLinuxDrives(run: Run): Promise<Drive[]> {
-  const text = await run('lsblk', ['-J', '-b', '-o', COLUMNS]);
+  const text = await run('lsblk', LSBLK_ARGS);
 
   try {
     return readLsblkDrives(JSON.parse(text));
