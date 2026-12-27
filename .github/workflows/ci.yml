@@ -287,8 +287,10 @@ jobs:
           sudo cp -a "$RUNNER_TEMP/release/." "$STACK/"
           sudo chmod +x "$STACK"/*.sh
           cd "$STACK"
-          # The settings are named for the installer explicitly: sudo does not carry an environment on every machine
-          sudo env "PATH=$PATH" GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_ADMIN_NAME="CI" \
+          # The settings are named for the installer explicitly: sudo does not carry an environment on every machine.
+          # On the loopback's port 443 of a GitHub machine a proxy of the machine's own listens
+          # (outbound-proxy), so the server is opened on 127.0.0.1 here, where the checks look for it
+          sudo env "PATH=$PATH" GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_BIND_ADDRESS=127.0.0.1 GATE1_ADMIN_NAME="CI" \
             GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh
 
       - name: The server answers over HTTPS, trusted by Gate 1's own authority

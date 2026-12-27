@@ -66,9 +66,10 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    # On every interface of the server, unless the settings name one (GATE1_BIND_ADDRESS)
     ports:
-      - "80:80"
-      - "443:443"
+      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:80:80"
+      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:443:443"
     environment:
       GATE1_SITE: ${GATE1_SITE:?Set GATE1_SITE in .env}
     volumes:

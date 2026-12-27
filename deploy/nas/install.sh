@@ -11,6 +11,10 @@
 #   sudo env GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 \
 #     GATE1_ADMIN_NAME="..." GATE1_ADMIN_EMAIL="..." GATE1_ADMIN_PASSWORD="..." ./install.sh
 #
+# GATE1_BIND_ADDRESS names the interface the server is reached on; unset, it is
+# every interface of the server. CI's rehearsal names one, because a GitHub
+# machine has a proxy of its own listening on the loopback's port 443.
+#
 # docs/upgrade/06-infrastructure-security-testing.md, sections 3.5 and 4.
 
 set -euo pipefail
@@ -27,6 +31,7 @@ command -v openssl > /dev/null || die "openssl is not installed."
 
 GATE1_SITE=${GATE1_SITE:-}
 GATE1_ADDRESS=${GATE1_ADDRESS:-}
+GATE1_BIND_ADDRESS=${GATE1_BIND_ADDRESS:-}
 
 # ---------------------------------------------------------------------------
 say "Reading the settings"
@@ -43,6 +48,9 @@ if [ -n "$GATE1_SITE" ]; then
 fi
 if [ -n "$GATE1_ADDRESS" ]; then
     env_set GATE1_ADDRESS "$GATE1_ADDRESS"
+fi
+if [ -n "$GATE1_BIND_ADDRESS" ]; then
+    env_set GATE1_BIND_ADDRESS "$GATE1_BIND_ADDRESS"
 fi
 SITE=$(env_get GATE1_SITE gate1.local)
 
