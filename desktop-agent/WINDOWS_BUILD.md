@@ -125,13 +125,13 @@ Look for:
 
 ## Build in GitHub Actions (no Windows machine needed)
 
-This repo includes a workflow that builds the Windows NSIS installer on `windows-latest` and uploads it as an artifact.
+Every push runs CI, whose job `Installer (Windows)` builds the NSIS installer on `windows-latest`.
 
-1. Push to `main`/`master` (or run it manually)
-2. In GitHub: **Actions** → **Build Windows NSIS Installer**
-3. Open the run → download artifact:
-   - `Gate1Agent-NSIS-Setup`
+1. Open the run of CI → **Artifacts** → `agent-installers-Windows`
+2. The downloaded artifact contains:
+   - `Gate 1 Agent-Setup-<version>-x64.exe`
 
-The downloaded artifact contains:
-
-- `Gate 1 Agent-Setup-<version>-x64.exe`
+To give an installer to people, do not hand them that download: the **Agent release** workflow
+makes a bundle of the installers of a run that passed, with the list the server's welcome page
+reads, and `deploy/nas/publish-installers.sh` puts it on the server
+(`deploy/nas/README.md`, "The installers of the app").

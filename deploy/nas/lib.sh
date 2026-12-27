@@ -197,9 +197,11 @@ publish_welcome_page() {
     [ -s "$tls/fingerprint.txt" ] && cp "$tls/fingerprint.txt" "$www/fingerprint.txt"
     printf 'gate1-app:%s\n' "$version" > "$www/version.txt"
     chmod 755 "$www" "$www/installers"
-    chmod 644 "$www"/* "$www"/installers/index.html
-    # The installers themselves are put there by a release (deploy/nas/README.md); the page says so until then
-    [ -s "$www/installers/manifest.json" ] || note "No agent installer is on this server yet: the welcome page's installers page will say so."
+    # The files, not the folder of the installers (which may hold a release's files already)
+    find "$www" -maxdepth 1 -type f -exec chmod 644 {} +
+    [ ! -f "$www/installers/index.html" ] || chmod 644 "$www/installers/index.html"
+    # The installers themselves are put there by a release (publish-installers.sh; deploy/nas/README.md); the page says so until then
+    [ -s "$www/installers/manifest.json" ] || note "No agent installer is on this server yet: the welcome page's installers page will say so. A release brings them: sudo ./publish-installers.sh <folder>."
 }
 
 # The fingerprints people compare: of the authority's certificate, and of its public key

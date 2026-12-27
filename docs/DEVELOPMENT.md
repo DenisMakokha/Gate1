@@ -113,6 +113,10 @@ in `deploy/nas/www/` tells people how to trust the server, and
 `rehearse-uploads.sh` plays one editor's computer against the server: clips
 in, previews made, watched back.
 
+The installers of the agent have a bundle of their own: `bundle-installers.sh`
+makes it from the installers of one version, and `publish-installers.sh` puts
+it on the server, where the welcome page's installers page lists it.
+
 Much of it can be tried on a developer's machine without root, by starting
 `deploy/nas/docker-compose.yml` with paths under a folder of your own and the
 functions of `lib.sh` called by hand. The parts that need root (owners of the
@@ -127,10 +131,19 @@ built, looked into and started once, and the installation: the bundle is made
 and checked, installed from scratch behind the reverse proxy with the
 certificate authority, the first administrator signs in over HTTPS, the audit
 records are verified, a copy is made, an upgrade and a rollback with the copy
-put back are run, the installer runs a second time, and one editor brings
-twenty clips in end to end (with **Run workflow** and `clips = 100`, the
+put back are run, stand-ins for the agent's installers are published to the
+welcome page (a changed one is refused; every file served is the one its list
+names; a later version takes its place), the installer runs a second time, and
+one editor brings twenty clips in end to end (with **Run workflow** and `clips = 100`, the
 hundred that Gate 1 of the plan asks for). The test report and the list of
-routes are kept with each run.
+routes are kept with each run. Each run also keeps the installers of the three
+systems for fourteen days.
+
+[`.github/workflows/agent-release.yml`](../.github/workflows/agent-release.yml)
+is started by hand with the number of a run of CI that passed, and bundles that
+run's installers with the list the welcome page reads. It publishes nothing and
+writes to no server; the bundle is put on a server by hand
+(`deploy/nas/README.md`, "The installers of the app").
 
 ## Rules every change keeps
 

@@ -52,7 +52,7 @@ docker image inspect "gate1-app:$NEW_VERSION" > /dev/null 2>&1 || die "The image
 # The release's files replace the old ones; the settings file stays. Each file
 # is put in place under its name at the end, never written where it lies: this
 # script too is among them, and a running script must not change under bash.
-for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh rehearse-uploads.sh lib.sh README.md; do
+for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh rehearse-uploads.sh publish-installers.sh lib.sh README.md; do
     if [ -f "$RELEASE/$file" ]; then
         cp "$RELEASE/$file" "$STACK_DIR/$file.new"
         mv -f "$STACK_DIR/$file.new" "$STACK_DIR/$file"

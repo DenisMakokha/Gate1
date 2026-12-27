@@ -27,6 +27,14 @@ npm run dist:win       # the installer, on its own system (dist:mac, dist:linux)
 CI builds the installers of the three systems on every push (`docs/upgrade/04-editor-agent.md`,
 section 13). Nothing in the agent is native: no module is compiled where it is built.
 
+## Release
+
+A release is a run of CI that passed. In GitHub: **Actions** → **Agent release** → **Run
+workflow**, with the run's number; the workflow bundles that run's installers with the list the
+server's welcome page reads (`scripts/release-manifest.mjs` writes it; its tests are in
+`scripts/release-manifest.test.mjs`) and keeps the bundle for ninety days. It publishes nothing.
+The bundle is put on the server by hand: `deploy/nas/README.md`, "The installers of the app".
+
 ## Where things are
 
 - `src/main.ts`: the app. Its windows, the tray, the mascot, and how the modules are wired at start.

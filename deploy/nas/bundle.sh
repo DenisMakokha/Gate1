@@ -9,8 +9,10 @@
 #   gate1-release-<version>.tar.gz
 #     images.tar   gate1-app:<version>, caddy:2-alpine, postgres:15-alpine, redis:7-alpine
 #     docker-compose.yml  Caddyfile  .env.example
-#     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  lib.sh  README.md  www/  (with www/installers/)
-#     VERSION  SHA256SUMS
+#     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  publish-installers.sh  lib.sh  README.md
+#     www/  (with www/installers/)  VERSION  SHA256SUMS
+#
+# The installers of the agent are not in it: they have a bundle of their own (bundle-installers.sh).
 #
 # Build the server image first:
 #   docker build --file backend/Dockerfile --tag gate1-app:<version> .
@@ -36,7 +38,7 @@ echo "Saving the images"
 docker save -o "$STAGE/images.tar" $IMAGES
 
 # -p keeps the executable bit of the scripts, whichever system makes the bundle
-for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh rehearse-uploads.sh lib.sh README.md; do
+for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh rehearse-uploads.sh publish-installers.sh lib.sh README.md; do
     cp -p "$HERE/$file" "$STAGE/$file"
 done
 chmod 755 "$STAGE"/*.sh

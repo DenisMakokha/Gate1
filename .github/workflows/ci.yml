@@ -3,8 +3,10 @@
 # while this workflow is red. The deploy workflow calls it as a gate.
 #
 # Jobs: backend (PHP 8.3 + PostgreSQL 15 + Redis 7), agent (Electron), web
-# (dashboard), image (the server image, built and looked into), install (the
-# release bundle installed from scratch on the runner, upgraded, rolled back).
+# (dashboard), installers (one for each system, kept as artefacts of the run),
+# image (the server image, built and looked into), install (the release bundle
+# installed from scratch on the runner, upgraded, rolled back; the agent's
+# installers published to its welcome page).
 
 name: CI
 
@@ -423,11 +425,83 @@ jobs:
           sudo env "PATH=$PATH" ./rollback.sh "$VERSION" --restore-dump "$DUMP"
           curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
 
+      # The installers of the agent reach the welcome page only whole (2.8): a release bundle
+      # made here of small stand-ins for the installers, a copy with one changed byte refused
+      # and the server left as it was, the good one published, and every file served with the
+      # hash and the size its list names; then a later version takes the first one's place
+      - name: The installers of the agent reach the welcome page, whole or not at all
+        run: |
+          stand_ins() {
+            rm -rf "$RUNNER_TEMP/installers-$1" && mkdir -p "$RUNNER_TEMP/installers-$1"
+            for name in "Gate 1 Agent-Setup-$1-x64.exe" "Gate 1 Agent-$1-x64.dmg" "Gate 1 Agent-$1-x64.zip" \
+                        "Gate 1 Agent-$1-arm64.dmg" "Gate 1 Agent-$1-arm64.zip" "Gate 1 Agent-$1-x86_64.AppImage"; do
+              head -c 4096 /dev/urandom > "$RUNNER_TEMP/installers-$1/$name"
+            done
+            printf 'Gate 1 Agent %s\nStand-ins for the installers, made on the CI machine of run %s to try the publishing.\n' "$1" "$GITHUB_RUN_ID" \
+              > "$RUNNER_TEMP/installers-$1/SOURCE.txt"
+            deploy/nas/bundle-installers.sh "$RUNNER_TEMP/installers-$1" "$RUNNER_TEMP" > /dev/null
+            mkdir -p "$RUNNER_TEMP/agent/$1"
+            tar xzf "$RUNNER_TEMP/gate1-agent-installers-$1.tar.gz" -C "$RUNNER_TEMP/agent/$1"
+          }
+          served() { curl --cacert "$CA" -s -o /dev/null -w '%{http_code}' "https://localhost/installers/$1"; }
+          CA=$RUNNER_TEMP/gate1-ca.crt
+          WWW=$(sudo grep -E '^GATE1_WWW_PATH=' "$STACK/.env" | cut -d= -f2)
+
+          stand_ins 2.0.0
+          stand_ins 2.0.1
+          # A copy with one byte more in one installer, as a bad transfer leaves it
+          cp -a "$RUNNER_TEMP/agent/2.0.0" "$RUNNER_TEMP/agent/changed"
+          printf 'x' >> "$RUNNER_TEMP/agent/changed/installers/Gate 1 Agent-Setup-2.0.0-x64.exe"
+
+          # Nothing is on the page yet
+          [ "$(served manifest.json)" = 404 ]
+          cd "$STACK"
+          if sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/changed" > "$RUNNER_TEMP/publish.log" 2>&1; then
+            echo "A changed installer was published"; exit 1
+          fi
+          grep -q 'were not touched' "$RUNNER_TEMP/publish.log"
+          [ "$(served manifest.json)" = 404 ]
+          # And nothing was left half-done in the folder of the welcome page
+          if sudo ls -A "$WWW/installers" | grep -v -x index.html > /dev/null; then echo "Something was left behind"; exit 1; fi
+
+          # The good one
+          sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/2.0.0" | tee "$RUNNER_TEMP/publish.log"
+          grep -q 'The installers of Gate 1 Agent 2.0.0 are on the welcome page' "$RUNNER_TEMP/publish.log"
+          # The list as the page reads it: three systems, six files, the time of the build
+          curl --cacert "$CA" -fsS https://localhost/installers/manifest.json > "$RUNNER_TEMP/served.json"
+          jq -e '.version == "2.0.0" and (.files | length == 6) and ([.files[].system] | unique | length == 3) and (.builtAtIso | test("^20[0-9]{2}-"))' \
+            "$RUNNER_TEMP/served.json" > /dev/null
+          # Every file served with the hash and the size its list names
+          jq -r '.files[] | [.sha256, (.size | tostring), .file] | join(" ")' "$RUNNER_TEMP/served.json" > "$RUNNER_TEMP/served.list"
+          while read -r hash size file; do
+            curl --cacert "$CA" -fsS "https://localhost/installers/${file// /%20}" > "$RUNNER_TEMP/served.bin"
+            [ "$(sha256sum < "$RUNNER_TEMP/served.bin" | cut -d' ' -f1)" = "$hash" ] || { echo "$file came back changed"; exit 1; }
+            [ "$(stat -c %s "$RUNNER_TEMP/served.bin")" = "$size" ] || { echo "$file came back with another size"; exit 1; }
+          done < "$RUNNER_TEMP/served.list"
+          # The page with its steps, and the same list through it
+          [ "$(served '')" = 200 ]
+          curl --cacert "$CA" -fsS https://localhost/installers/ | grep -q 'installers/manifest.json'
+          # The folder and every file in it: the server's owner, readable by all, as the rest of the welcome page
+          sudo find "$WWW/installers" -maxdepth 1 -printf '%m %u\n' > "$RUNNER_TEMP/modes"
+          [ "$(wc -l < "$RUNNER_TEMP/modes")" = 8 ]
+          [ "$(grep -c '^755 root$' "$RUNNER_TEMP/modes")" = 1 ]
+          [ "$(grep -c '^644 root$' "$RUNNER_TEMP/modes")" = 7 ]
+
+          # A later version takes its place: the files of the first are gone
+          sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/2.0.1" | tee "$RUNNER_TEMP/publish.log" | grep -q 'On the server until now: 2.0.0'
+          [ "$(grep -c 'Removed Gate 1 Agent-2.0.0' "$RUNNER_TEMP/publish.log")" = 6 ]
+          curl --cacert "$CA" -fsS https://localhost/installers/manifest.json | jq -e '.version == "2.0.1"' > /dev/null
+          [ "$(served 'Gate%201%20Agent-Setup-2.0.0-x64.exe')" = 404 ]
+          [ "$(served 'Gate%201%20Agent-Setup-2.0.1-x64.exe')" = 200 ]
+
       - name: Installing again keeps what exists
         run: |
           cd $STACK
           sudo env "PATH=$PATH" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh | grep -q 'An administrator exists already'
           curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
+          # And the installers published before stay on the page
+          curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS https://localhost/installers/manifest.json | grep -q '"version": "2.0.1"'
+          [ "$(curl --cacert $RUNNER_TEMP/gate1-ca.crt -s -o /dev/null -w '%{http_code}' 'https://localhost/installers/Gate%201%20Agent-Setup-2.0.1-x64.exe')" = 200 ]
 
       # Gate 1 of the plan asks that one editor brings a hundred clips in, end
       # to end. Twenty on every push; the hundred with "Run workflow", clips = 100.

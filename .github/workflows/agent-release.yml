@@ -1,0 +1,107 @@
+# The agent's release: the installers of a run of CI that passed, with the list the welcome
+# page reads, as one bundle to carry to the server and put there by hand
+# (deploy/nas/publish-installers.sh). Started by hand, and nothing leaves GitHub here: no
+# release is published and no server is written to by this workflow.
+#
+# docs/upgrade/04-editor-agent.md, section 13 (the agent's release, 2.8).
+
+name: Agent release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: A run of CI that passed, to take the installers from
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bundle:
+    name: Bundle of the installers
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: The run passed, and it is CI's
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          read -r name conclusion sha branch started url < <(gh run view "$RUN_ID" --json workflowName,conclusion,headSha,headBranch,startedAt,url --jq '[.workflowName, .conclusion, .headSha, .headBranch, .startedAt, .url] | join(" ")')
+          [ "$name" = "CI" ] || { echo "Run $RUN_ID is of the workflow $name, not of CI."; exit 1; }
+          [ "$conclusion" = "success" ] || { echo "Run $RUN_ID ended as $conclusion: only a run that passed is released."; exit 1; }
+          {
+            echo "sha=$sha"
+            echo "branch=$branch"
+            echo "started=$started"
+            echo "url=$url"
+          } >> "$GITHUB_OUTPUT"
+          echo "Run $RUN_ID of $branch, commit $sha, passed: $url"
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # The scripts that make and publish the bundle come from the commit the installers were built from
+          ref: ${{ steps.run.outputs.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: The installers of the run
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: agent-installers-*
+          merge-multiple: true
+          path: installers
+
+      - name: Where they came from
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          RELEASE_RUN: ${{ github.run_id }}
+        run: |
+          {
+            echo "Gate 1 Agent $(node -p "require('./desktop-agent/package.json').version")"
+            echo
+            echo "Built by CI run $RUN_ID (${{ steps.run.outputs.url }}),"
+            echo "of commit ${{ steps.run.outputs.sha }} on ${{ steps.run.outputs.branch }}, started ${{ steps.run.outputs.started }}."
+            echo "Every job of that run passed. Bundled by the agent-release workflow, run $RELEASE_RUN."
+          } > installers/SOURCE.txt
+          cat installers/SOURCE.txt
+          ls -l installers
+
+      - name: The bundle
+        id: bundle
+        run: |
+          deploy/nas/bundle-installers.sh installers "$RUNNER_TEMP" \
+            --version "$(node -p "require('./desktop-agent/package.json').version")" \
+            --built-at "${{ steps.run.outputs.started }}"
+          VERSION=$(node desktop-agent/scripts/release-manifest.mjs installers --print version)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "bundle=$RUNNER_TEMP/gate1-agent-installers-$VERSION.tar.gz" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Gate 1 Agent $VERSION"
+            echo
+            echo "From CI run ${{ inputs.run_id }} (${{ steps.run.outputs.url }}), commit ${{ steps.run.outputs.sha }}."
+            echo
+            echo '```'
+            node -e 'const m = require("./installers/manifest.json"); for (const f of m.files) console.log(`${f.system.padEnd(5)} ${f.arch.padEnd(6)} ${String(f.size).padStart(10)}  ${f.file}  ${f.sha256}`)'
+            echo '```'
+            echo
+            echo "On the server, in the folder where the bundle was unpacked: \`sudo ./publish-installers.sh <that folder>\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate1-agent-installers-${{ steps.bundle.outputs.version }}
+          path: ${{ steps.bundle.outputs.bundle }}
+          retention-days: 90
+          if-no-files-found: error

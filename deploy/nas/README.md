@@ -13,6 +13,8 @@ sections 3 and 4.
 | `rollback.sh` | Returns to a version that ran on this server before |
 | `backup.sh` | One copy of the database and of the settings |
 | `rehearse-uploads.sh` | Tries the whole chain: one editor brings clips in, they become previews, they are watched back |
+| `bundle-installers.sh` | Makes the bundle of the agent's installers from a folder that holds those of one version, as CI keeps them, with the list the welcome page reads. Run it on a machine with the repository and Node.js, like `bundle.sh` |
+| `publish-installers.sh` | Puts an unpacked bundle of the installers on this server, after checking every file against the bundle's list |
 | `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |
 | `.env.example` | The settings, before `install.sh` fills them in |
 | `www/index.html` | The welcome page: status, the certificate to trust, where to find the dashboard |
@@ -216,8 +218,30 @@ Those are the cutover rehearsal (work package 1.7).
 The welcome page's **Get the app for your computer** leads to `/installers/`, a page
 in this bundle (`www/installers/index.html`) that names what is on the server and explains,
 for each system, how to open an app that is not signed. The installers themselves are not
-in the bundle: they are built by CI on every push (kept fourteen days as artefacts of the
-run) and put on the server by a release, or by hand.
+in the bundle: they have a bundle of their own, made from a run of CI and brought to the
+server by hand.
+
+1. **A run of CI that passed.** CI builds the installers of the three systems on every push
+   and keeps them fourteen days as artefacts of the run (`agent-installers-Windows`,
+   `-macOS`, `-Linux`).
+2. **The bundle.** In GitHub: **Actions** → **Agent release** → **Run workflow**, with the
+   number of that run. The workflow takes the installers of that run and nothing else (a run
+   that is not CI's, or did not pass, is refused), writes the list the page reads, and keeps
+   `gate1-agent-installers-<version>` for ninety days. It publishes nothing and writes to no
+   server.
+3. **On the server.** Carry the bundle there, unpack it, and run `publish-installers.sh` from
+   the folder of the stack (where `install.sh` is) with the unpacked folder:
+
+   ```bash
+   mkdir -p /tmp/gate1-agent && tar xzf gate1-agent-installers-<version>.tar.gz -C /tmp/gate1-agent
+   sudo ./publish-installers.sh /tmp/gate1-agent
+   ```
+
+   Every file is checked against the bundle's `SHA256SUMS` before anything is touched, and
+   the copies again once they are made. Each then takes the place of the file of its name, the
+   list last, which is what the page goes by; what is no longer listed (the installers of the
+   version before) is removed. The folder itself stays, with the page in it. A bundle that does
+   not check out leaves the server as it was, and says what is wrong with it.
 
 They go in `GATE1_WWW_PATH/installers/`, beside the page, with a small list the page reads:
 
@@ -247,11 +271,17 @@ www/installers/
 
 `system` is `win`, `mac` or `linux`; `size` is in bytes; `sha256` is the hash of the file, so
 that a copy can be checked. Without the list the page says that nothing is on the server yet,
-and still shows the steps.
+and still shows the steps. The bundle writes the list from the files themselves
+(`desktop-agent/scripts/release-manifest.mjs`), and CI checks on every push that what the page
+hands out is the file the list names.
 
 Until certificates are bought (an owner decision), the installers are unsigned, and the
-page's steps are part of installing the app. To put installers on the server by hand, copy
-them and the list into the folder as above, as `root`, and make them readable:
+page's steps are part of installing the app.
+
+Installers built by hand on the three systems (`npm run dist:win`, `dist:mac`, `dist:linux`,
+each on its own system) go in one folder; `deploy/nas/bundle-installers.sh <folder>` makes
+the same bundle from them, with the list. To put installers on the server without a bundle,
+copy them and the list into the folder as above, as `root`, and make them readable:
 
 ```bash
 sudo cp 'Gate 1 Agent-'*.exe 'Gate 1 Agent-'*.dmg 'Gate 1 Agent-'*.zip 'Gate 1 Agent-'*.AppImage manifest.json "$GATE1_WWW_PATH/installers/"

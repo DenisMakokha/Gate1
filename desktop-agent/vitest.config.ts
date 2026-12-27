@@ -4,8 +4,8 @@ import { defineConfig } from 'vitest/config';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Two kinds of tests run from here, as two projects: the main process's (src, in node) and the
-// window's (renderer/src, in a document). Both are run with: npm test
+// Two kinds of tests run from here, as two projects: the main process's (src and the scripts
+// of a release, in node) and the window's (renderer/src, in a document). Both are run with: npm test
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: {
@@ -15,7 +15,7 @@ export default defineConfig({
   },
   test: {
     projects: [
-      { extends: true, test: { name: 'main', environment: 'node', include: ['src/**/*.test.ts'], restoreMocks: true } },
+      { extends: true, test: { name: 'main', environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'], restoreMocks: true } },
       {
         extends: true,
         test: {
