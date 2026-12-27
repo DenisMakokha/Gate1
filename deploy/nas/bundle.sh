@@ -9,7 +9,7 @@
 #   gate1-release-<version>.tar.gz
 #     images.tar   gate1-app:<version>, caddy:2-alpine, postgres:15-alpine, redis:7-alpine
 #     docker-compose.yml  Caddyfile  .env.example
-#     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  lib.sh  README.md  www/
+#     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  lib.sh  README.md  www/  (with www/installers/)
 #     VERSION  SHA256SUMS
 #
 # Build the server image first:
@@ -46,9 +46,9 @@ printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 (
     cd "$STAGE"
     if command -v sha256sum > /dev/null; then
-        sha256sum images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/* > SHA256SUMS
+        sha256sum images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/index.html www/installers/index.html > SHA256SUMS
     else
-        shasum -a 256 images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/* > SHA256SUMS
+        shasum -a 256 images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/index.html www/installers/index.html > SHA256SUMS
     fi
 )
 

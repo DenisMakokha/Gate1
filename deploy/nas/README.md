@@ -16,6 +16,7 @@ sections 3 and 4.
 | `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |
 | `.env.example` | The settings, before `install.sh` fills them in |
 | `www/index.html` | The welcome page: status, the certificate to trust, where to find the dashboard |
+| `www/installers/index.html` | The page people get the app from, with the steps for opening an unsigned app on each system. It reads `installers/manifest.json` beside the installers |
 | `lib.sh` | What the scripts share |
 
 ## Before you start
@@ -153,6 +154,7 @@ of Phase 6; a RAID is not a backup.
 | The authority and the server certificate | `tls` (`ca.key` and `server.key` are `600`) | root, `700` |
 | Database copies | `db-backups` | root, `700` |
 | The welcome page | `www` | root, `755` |
+| The installers of the app and their list | `www/installers` | root, `755`; the files `644` |
 
 To look at the stack:
 
@@ -208,3 +210,50 @@ is run a second time, and one editor brings twenty clips in end to end. With
 What no run has shown yet: the real NAS (its Docker, its volumes, its
 permissions), a restore drill on spare hardware (AT-17), and a meeting's load.
 Those are the cutover rehearsal (work package 1.7).
+
+## The installers of the app
+
+The welcome page's **Get the app for your computer** leads to `/installers/`, a page
+in this bundle (`www/installers/index.html`) that names what is on the server and explains,
+for each system, how to open an app that is not signed. The installers themselves are not
+in the bundle: they are built by CI on every push (kept fourteen days as artefacts of the
+run) and put on the server by a release, or by hand.
+
+They go in `GATE1_WWW_PATH/installers/`, beside the page, with a small list the page reads:
+
+```
+www/installers/
+  manifest.json
+  Gate 1 Agent-Setup-2.0.0-x64.exe
+  Gate 1 Agent-2.0.0-arm64.dmg
+  Gate 1 Agent-2.0.0-x64.dmg
+  Gate 1 Agent-2.0.0-arm64.zip
+  Gate 1 Agent-2.0.0-x64.zip
+  Gate 1 Agent-2.0.0-x86_64.AppImage
+```
+
+`manifest.json` is
+
+```json
+{
+  "version": "2.0.0",
+  "builtAtIso": "2026-12-27T20:00:00Z",
+  "files": [
+    { "file": "Gate 1 Agent-Setup-2.0.0-x64.exe", "system": "win",   "arch": "x64",     "size": 98063000, "sha256": "…" },
+    { "file": "Gate 1 Agent-2.0.0-arm64.dmg",     "system": "mac",   "arch": "arm64",   "size": 101000000, "sha256": "…" }
+  ]
+}
+```
+
+`system` is `win`, `mac` or `linux`; `size` is in bytes; `sha256` is the hash of the file, so
+that a copy can be checked. Without the list the page says that nothing is on the server yet,
+and still shows the steps.
+
+Until certificates are bought (an owner decision), the installers are unsigned, and the
+page's steps are part of installing the app. To put installers on the server by hand, copy
+them and the list into the folder as above, as `root`, and make them readable:
+
+```bash
+sudo cp 'Gate 1 Agent-'*.exe 'Gate 1 Agent-'*.dmg 'Gate 1 Agent-'*.zip 'Gate 1 Agent-'*.AppImage manifest.json "$GATE1_WWW_PATH/installers/"
+sudo chmod 755 "$GATE1_WWW_PATH/installers" && sudo chmod 644 "$GATE1_WWW_PATH"/installers/*
+```

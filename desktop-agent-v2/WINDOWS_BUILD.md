@@ -1,5 +1,12 @@
 # Gate 1 Agent (Windows) — Build the single NSIS Setup EXE
 
+> For the other systems, or to skip all of this: CI builds the installers of the three
+> systems on every push (the `Installer (Windows | macOS | Linux)` jobs) and keeps them
+> fourteen days as artefacts of the run. By hand, on each system itself:
+> `npm run dist:win`, `npm run dist:mac`, `npm run dist:linux` (docs/upgrade/04-editor-agent.md,
+> section 13). The installers are unsigned; the welcome page's installers page
+> (`deploy/nas/www/installers/index.html`) tells people how to open one.
+
 This project ships a single installer executable:
 
 - `Gate 1 Agent-Setup-<version>-x64.exe`

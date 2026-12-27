@@ -51,7 +51,7 @@ Only Caddy publishes ports. PostgreSQL, Redis and FPM are reachable inside the C
 | `/volumeNVMe/gate1/landing` | `/srv/gate1/landing` | Uploads in progress |
 | `/volume1/gate1/proxies`, `/volume1/gate1/thumbs` | `/srv/gate1/proxies`, `/srv/gate1/thumbs` | Previews (NVMe preferred) |
 | `/volume1/gate1/db-backups` | `/srv/gate1/db-backups` | Database dumps |
-| `/volume1/gate1/installers` | Caddy static | Agent installers for the three systems |
+| `/volume1/gate1/www/installers` | Caddy static | The page people get the app from, the installers for the three systems, and their list (`manifest.json`); put there by a release or by hand |
 
 The paths are variables in `.env`; the install script creates them with the right owner and mode.
 
@@ -97,7 +97,7 @@ The scripts are in `deploy/nas`, and `deploy/nas/README.md` is the guide for who
 | `upgrade.sh <folder>` | Loads the images; puts the release's files in place, each under its name at the end because the running script is among them; saves a copy of the database and of the settings; starts the new version; runs the migrations; caches the configuration and the routes; renews the server certificate when it has fewer than 90 days left (and restarts the proxy); publishes the welcome page. If the new version does not start, does not answer in five minutes, or its migrations fail, the previous version is started again and, where the migrations had begun, the database copy is put back |
 | `rollback.sh <version> [--restore-dump <file>]` | Returns to a version whose image is on the server. With a copy, the database is put back from it: a copy of the state just before is made first, and the server is in maintenance mode meanwhile. It is never done without being asked for |
 | `backup.sh` | One `pg_dump -Fc` copy and a copy of `.env` in `GATE1_DB_BACKUP_PATH` (root only), named with the time. The newest thirty are kept |
-| Welcome page | `deploy/nas/www/index.html`, served by Caddy as files, with nothing from outside: the status from `/api/health`, the authority's certificate to save (`/gate1-ca.crt`), the fingerprint of its public key (`/fingerprint.txt`), the version, the steps to trust the server on Windows, macOS, iPhone and iPad and Android, and the way to the dashboard and the installers |
+| Welcome page | `deploy/nas/www/index.html`, served by Caddy as files, with nothing from outside: the status from `/api/health`, the authority's certificate to save (`/gate1-ca.crt`), the fingerprint of its public key (`/fingerprint.txt`), the version, the steps to trust the server on Windows, macOS, iPhone and iPad and Android, and the way to the dashboard and the installers. `/installers/` is a page of the same kind (`www/installers/index.html`): what installers are on the server, read from `manifest.json` beside them, and the steps for opening an unsigned app on each system |
 | Rehearsal | The CI job `install` does all of this on every push, on a generic Linux machine (section 8.4) |
 
 What this does not do: the server has no Blade views, so nothing caches views; the configuration and the routes are cached in the `app` container alone, and the other services of the image read their settings from the environment.

@@ -190,12 +190,16 @@ publish_welcome_page() {
     www=$(env_get GATE1_WWW_PATH)
     version=$(env_get GATE1_VERSION)
 
-    mkdir -p "$www"
+    mkdir -p "$www" "$www/installers"
     cp "$STACK_DIR/www/index.html" "$www/index.html"
+    cp "$STACK_DIR/www/installers/index.html" "$www/installers/index.html"
     [ -s "$tls/ca.crt" ] && cp "$tls/ca.crt" "$www/gate1-ca.crt"
     [ -s "$tls/fingerprint.txt" ] && cp "$tls/fingerprint.txt" "$www/fingerprint.txt"
     printf 'gate1-app:%s\n' "$version" > "$www/version.txt"
-    chmod 644 "$www"/*
+    chmod 755 "$www" "$www/installers"
+    chmod 644 "$www"/* "$www"/installers/index.html
+    # The installers themselves are put there by a release (deploy/nas/README.md); the page says so until then
+    [ -s "$www/installers/manifest.json" ] || note "No agent installer is on this server yet: the welcome page's installers page will say so."
 }
 
 # The fingerprints people compare: of the authority's certificate, and of its public key

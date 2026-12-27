@@ -189,6 +189,85 @@ jobs:
         run: npm run build:renderer
 
   # ==========================================
+  # Installers of the agent, one job a system: each is built where it runs, so
+  # native parts are compiled for it, and kept as an artefact of the run
+  # (desktop-agent-v2/WINDOWS_BUILD.md says how to build one by hand)
+  # ==========================================
+  installers:
+    name: Installer (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: --win nsis
+          - name: macOS
+            os: macos-latest
+            target: --mac dmg zip
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux AppImage
+    defaults:
+      run:
+        working-directory: desktop-agent-v2
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            desktop-agent-v2/package-lock.json
+            desktop-agent-v2/renderer/package-lock.json
+            web-dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install renderer dependencies
+        run: npm ci --prefix renderer
+
+      - name: Install the kit's dependencies
+        run: npm ci --prefix ../web-dashboard
+
+      - name: Keep what electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('desktop-agent-v2/package-lock.json') }}
+
+      - name: Build the installer
+        run: npx electron-builder ${{ matrix.target }}
+        env:
+          # No certificate on a build machine nobody owns: the installers are unsigned, as the welcome page says
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-installers-${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+            release/latest*.yml
+
+  # ==========================================
   # Server image: built from the repository root, then looked into
   # ==========================================
   image:

@@ -314,6 +314,15 @@ Installers are published on the NAS welcome page (`https://gate1.local/downloads
 
 Electron version: stay on the current major during the upgrade; bump after the pilot.
 
+**As implemented (2.6).**
+
+- *Installers.* Built by CI on every push, one job a system (`windows-latest`, `macos-latest`, `ubuntu-latest`), each where it runs, so the native part (`keytar`, until section 14 removes it) is compiled for it; kept fourteen days as artefacts of the run. By hand: `npm run dist:win`, `dist:mac`, `dist:linux` (each system is built on itself). Windows is the NSIS installer as before; macOS a DMG and a ZIP for Apple Silicon and for Intel; Linux an AppImage for 64-bit. A `.deb` is left out until there is a maintainer's address to put in it, which is an owner decision.
+- *Names.* `Gate 1 Agent-Setup-<version>-x64.exe`, `Gate 1 Agent-<version>-<arm64|x64>.dmg` and `.zip`, `Gate 1 Agent-<version>-x86_64.AppImage`, so that a person and the installers page can tell them apart.
+- *Unsigned.* No certificate is bought (owner decision 6): `CSC_IDENTITY_AUTO_DISCOVERY=false` on the build machines, and nothing is signed. The copy thread (`core/ingest/worker.js`) was checked to start from inside the packaged app.
+- *On the server.* The welcome page's link to the installers leads to `/installers/`, a page in the bundle (`deploy/nas/www/installers/index.html`) published by `install.sh` with the welcome page. It reads `installers/manifest.json` (version, files with system, arch, size, hash) beside the installers and shows the steps of the table above for each system; without the list it says that nothing is on the server yet. The folder is `GATE1_WWW_PATH/installers`, made by `install.sh`. The installers are put there by a release (2.8) or by hand (the NAS README says how).
+- *Start at login.* Already on the three systems (2.1): the system's setting on Windows and macOS, a file in `~/.config/autostart` on Linux.
+- *Icon.* One drawing (`build/icon.svg`) gives the Windows icon and, as `build/icon.png` of 1024 px, the macOS and Linux ones.
+
 ## 14. What is removed from the agent
 
 | Removed | Replaced by |
