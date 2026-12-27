@@ -9,12 +9,15 @@ const tones = {
   primary: { look: 'bg-primary-soft', Icon: Info, iconLook: 'text-primary' },
 };
 
-/** A problem of one row, with its fix right beside it */
-export function InlineNotice({ tone = 'warning', icon: Icon, action, className, children }) {
+/**
+ * A problem of one row, with its fix right beside it. A page that uses it for the
+ * outcome of a whole form gives it `role="alert"`, so that it is announced at once.
+ */
+export function InlineNotice({ tone = 'warning', icon: Icon, action, className, children, ...rest }) {
   const Glyph = Icon || tones[tone].Icon;
 
   return (
-    <div className={cx('inline-flex items-start gap-2 rounded-control px-3 py-2 text-caption', tones[tone].look, className)}>
+    <div className={cx('inline-flex items-start gap-2 rounded-control px-3 py-2 text-caption', tones[tone].look, className)} {...rest}>
       <Glyph className={cx('mt-0.5 h-4 w-4 shrink-0', tones[tone].iconLook)} aria-hidden="true" />
       <span className="text-ink">{children}</span>
       {action && <span className="ml-1">{action}</span>}

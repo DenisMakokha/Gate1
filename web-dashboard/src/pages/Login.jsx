@@ -1,109 +1,142 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { Brand } from '../components/Brand';
+import { Banner, Button, Field, InlineNotice, TextInput, t } from '../ui';
+
+/**
+ * What is said about a refused sign-in, and where: under the email field when it is about what
+ * was typed, above the form for everything else. In the voice of 08 section 6: what happened,
+ * and what to do. Never "Network Error".
+ */
+export function refusal(error) {
+  const status = error?.status;
+  const sentence = error?.errors?.email?.[0] || error?.message;
+
+  if (status === 422) {
+    if (/credentials/i.test(sentence || '')) {
+      return { field: t('login.wrongCredentials'), focus: 'email' };
+    }
+
+    return { notice: sentence, tone: /waiting for approval/i.test(sentence || '') ? 'warning' : 'danger' };
+  }
+
+  if (status === 429) return { notice: t('login.tooMany'), tone: 'danger' };
+  if (status === 503) return { notice: t('login.maintenance'), tone: 'primary' };
+  if (!status) return { notice: t('login.unreachable'), tone: 'danger' };
+
+  return { notice: t('login.failed'), tone: 'danger' };
+}
+
+/** The page asked for before signing in, if it is one of this dashboard's; Home otherwise. */
+function pageAskedFor(state) {
+  const from = state?.from;
+
+  return typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && !from.startsWith('/login') ? from : '/';
+}
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login, signedOutReason } = useAuth();
+  const [refused, setRefused] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const emailField = useRef(null);
+  const { user, login, signedOutReason } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // A person who is already signed in has nothing to do here
+  useEffect(() => {
+    if (user) navigate('/', { replace: true });
+  }, [user, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setLoading(true);
+
+    if (busy) return;
+
+    setRefused(null);
+    setBusy(true);
 
     try {
       await login(email, password);
-      navigate('/');
+      navigate(pageAskedFor(location.state), { replace: true });
     } catch (err) {
-      setError(err.message || 'Invalid credentials');
+      setRefused(refusal(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
+  // After a wrong email or password, back to what was typed, once the form can be used again,
+  // so that trying again is one keystroke away
+  useEffect(() => {
+    if (refused?.focus && !busy) emailField.current?.focus();
+  }, [refused, busy]);
+
+  const signedOut = signedOutReason
+    ? t(signedOutReason === 'account_not_active' ? 'login.signedOutAccount' : 'login.signedOut')
+    : null;
+
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-xl p-8">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <span className="text-white font-bold text-2xl">G1</span>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900">Gate 1 System</h1>
-            <p className="text-gray-500 mt-2">Media Chain & Evidence Management</p>
-          </div>
+    <div className="min-h-screen bg-canvas">
+      {/* The product's header, so the person knows where they are */}
+      <header className="flex h-14 items-center border-b border-line bg-surface px-4">
+        <Brand link={false} />
+      </header>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {error && (
-              <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg text-sm">
-                {error}
-              </div>
-            )}
+      <main className="mx-auto flex w-full max-w-sm flex-col px-4 py-12">
+        <h1 className="text-title text-ink">{t('login.title')}</h1>
 
-            {signedOutReason && (
-              <div role="status" className="bg-amber-50 text-amber-800 px-4 py-3 rounded-lg text-sm">
-                {signedOutReason === 'account_not_active'
-                  ? 'Your account was switched off. Contact your administrator.'
-                  : 'Your session ended. Sign in again and your work continues where it stopped.'}
-              </div>
-            )}
+        {signedOut && (
+          <Banner className="mt-4" role="status" tone={signedOutReason === 'account_not_active' ? 'warning' : 'primary'} title={signedOut} />
+        )}
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Email
-              </label>
-              <input
+        <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-5 rounded-card border border-line bg-surface p-6" aria-busy={busy}>
+          {refused?.notice && <InlineNotice role="alert" tone={refused.tone}>{refused.notice}</InlineNotice>}
+
+          <Field id="login-email" label={t('login.email')} help={refused?.field ? undefined : t('login.emailHelp')} error={refused?.field} forceError={Boolean(refused?.field)}>
+            {(input) => (
+              <TextInput
+                {...input}
+                ref={emailField}
                 type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="your@email.com"
+                disabled={busy}
                 required
               />
-            </div>
+            )}
+          </Field>
 
-            <div>
-              <div className="flex justify-between items-center mb-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  Password
-                </label>
-                <Link to="/forgot-password" className="text-sm text-blue-600 hover:text-blue-700">
-                  Forgot password?
-                </Link>
-              </div>
-              <input
+          <Field id="login-password" label={t('login.password')} aside={<Link to="/forgot-password" className="text-caption text-primary hover:text-primary-hover hover:underline">{t('login.forgot')}</Link>}>
+            {(input) => (
+              <TextInput
+                {...input}
                 type="password"
+                autoComplete="current-password"
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="••••••••"
+                disabled={busy}
                 required
               />
-            </div>
+            )}
+          </Field>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 focus:ring-4 focus:ring-blue-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {loading ? 'Signing in...' : 'Sign in'}
-            </button>
-          </form>
+          <Button type="submit" variant="primary" busy={busy} busyLabel={t('login.busy')} className="w-full">
+            {t('login.title')}
+          </Button>
+        </form>
 
-          <div className="mt-6 text-center">
-            <p className="text-gray-600">
-              Don't have an account?{' '}
-              <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">
-                Register here
-              </Link>
-            </p>
-          </div>
-        </div>
-      </div>
+        <p className="mt-4 text-center text-body text-ink-secondary">
+          {t('login.noAccount')}{' '}
+          <Link to="/register" className="font-semibold text-primary hover:text-primary-hover hover:underline">{t('login.register')}</Link>
+        </p>
+      </main>
     </div>
   );
 }

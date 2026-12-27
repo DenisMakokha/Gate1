@@ -13,6 +13,17 @@ function EmailField({ forceError = false }) {
 }
 
 describe('Field', () => {
+  it('can offer something beside the label, as the way to a forgotten password', () => {
+    render(
+      <Field id="password" label="Password" aside={<a href="/forgot">Forgot password?</a>}>
+        {(input) => <TextInput {...input} type="password" />}
+      </Field>,
+    );
+
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('id', 'password');
+  });
+
   it('puts the label above, the help below, and ties them to the input', () => {
     render(<EmailField />);
 

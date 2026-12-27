@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { forwardRef, useId, useState } from 'react';
 import { cx } from './cx';
 
 /** The look of every text control of the kit */
@@ -14,8 +14,9 @@ export const inputClass = (invalid) => cx(
  *
  * The error is shown once the person has left the field (`touched`), or at
  * once when the form says so (`forceError`): nothing turns red while they type.
+ * `aside` is what is offered beside the label, such as the way to a forgotten password.
  */
-export function Field({ id: givenId, label, help, error, forceError = false, required = false, children, className }) {
+export function Field({ id: givenId, label, help, aside, error, forceError = false, required = false, children, className }) {
   const id = givenId || useId();
   const [touched, setTouched] = useState(false);
   const noteId = `${id}-note`;
@@ -23,10 +24,13 @@ export function Field({ id: givenId, label, help, error, forceError = false, req
 
   return (
     <div className={cx('flex flex-col gap-1', className)} onBlurCapture={() => setTouched(true)}>
-      <label htmlFor={id} className="text-label text-ink">
-        {label}
-        {required && <span className="text-primary" aria-hidden="true"> *</span>}
-      </label>
+      <div className="flex min-h-4 items-center justify-between gap-3">
+        <label htmlFor={id} className="text-label text-ink">
+          {label}
+          {required && <span className="text-primary" aria-hidden="true"> *</span>}
+        </label>
+        {aside}
+      </div>
       {children({ id, invalid: showError, 'aria-describedby': showError || help ? noteId : undefined })}
       {showError ? (
         <p id={noteId} className="text-caption text-danger flex items-start gap-1" role="alert">
@@ -39,12 +43,12 @@ export function Field({ id: givenId, label, help, error, forceError = false, req
   );
 }
 
-/** A one-line text field */
-export function TextInput({ invalid, className, ...rest }) {
-  return <input className={cx(inputClass(invalid), className)} aria-invalid={invalid || undefined} {...rest} />;
-}
+/** A one-line text field. Takes a ref, so that a page can bring the person back to it. */
+export const TextInput = forwardRef(function TextInput({ invalid, className, ...rest }, ref) {
+  return <input ref={ref} className={cx(inputClass(invalid), className)} aria-invalid={invalid || undefined} {...rest} />;
+});
 
 /** A field of several lines */
-export function TextArea({ invalid, className, rows = 4, ...rest }) {
-  return <textarea rows={rows} className={cx(inputClass(invalid), 'h-auto py-2', className)} aria-invalid={invalid || undefined} {...rest} />;
-}
+export const TextArea = forwardRef(function TextArea({ invalid, className, rows = 4, ...rest }, ref) {
+  return <textarea ref={ref} rows={rows} className={cx(inputClass(invalid), 'h-auto py-2', className)} aria-invalid={invalid || undefined} {...rest} />;
+});

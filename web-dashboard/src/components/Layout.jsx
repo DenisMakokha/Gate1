@@ -4,6 +4,7 @@ import { Bell, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/api';
 import { helpPage, navigationFor } from '../navigation';
+import { Brand } from './Brand';
 import { useConnection } from './useConnection';
 import { Banner, Button, Loading, Skeleton, absoluteTime, t } from '../ui';
 import { rolesNamed } from '../messages';
@@ -82,13 +83,7 @@ export default function Layout({ children }) {
         }`}
       >
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-control bg-primary text-label text-surface" aria-hidden="true">G1</span>
-            <span className="leading-tight">
-              <span className="block text-label text-ink">Gate 1</span>
-              <span className="block text-caption text-ink-muted">Powered by Nelium Systems</span>
-            </span>
-          </Link>
+          <Brand />
           <button
             type="button"
             className="rounded-control p-1.5 text-ink-secondary hover:bg-canvas hover:text-ink lg:hidden"
