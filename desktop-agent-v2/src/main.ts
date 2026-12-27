@@ -4,7 +4,6 @@ import path from 'path';
 import { existsSync, promises as fs } from 'fs';
 import fsSync from 'fs';
 import crypto from 'crypto';
-import WebSocket from 'ws';
 import { APP_NAME, DEFAULT_API_URL } from './core/constants';
 import { LEGACY_SERVER_URL, apiUrlFor, settleServerUrl } from './core/config/serverConfig';
 import { pinnedAgent } from './core/config/certificatePin';
@@ -60,10 +59,6 @@ let api: ApiClient;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 let queueDrainTimer: NodeJS.Timeout | null = null;
 let configRefreshTimer: NodeJS.Timeout | null = null;
-let streamTunnelTimer: NodeJS.Timeout | null = null;
-let streamTunnelWs: WebSocket | null = null;
-let streamTunnelWsReconnectTimer: NodeJS.Timeout | null = null;
-let streamTunnelWsConnected = false;
 let isQuitting = false;
 
 let lastAttention: { reason: string; data: any } | null = null;
@@ -154,7 +149,6 @@ function deviceJoined(enrolment: Enrolment): void {
   void refreshAgentConfig();
   void refreshActiveEventSummary();
   updateMascotConnectivity();
-  startStreamTunnelWs();
 }
 
 /** The first run's channels (04, section 11). Each does one screen's work and answers with its result. */
@@ -1053,307 +1047,6 @@ function handleRenameGuidance(evt: any) {
 function isPathInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function isAllowedStreamPath(filePath: string): boolean {
-  const cfg = store.get('config');
-  const watched = Array.isArray(cfg?.watchedFolders) ? (cfg?.watchedFolders as string[]) : [];
-  const backupDestination = typeof cfg?.backupDestination === 'string' ? (cfg?.backupDestination as string) : null;
-  const backupDestinations = Array.isArray(cfg?.backupDestinations) ? (cfg?.backupDestinations as string[]) : [];
-
-  const roots = [...watched, ...(backupDestination ? [backupDestination] : []), ...backupDestinations]
-    .filter(Boolean)
-    .map((p) => path.resolve(String(p)));
-
-  const resolved = path.resolve(String(filePath));
-  return roots.some((r) => resolved === r || isPathInside(resolved, r));
-}
-
-async function pollStreamJobsOnce(): Promise<void> {
-  const agentId = store.get('agentId');
-  const tokenData = await getToken();
-  if (!agentId || !tokenData || isTokenExpired(tokenData.expiryIso)) return;
-
-  if (streamTunnelWsConnected) return;
-
-  const ping = connectivity.getSnapshot();
-  if (!ping.online) return;
-
-  try {
-    const deviceId = getOrCreateDeviceId();
-    const res: any = await api.request({
-      method: 'POST',
-      url: '/agent/stream/poll',
-      data: { agent_id: agentId, device_id: deviceId },
-      timeoutMs: 20000,
-    });
-
-    const job = res?.job ?? null;
-    if (!job) return;
-
-    const jobId: string | undefined = job?.job_id;
-    const filePath: string | undefined = job?.file_path;
-    const start: number = Number(job?.start ?? 0);
-    const end: number = Number(job?.end ?? -1);
-
-    if (!jobId || !filePath || !Number.isFinite(start) || !Number.isFinite(end)) {
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: { job_id: jobId ?? 'unknown', status: 400, error: 'invalid_job' },
-        timeoutMs: 20000,
-      });
-      return;
-    }
-
-    if (end < start) {
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: { job_id: jobId, status: 416, error: 'invalid_range' },
-        timeoutMs: 20000,
-      });
-      return;
-    }
-
-    if (!isAllowedStreamPath(filePath)) {
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: { job_id: jobId, status: 403, error: 'path_not_allowed' },
-        timeoutMs: 20000,
-      });
-      return;
-    }
-
-    let st;
-    try {
-      st = await fs.stat(filePath);
-    } catch {
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: { job_id: jobId, status: 404, error: 'file_not_found' },
-        timeoutMs: 20000,
-      });
-      return;
-    }
-
-    const size = st.size;
-    if (size <= 0) {
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: { job_id: jobId, status: 404, error: 'empty_file' },
-        timeoutMs: 20000,
-      });
-      return;
-    }
-
-    const safeStart = Math.max(0, Math.min(start, Math.max(0, size - 1)));
-    const safeEnd = Math.max(safeStart, Math.min(end, Math.max(0, size - 1)));
-    const maxChunk = 2 * 1024 * 1024;
-    const boundedEnd = Math.min(safeEnd, safeStart + maxChunk - 1);
-    const length = boundedEnd - safeStart + 1;
-
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = ext === '.mp4' ? 'video/mp4' : ext === '.mov' ? 'video/quicktime' : 'application/octet-stream';
-
-    const fh = await fs.open(filePath, 'r');
-    try {
-      const buf = Buffer.alloc(length);
-      const { bytesRead } = await fh.read(buf, 0, length, safeStart);
-      const out = buf.subarray(0, bytesRead);
-
-      const statusCode = safeStart === 0 && boundedEnd >= size - 1 ? 200 : 206;
-      await api.request({
-        method: 'POST',
-        url: '/agent/stream/respond',
-        data: {
-          job_id: jobId,
-          status: statusCode,
-          headers: {
-            'Content-Type': contentType,
-            'Accept-Ranges': 'bytes',
-            ...(statusCode === 206 ? { 'Content-Range': `bytes ${safeStart}-${safeStart + bytesRead - 1}/${size}` } : {}),
-            'Content-Length': String(bytesRead),
-          },
-          data_base64: out.toString('base64'),
-        },
-        timeoutMs: 20000,
-      });
-    } finally {
-      await fh.close();
-    }
-  } catch {
-    // non-blocking
-  }
-}
-
-function startStreamTunnelWs(): void {
-  const wsUrl = process.env.STREAM_TUNNEL_WS_URL;
-  if (!wsUrl) return;
-
-  const agentId = store.get('agentId');
-  if (!agentId) return;
-
-  const tunnelApiKey = process.env.STREAM_TUNNEL_API_KEY ?? '';
-
-  const fetchWsToken = async (): Promise<string | null> => {
-    const tokenData = await getToken();
-    if (!tokenData || isTokenExpired(tokenData.expiryIso)) return null;
-    const deviceId = getOrCreateDeviceId();
-    try {
-      const res: any = await api.request({
-        method: 'POST',
-        url: '/agent/stream/ws-token',
-        data: { agent_id: agentId, device_id: deviceId },
-        timeoutMs: 10000,
-      });
-      const t = typeof res?.token === 'string' ? res.token : null;
-      return t;
-    } catch {
-      return null;
-    }
-  };
-
-  const connect = () => {
-    if (isQuitting) return;
-    try {
-      streamTunnelWsConnected = false;
-      if (streamTunnelWs) {
-        try {
-          streamTunnelWs.close();
-        } catch {
-          // ignore
-        }
-      }
-
-      const ws = new WebSocket(wsUrl);
-      streamTunnelWs = ws;
-
-      ws.on('open', () => {
-        void (async () => {
-          const token = await fetchWsToken();
-          if (!token) {
-            try {
-              ws.close();
-            } catch {
-              // ignore
-            }
-            return;
-          }
-
-          ws.send(JSON.stringify({ kind: 'hello', token, api_key: tunnelApiKey }));
-        })();
-      });
-
-      ws.on('message', async (raw) => {
-        let msg: any;
-        try {
-          msg = JSON.parse(raw.toString());
-        } catch {
-          return;
-        }
-
-        if (msg?.kind === 'hello_ack') {
-          streamTunnelWsConnected = true;
-          return;
-        }
-
-        if (msg?.kind !== 'stream_request') return;
-
-        const jobId: string | undefined = msg?.job_id;
-        const filePath: string | undefined = msg?.file_path;
-        const start: number = Number(msg?.start ?? 0);
-        const end: number = Number(msg?.end ?? -1);
-
-        if (!jobId || !filePath || !Number.isFinite(start) || !Number.isFinite(end)) {
-          ws.send(JSON.stringify({ kind: 'stream_response', job_id: jobId ?? 'unknown', status: 400, error: 'invalid_job' }));
-          return;
-        }
-
-        if (end < start) {
-          ws.send(JSON.stringify({ kind: 'stream_response', job_id: jobId, status: 416, error: 'invalid_range' }));
-          return;
-        }
-
-        if (!isAllowedStreamPath(filePath)) {
-          ws.send(JSON.stringify({ kind: 'stream_response', job_id: jobId, status: 403, error: 'path_not_allowed' }));
-          return;
-        }
-
-        let st;
-        try {
-          st = await fs.stat(filePath);
-        } catch {
-          ws.send(JSON.stringify({ kind: 'stream_response', job_id: jobId, status: 404, error: 'file_not_found' }));
-          return;
-        }
-
-        const size = st.size;
-        if (size <= 0) {
-          ws.send(JSON.stringify({ kind: 'stream_response', job_id: jobId, status: 404, error: 'empty_file' }));
-          return;
-        }
-
-        const safeStart = Math.max(0, Math.min(start, Math.max(0, size - 1)));
-        const safeEnd = Math.max(safeStart, Math.min(end, Math.max(0, size - 1)));
-        const maxChunk = 2 * 1024 * 1024;
-        const boundedEnd = Math.min(safeEnd, safeStart + maxChunk - 1);
-        const length = boundedEnd - safeStart + 1;
-
-        const ext = path.extname(filePath).toLowerCase();
-        const contentType = ext === '.mp4' ? 'video/mp4' : ext === '.mov' ? 'video/quicktime' : 'application/octet-stream';
-
-        const fh = await fs.open(filePath, 'r');
-        try {
-          const buf = Buffer.alloc(length);
-          const { bytesRead } = await fh.read(buf, 0, length, safeStart);
-          const out = buf.subarray(0, bytesRead);
-
-          const statusCode = safeStart === 0 && boundedEnd >= size - 1 ? 200 : 206;
-          ws.send(
-            JSON.stringify({
-              kind: 'stream_response',
-              job_id: jobId,
-              status: statusCode,
-              headers: {
-                'Content-Type': contentType,
-                'Accept-Ranges': 'bytes',
-                ...(statusCode === 206 ? { 'Content-Range': `bytes ${safeStart}-${safeStart + bytesRead - 1}/${size}` } : {}),
-                'Content-Length': String(bytesRead),
-              },
-            })
-          );
-          ws.send(out);
-        } finally {
-          await fh.close();
-        }
-      });
-
-      const onDown = () => {
-        streamTunnelWsConnected = false;
-        if (streamTunnelWsReconnectTimer) clearTimeout(streamTunnelWsReconnectTimer);
-        streamTunnelWsReconnectTimer = setTimeout(connect, 1500);
-      };
-
-      ws.on('close', onDown);
-      ws.on('error', onDown);
-    } catch {
-      if (streamTunnelWsReconnectTimer) clearTimeout(streamTunnelWsReconnectTimer);
-      streamTunnelWsReconnectTimer = setTimeout(connect, 1500);
-    }
-  };
-
-  connect();
-}
-
-function startStreamTunnelLoop(): void {
-  if (streamTunnelTimer) clearInterval(streamTunnelTimer);
-  streamTunnelTimer = setInterval(() => {
-    void pollStreamJobsOnce();
-  }, 900);
 }
 
 function isUnsafeDestination(destDir: string): { unsafe: boolean; reason?: string } {
@@ -3202,10 +2895,6 @@ async function initCore() {
     await drainQueueOnce();
   }, 5_000);
 
-  // Streaming tunnel worker (agent-side) for proxy-stream
-  startStreamTunnelLoop();
-  startStreamTunnelWs();
-
   // Periodic config refresh (non-blocking)
   if (configRefreshTimer) clearInterval(configRefreshTimer);
   configRefreshTimer = setInterval(() => {
@@ -4183,13 +3872,6 @@ function registerIpc() {
     audit.info('auth.logout');
     await clearToken();
     api.setToken(null);
-    if (streamTunnelWs) {
-      try {
-        streamTunnelWs.close();
-      } catch {
-        // ignore
-      }
-    }
     lastAuthOk = false;
     updateMascotConnectivity();
     return { ok: true };
@@ -4244,7 +3926,6 @@ function registerIpc() {
         void refreshAgentConfig();
         void refreshActiveEventSummary(); // Fetch active event after registration
         updateMascotConnectivity(); // Update mascot state
-        startStreamTunnelWs();
       }
 
       return res;
