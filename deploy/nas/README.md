@@ -228,7 +228,10 @@ server by hand.
    number of that run. The workflow takes the installers of that run and nothing else (a run
    that is not CI's, or did not pass, is refused), writes the list the page reads, and keeps
    `gate1-agent-installers-<version>` for ninety days. It publishes nothing and writes to no
-   server.
+   server. GitHub lists a workflow under **Actions** only once its file is on the default
+   branch: until this branch is merged, download the run's three artefacts
+   (`agent-installers-Windows`, `-macOS`, `-Linux`) into one folder and run
+   `deploy/nas/bundle-installers.sh <folder> --version <version>` there; the bundle is the same.
 3. **On the server.** Carry the bundle there, unpack it, and run `publish-installers.sh` from
    the folder of the stack (where `install.sh` is) with the unpacked folder:
 
