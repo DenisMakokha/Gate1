@@ -9,7 +9,7 @@
 #   gate1-release-<version>.tar.gz
 #     images.tar   gate1-app:<version>, caddy:2-alpine, postgres:15-alpine, redis:7-alpine
 #     docker-compose.yml  Caddyfile  .env.example
-#     install.sh  upgrade.sh  rollback.sh  backup.sh  lib.sh  README.md  www/
+#     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  lib.sh  README.md  www/
 #     VERSION  SHA256SUMS
 #
 # Build the server image first:
@@ -35,9 +35,11 @@ trap 'rm -rf "$STAGE"' EXIT
 echo "Saving the images"
 docker save -o "$STAGE/images.tar" $IMAGES
 
-for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh lib.sh README.md; do
-    cp "$HERE/$file" "$STAGE/$file"
+# -p keeps the executable bit of the scripts, whichever system makes the bundle
+for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh rollback.sh backup.sh rehearse-uploads.sh lib.sh README.md; do
+    cp -p "$HERE/$file" "$STAGE/$file"
 done
+chmod 755 "$STAGE"/*.sh
 cp -R "$HERE/www" "$STAGE/www"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 

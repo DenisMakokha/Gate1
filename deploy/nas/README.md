@@ -12,6 +12,7 @@ sections 3 and 4.
 | `upgrade.sh` | Brings a new release: a database copy first, then the new version; goes back if that fails |
 | `rollback.sh` | Returns to a version that ran on this server before |
 | `backup.sh` | One copy of the database and of the settings |
+| `rehearse-uploads.sh` | Tries the whole chain: one editor brings clips in, they become previews, they are watched back |
 | `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |
 | `.env.example` | The settings, before `install.sh` fills them in |
 | `www/index.html` | The welcome page: status, the certificate to trust, where to find the dashboard |
@@ -171,14 +172,38 @@ either needs one before the certificate ends.
 The authority stays. If the authority itself ever has to be replaced, every
 device must trust the new one: that is a security event, not maintenance.
 
+## 7. Try the whole chain once before a meeting
+
+```bash
+sudo ./rehearse-uploads.sh                    # a hundred clips
+sudo ./rehearse-uploads.sh --count 20         # a shorter try
+```
+
+This plays one editor's computer against the server: clips are made with
+ffmpeg (thirteen seconds each, so that each goes in two pieces), registered
+for an editor and a QA of the rehearsal, uploaded two at a time over HTTPS as
+the agent does it, made into previews by the stack's own workers, and watched
+back. What comes back of the footage is checked against what was sent, the
+previews and the thumbnails are asked for, and the records are checked to name
+the person who asked rather than the proxy. It ends with what was measured:
+how fast the clips came in, and how long the previews took.
+
+What the rehearsal leaves behind has a name: an event `REHEARSAL-<time>`, the
+accounts `rehearsal-<time>@gate1.local` and `rehearsal-qa-<time>@gate1.local`,
+their clips and files. Nothing else is touched.
+
+The clips are registered in the database from here: the route the agent will
+use for that comes with the tagging work of Phase 3.
+
 ## What is proven, and what is not
 
 CI (`.github/workflows/ci.yml`, job `install`) does the whole of this on every
 push, on a generic Linux machine: the bundle is made and checked, installed
 from scratch behind the reverse proxy with the certificate authority, the
 first administrator signs in over HTTPS, the records are verified, a copy is
-made, an upgrade and a rollback with the copy put back are run, and the
-installer is run a second time.
+made, an upgrade and a rollback with the copy put back are run, the installer
+is run a second time, and one editor brings twenty clips in end to end. With
+**Run workflow** and `clips = 100`, the plan's hundred.
 
 What no run has shown yet: the real NAS (its Docker, its volumes, its
 permissions), a restore drill on spare hardware (AT-17), and a meeting's load.

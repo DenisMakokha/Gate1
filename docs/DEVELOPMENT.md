@@ -83,7 +83,9 @@ of its own, with no internet there: `bundle.sh` makes a release from built
 images; `install.sh` installs it (the settings and their secrets, the folders,
 Gate 1's own certificate authority, the migrations, the first administrator);
 `upgrade.sh`, `rollback.sh` and `backup.sh` keep it running. The welcome page
-in `deploy/nas/www/` tells people how to trust the server.
+in `deploy/nas/www/` tells people how to trust the server, and
+`rehearse-uploads.sh` plays one editor's computer against the server: clips
+in, previews made, watched back.
 
 Much of it can be tried on a developer's machine without root, by starting
 `deploy/nas/docker-compose.yml` with paths under a folder of your own and the
@@ -99,8 +101,10 @@ built, looked into and started once, and the installation: the bundle is made
 and checked, installed from scratch behind the reverse proxy with the
 certificate authority, the first administrator signs in over HTTPS, the audit
 records are verified, a copy is made, an upgrade and a rollback with the copy
-put back are run, and the installer runs a second time. The test report and
-the list of routes are kept with each run.
+put back are run, the installer runs a second time, and one editor brings
+twenty clips in end to end (with **Run workflow** and `clips = 100`, the
+hundred that Gate 1 of the plan asks for). The test report and the list of
+routes are kept with each run.
 
 ## Rules every change keeps
 
@@ -221,6 +225,10 @@ Nothing deploys on a push. The deployment is always started by a person.
 
 - Open `/api/health`.
 - Sign in and open two or three pages.
+- Make sure `TRUSTED_PROXIES` is set in the server's `.env` (`*` there: only
+  the host's nginx reaches the app). Without it every request looks like
+  plain HTTP from the proxy, and a link to a clip comes out as `http://`.
+  `docker compose exec -T app php artisan tinker --execute='echo var_export(config("trustedproxy.proxies"), true);'`
 - `docker compose exec -T app php artisan gate1:audit-verify`
 - `docker compose exec -T app php artisan migrate:status`
 - `docker compose exec -T app php artisan gate1:media:reparse` and read the
@@ -268,8 +276,6 @@ from **Users**.
 
 So that nobody is surprised:
 
-- **Limits and audit records see the reverse proxy's address**, not the
-  person's, until trusted proxies are configured.
 - **The tunnel is gone from the server; the dashboard's players still read
   the `source` object** of `playback-source`, which now points at the
   preview on the server. They move to `stream-url` with Phase 5.

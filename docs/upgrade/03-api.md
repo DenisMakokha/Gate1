@@ -219,7 +219,7 @@ These calls need no `Idempotency-Key`: each is safe to repeat on its own (see ea
 
 **Status** answers `200 { "media_id", "upload_id", "state", "offset", "total_bytes", "chunk_bytes", "waiting" }`, `404 { "error": "no_upload" }` when the clip has no upload in progress.
 
-**Chunk** request: headers `X-Upload-Token`, `X-Upload-Offset`, `Content-Type: application/octet-stream`; body is at most `chunk_bytes`.
+**Chunk** request: headers `X-Upload-Token`, `X-Upload-Offset`, `Content-Type: application/octet-stream`; body is at most `chunk_bytes`. The body is sent with its `Content-Length`, never as a stream of unknown length: the server's nginx does not take those.
 - `200 { "offset": 50331648 }`.
 - `409 { "error": "offset_mismatch", "offset": 33554432 }` tells the agent to resume from the server's offset. The offset is what is really in the file: if the end of the part file was lost with a power cut, the answer carries the smaller number of bytes that are there.
 - `422 { "error": "empty_chunk" | "chunk_too_large" | "chunk_exceeds_size" }`.
