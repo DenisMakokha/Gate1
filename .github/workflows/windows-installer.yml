@@ -13,7 +13,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: desktop-agent-v2
+        working-directory: desktop-agent
 
     steps:
       - name: Checkout
@@ -25,8 +25,8 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: |
-            ${{ github.workspace }}/desktop-agent-v2/package-lock.json
-            ${{ github.workspace }}/desktop-agent-v2/renderer/package-lock.json
+            ${{ github.workspace }}/desktop-agent/package-lock.json
+            ${{ github.workspace }}/desktop-agent/renderer/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -42,5 +42,5 @@ jobs:
         with:
           name: Gate1Agent-NSIS-Setup
           path: |
-            desktop-agent-v2/release/*Setup*exe
+            desktop-agent/release/*Setup*exe
           if-no-files-found: error

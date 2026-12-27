@@ -80,7 +80,7 @@ describe('the tokens', () => {
     expect(readFileSync(utilities, 'utf8')).toContain('.visually-hidden');
     expect(readFileSync(join(dashboard, 'src', 'index.css'), 'utf8')).toContain("@import './ui/utilities.css';");
 
-    const agentKit = readFileSync(join(dashboard, '..', 'desktop-agent-v2', 'renderer', 'src', 'kit.css'), 'utf8');
+    const agentKit = readFileSync(join(dashboard, '..', 'desktop-agent', 'renderer', 'src', 'kit.css'), 'utf8');
 
     expect(agentKit).toContain("utilities.css");
   });

@@ -1,138 +1,131 @@
 {
-  "name": "gate1-agent",
-  "version": "1.1.0",
-  "description": "Gate 1 System Desktop Agent for Editors - Powered by Nelium Systems",
-  "main": "src/main.js",
+  "name": "gate1-agent-v2",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Gate 1 System Desktop Agent v2: copies cards on Windows, macOS and Linux",
+  "author": "Nelium Systems",
+  "main": "dist/main.js",
   "scripts": {
+    "build:main": "tsc -p tsconfig.json",
+    "build:renderer": "npm --prefix renderer run build",
+    "build": "npm run build:main && npm run build:renderer",
+    "dev:renderer": "npm --prefix renderer run dev",
+    "dev:electron": "npm run build:main && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "dev:mascot": "npm run build:main && cross-env FORCE_FLOATING_MASCOT=1 VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "dev": "concurrently -k \"npm run dev:renderer\" \"wait-on http://localhost:5173 && npm run dev:electron\"",
     "start": "electron .",
-    "build": "electron-builder",
-    "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac",
-    "build:linux": "electron-builder --linux",
-    "pack": "electron-builder --dir",
-    "package": "electron-packager . \"Gate 1 Agent\" --platform=win32 --arch=x64 --out=release --overwrite --asar"
+    "test": "vitest run",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip",
+    "dist:linux": "npm run build && electron-builder --linux AppImage"
   },
-  "author": {
-    "name": "Nelium Systems",
-    "email": "support@neliumsystems.com"
-  },
-  "license": "UNLICENSED",
   "devDependencies": {
-    "electron": "^28.0.0",
-    "electron-builder": "^24.9.1",
-    "electron-packager": "^17.1.2",
-    "electron-winstaller": "^5.4.0"
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^20.11.30",
+    "concurrently": "^9.2.1",
+    "cross-env": "^7.0.3",
+    "electron": "^35.7.5",
+    "electron-builder": "^24.13.3",
+    "jsdom": "^29.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.4.5",
+    "vitest": "^3.2.7",
+    "wait-on": "^8.0.2"
   },
   "dependencies": {
     "axios": "^1.6.2",
-    "bmp-js": "^0.1.0",
-    "chokidar": "^3.5.3",
-    "crypto-js": "^4.2.0",
-    "drivelist": "^11.1.0",
-    "electron-squirrel-startup": "^1.0.1",
+    "chokidar": "^3.6.0",
     "electron-store": "^8.1.0",
-    "electron-updater": "^6.6.2",
-    "sharp": "^0.34.5"
+    "uuid": "^9.0.1"
   },
   "build": {
-    "appId": "com.neliumsystems.gate1agent",
+    "appId": "com.neliumsystems.gate1.agent.v2",
     "productName": "Gate 1 Agent",
-    "copyright": "Copyright © 2025 Nelium Systems. All rights reserved.",
-    "artifactName": "${productName}-Setup-${version}.${ext}",
-    "compression": "maximum",
-    "removePackageScripts": true,
-    "nodeGypRebuild": false,
-    "buildDependenciesFromSource": false,
-    "asar": true,
-    "asarUnpack": [
-      "node_modules/sharp/**/*"
+    "copyright": "Copyright © Nelium Systems",
+    "artifactName": "${productName}-Setup-${version}-${arch}.${ext}",
+    "files": [
+      "dist/**/*",
+      "node_modules/**/*",
+      "package.json"
     ],
     "directories": {
-      "output": "build",
-      "buildResources": "assets"
+      "output": "release"
     },
-    "files": [
-      "src/**/*",
-      "assets/icon.ico",
-      "assets/icon.png",
-      "assets/tray-icon.png",
-      "!**/*.map",
-      "!**/*.ts",
-      "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
-      "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
-      "!**/node_modules/*.d.ts",
-      "!**/node_modules/.bin",
-      "!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,.gitignore,.gitattributes}",
-      "!**/{__pycache__,thumbs.db,.flowconfig,.idea,.vs,.nyc_output}",
-      "!**/{appveyor.yml,.travis.yml,circle.yml}",
-      "!**/{npm-debug.log,yarn.lock,.yarn-integrity,.yarn-metadata.json}"
-    ],
     "win": {
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "assets/icon.ico",
       "publisherName": "Nelium Systems",
-      "legalTrademarks": "Gate 1 Agent is a trademark of Nelium Systems",
-      "verifyUpdateCodeSignature": false,
-      "signingHashAlgorithms": ["sha256"],
-      "signDlls": false,
-      "sign": "./sign.js",
-      "certificateSubjectName": "Nelium Systems",
-      "requestedExecutionLevel": "asInvoker"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "allowElevation": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Gate 1 Agent",
-      "menuCategory": "Nelium Systems",
-      "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false,
-      "license": "LICENSE.txt",
-      "installerIcon": "assets/icon.ico",
-      "uninstallerIcon": "assets/icon.ico",
-      "installerHeaderIcon": "assets/icon.ico",
-      "installerHeader": "assets/header.bmp",
-      "installerSidebar": "assets/wizard.bmp",
-      "uninstallerSidebar": "assets/wizard.bmp",
-      "displayLanguageSelector": false,
-      "installerLanguages": ["en_US"],
-      "language": "1033"
+      "icon": "build/icon.ico"
     },
     "mac": {
-      "target": "dmg",
-      "icon": "assets/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "icon": "build/icon.png",
       "category": "public.app-category.productivity",
-      "identity": "Nelium Systems",
       "hardenedRuntime": true,
       "gatekeeperAssess": false
     },
-    "dmg": {
-      "backgroundColor": "#1a1f35",
-      "title": "Gate 1 Agent",
-      "icon": "assets/icon.icns"
-    },
     "linux": {
-      "target": ["AppImage", "deb"],
-      "icon": "assets/icon.png",
-      "category": "Office",
-      "vendor": "Nelium Systems",
-      "synopsis": "Desktop agent for Gate 1 media workflow",
-      "description": "Gate 1 Agent monitors SD cards and folders, tracks file operations, and syncs media metadata with the Gate 1 System."
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "synopsis": "Copies camera cards and brings the clips to the Gate 1 server",
+      "desktop": {
+        "Name": "Gate 1 Agent",
+        "Comment": "Copies camera cards and brings the clips to the Gate 1 server",
+        "Categories": "Utility;AudioVideo;"
+      }
     },
-    "appImage": {
-      "artifactName": "${productName}-${version}.${ext}"
-    },
-    "publish": {
-      "provider": "generic",
-      "url": "https://updates.neliumsystems.com/gate1-agent"
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "menuCategory": "Nelium Systems\\Gate 1",
+      "shortcutName": "Gate 1 Agent",
+      "uninstallDisplayName": "Gate 1 Agent",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "runAfterFinish": true,
+      "license": "build/license.txt",
+      "include": "build/installer.nsh"
     }
   }
 }

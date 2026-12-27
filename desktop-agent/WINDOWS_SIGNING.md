@@ -43,7 +43,7 @@ Then sign:
 
 ```powershell
 $signtool = "C:\Program Files (x86)\Windows Kits\10\bin\x64\signtool.exe"
-$exe = "C:\path\to\desktop-agent-v2\release\Gate 1 Agent-Setup-2.0.0-x64.exe"
+$exe = "C:\path\to\desktop-agent\release\Gate 1 Agent-Setup-2.0.0-x64.exe"
 
 & $signtool sign /fd SHA256 /a /f "C:\secrets\gate1-test-signing.pfx" /p "ChangeMe-StrongPassword" $exe
 ```

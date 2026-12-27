@@ -12,7 +12,7 @@ For using the system, see the training manuals in this folder.
 | Server (the API) | `backend/` | Laravel 10, PHP 8.3, PostgreSQL 15, Redis |
 | Server image | `backend/Dockerfile` | Built from the repository root: the dashboard, PHP, nginx, supervisor and ffmpeg |
 | The server's own machine (the NAS) | `deploy/nas/` | The stack and its reverse proxy (Caddy) |
-| Desktop agent | `desktop-agent-v2/` | Electron, TypeScript |
+| Desktop agent | `desktop-agent/` | Electron, TypeScript |
 | Dashboard | `web-dashboard/` | React, Vite |
 
 ## Running the tests
@@ -42,7 +42,7 @@ real database by mistake.
 ### Desktop agent
 
 ```bash
-cd desktop-agent-v2
+cd desktop-agent
 npm ci
 npm ci --prefix renderer
 npm ci --prefix ../web-dashboard           # the kit the window is built on

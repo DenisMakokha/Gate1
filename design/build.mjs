@@ -52,7 +52,7 @@ export function cssVariables(source, surface) {
 /** Where the variables of each surface live, from the repository root. */
 export const targets = [
   { file: 'web-dashboard/src/ui/tokens.css', surface: 'dashboard' },
-  { file: 'desktop-agent-v2/renderer/src/ui/tokens.css', surface: 'agent' },
+  { file: 'desktop-agent/renderer/src/ui/tokens.css', surface: 'agent' },
 ];
 
 export function current(file, surface) {

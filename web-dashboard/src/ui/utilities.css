@@ -1,5 +1,5 @@
 /* The two utilities the kit's components use, where both surfaces import them: the dashboard
-   (src/index.css) and the agent's window (desktop-agent-v2/renderer/src/kit.css). */
+   (src/index.css) and the agent's window (desktop-agent/renderer/src/kit.css). */
 
 @layer utilities {
   /* Numbers people compare: they do not jump as they change */

@@ -150,7 +150,7 @@ then it has a tooltip and an accessible name.
 ## 5. Components
 
 Both surfaces are built from this kit and nothing else. Each component lives
-once per surface (`web-dashboard/src/ui`, `desktop-agent-v2/renderer/src/ui`),
+once per surface (`web-dashboard/src/ui`, `desktop-agent/renderer/src/ui`),
 has the same name and the same states, and has a rendering test.
 
 | Component | Rules |
@@ -288,7 +288,7 @@ A screen is not finished until all of these exist for it.
 
 **Built**
 
-- `web-dashboard/tailwind.config.js` reads the tokens; `desktop-agent-v2/renderer/src/styles.css`
+- `web-dashboard/tailwind.config.js` reads the tokens; `desktop-agent/renderer/src/styles.css`
   uses the same values as CSS variables. One source: `design/tokens.json`.
 - Components in `src/ui` on each surface, one rendering test each, plus a
   contrast test and, from Phase 4, a Playwright screenshot comparison of the

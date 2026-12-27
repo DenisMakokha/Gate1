@@ -1,63 +1,41 @@
-# Gate 1 System - Desktop Agent
+# Gate 1 Agent
 
-Electron-based desktop application for editors to manage SD cards, file renaming, and backups.
+The desktop agent of Gate 1 for Windows, macOS and Linux: a camera card put into the computer is
+copied, checked as it goes, named for the server, and given back to the camera once every clip
+is safe. The design is in `docs/upgrade/04-editor-agent.md`; the window's look in `08`.
 
-## Features
-
-- SD Card detection and identification
-- Camera/SD binding
-- Copy verification with progress tracking
-- Filename parsing and guidance
-- Issue reporting
-- Backup mode with checksum verification
-- Offline queue for sync
-
-## Installation
+## Run it while it is built
 
 ```bash
 npm install
+npm run dev            # the window's development server, and the app on it
+npm run dev:renderer   # the window alone, in a browser, on a stand-in for the app
 ```
 
-## Development
+With `dev:renderer`, `http://localhost:5173/?preview` opens the first run (`?preview&step=3`) or
+Today in any of its states (`?preview&today=copying`, `paused-out`, `done`, `cleared`, …).
+
+## Test, check, build
 
 ```bash
-npm start
+npm test               # the main process's tests, and the window's
+npx tsc --noEmit -p tsconfig.json && npx tsc --noEmit -p renderer/tsconfig.json
+npm run build          # dist/: the main process, the preload and the window
+npm run dist:win       # the installer, on its own system (dist:mac, dist:linux)
 ```
 
-## Build
+CI builds the installers of the three systems on every push (`docs/upgrade/04-editor-agent.md`,
+section 13). Nothing in the agent is native: no module is compiled where it is built.
 
-```bash
-# Windows
-npm run build:win
+## Where things are
 
-# macOS
-npm run build:mac
+- `src/main.ts`: the app. Its windows, the tray, the mascot, and how the modules are wired at start.
+- `src/preload.ts`: what the window may ask of the app, and what the app may tell it unprompted.
+- `src/core/`: the work. `device` (the first run, joining the server, the folder, start at login),
+  `drives`, `cards`, `ingest` (the copy in its thread, its reports, the clip registry, clearing),
+  `config`, `issues`, connectivity, the queue, the audit log.
+- `renderer/src/`: the window. `onboarding`, `today`, `pages`, `shell`, and every word it says in
+  `messages/en.ts`. It is built on the dashboard's kit (`web-dashboard/src/ui`).
 
-# Linux
-npm run build:linux
-```
-
-## Configuration
-
-On first launch:
-1. Login with your Gate 1 System credentials
-2. Enter your name and group code
-3. Configure watched folders
-
-## Usage
-
-1. Insert SD card - Agent detects and identifies it
-2. Bind new SD cards to camera numbers
-3. Copy files to your working folder
-4. Rename files following the format: `FULLNAME_AGE_CONDITION_REGION.mp4`
-5. Agent provides guidance on naming issues
-6. Report quality issues through the Agent
-7. Backup files to registered disks
-8. Wait for "Safe to Remove" before ejecting SD
-
-## Tray Icon States
-
-- 🟢 Green: Connected and syncing
-- 🟡 Yellow: Offline / waiting
-- 🔴 Red: Error (needs attention)
-- 🔵 Blue: Initial setup / scanning
+A fresh install has no server: the first run asks for the address, and nothing is sent anywhere
+until one is chosen. The sign-in is kept with the operating system's own safe storage.

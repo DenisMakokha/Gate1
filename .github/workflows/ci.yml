@@ -149,7 +149,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: desktop-agent-v2
+        working-directory: desktop-agent
 
     steps:
       - name: Checkout code
@@ -161,8 +161,8 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: |
-            desktop-agent-v2/package-lock.json
-            desktop-agent-v2/renderer/package-lock.json
+            desktop-agent/package-lock.json
+            desktop-agent/renderer/package-lock.json
             web-dashboard/package-lock.json
 
       - name: Install dependencies
@@ -191,7 +191,7 @@ jobs:
   # ==========================================
   # Installers of the agent, one job a system: each is built where it runs, so
   # native parts are compiled for it, and kept as an artefact of the run
-  # (desktop-agent-v2/WINDOWS_BUILD.md says how to build one by hand)
+  # (desktop-agent/WINDOWS_BUILD.md says how to build one by hand)
   # ==========================================
   installers:
     name: Installer (${{ matrix.name }})
@@ -205,21 +205,21 @@ jobs:
             os: windows-latest
             target: --win nsis
             files: |
-              desktop-agent-v2/release/*.exe
+              desktop-agent/release/*.exe
           - name: macOS
             os: macos-latest
             target: --mac dmg zip
             files: |
-              desktop-agent-v2/release/*.dmg
-              desktop-agent-v2/release/*.zip
+              desktop-agent/release/*.dmg
+              desktop-agent/release/*.zip
           - name: Linux
             os: ubuntu-latest
             target: --linux AppImage
             files: |
-              desktop-agent-v2/release/*.AppImage
+              desktop-agent/release/*.AppImage
     defaults:
       run:
-        working-directory: desktop-agent-v2
+        working-directory: desktop-agent
 
     steps:
       - name: Checkout code
@@ -231,8 +231,8 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: |
-            desktop-agent-v2/package-lock.json
-            desktop-agent-v2/renderer/package-lock.json
+            desktop-agent/package-lock.json
+            desktop-agent/renderer/package-lock.json
             web-dashboard/package-lock.json
 
       - name: Install dependencies
@@ -252,7 +252,7 @@ jobs:
             ~/.cache/electron-builder
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-builder-${{ runner.os }}-${{ hashFiles('desktop-agent-v2/package-lock.json') }}
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('desktop-agent/package-lock.json') }}
 
       - name: Build the app
         run: npm run build
@@ -271,7 +271,7 @@ jobs:
           retention-days: 14
           path: |
             ${{ matrix.files }}
-            desktop-agent-v2/release/latest*.yml
+            desktop-agent/release/latest*.yml
 
   # ==========================================
   # Server image: built from the repository root, then looked into

@@ -37,7 +37,7 @@ It is produced by **electron-builder** using the **NSIS** target.
 1. Clone the repository
 2. Open **PowerShell**
 3. Go to the project folder:
-   - `Gate1\desktop-agent-v2`
+   - `Gate1\desktop-agent`
 4. Install dependencies:
 
 ```powershell
@@ -111,7 +111,7 @@ certutil -addstore -f "Root" C:\secrets\gate1-test-signing.cer
 
 The installer will be placed in:
 
-- `desktop-agent-v2\release\`
+- `desktop-agent\release\`
 
 Look for:
 
