@@ -12,6 +12,9 @@ export default defineConfig({
   root: here,
   base: './',
   resolve: {
+    // The kit is outside this folder and would bring its own copy of React; one copy, or hooks
+    // break at runtime. Resolved from here for every file, the kit's included.
+    dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'lucide-react'],
     alias: {
       '@gate1/ui': path.join(kit, 'ui', 'index.js'),
       '@gate1/messages': path.join(kit, 'messages', 'index.js'),

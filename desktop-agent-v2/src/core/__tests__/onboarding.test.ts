@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../apiClient';
 import type { PresentedIdentity } from '../config/certificatePin';
 import type { Gate1Config } from '../store';
-import { checkServer, inspectFolder, joinServer, onboardingDefaults, trustServer, type OnboardingDeps, type Settings } from '../device/onboarding';
+import { askAgain, checkServer, createFolder, inspectFolder, joinServer, onboardingDefaults, signIn, trustServer, type OnboardingDeps, type Settings } from '../device/onboarding';
 
 function settingsWith(config: Gate1Config): Settings & { saved: Gate1Config[] } {
   let current = config;
@@ -79,6 +79,7 @@ describe('what the first screen is filled with', () => {
       platform: 'macos',
       appVersion: '3.0.0',
       startAtLogin: true,
+      neededFreeGb: 100,
     });
   });
 
@@ -223,5 +224,112 @@ describe('the fourth screen: the folder', () => {
     expect(here.exists).toBe(true);
     expect(here.problems).not.toContain('missing');
     expect(await inspectFolder(deps(), join(tmpdir(), 'gate1-no-such-folder'))).toMatchObject({ exists: false, problems: ['missing'], ok: false });
+  });
+});
+
+describe('the third screen: the sign-in', () => {
+  const signedIn = { status: 'success', user: { id: 7, name: 'Mary', email: 'mary@example.com', roles: ['editor'] }, authorization: { token: 'jwt', type: 'bearer', expires_in: 3600 } };
+
+  function apiAnswering(answer: { status?: number; data?: unknown } | 'offline') {
+    return {
+      async login(_email: string, _password: string) {
+        if (answer === 'offline') throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+        if (answer.status && answer.status >= 400) throw Object.assign(new Error('refused'), { response: { status: answer.status, data: answer.data } });
+        return answer.data;
+      },
+    };
+  }
+
+  const refused = (status: number, sentence: string) => ({ status, data: { message: sentence, errors: { email: [sentence] } } });
+  const session = () => ({ kept: [] as Array<{ token: string; expiresAtMs: number; lifetimeMs: number }>, async keepSession(state: { token: string; expiresAtMs: number; lifetimeMs: number }) { this.kept.push(state); } });
+
+  it('keeps the session for an hour, as the server said, and comes back with the person', async () => {
+    const keep = session();
+    const before = Date.now();
+    const result = await signIn(deps({ api: apiAnswering({ data: signedIn }) as unknown as ReturnType<typeof fakeApi> }), { email: ' mary@example.com ', password: 'secret', keepSession: (state) => keep.keepSession(state) });
+
+    expect(result).toMatchObject({ ok: true, user: { name: 'Mary', email: 'mary@example.com' } });
+    expect(Date.parse((result as { expiresAtIso: string }).expiresAtIso) - before).toBeGreaterThanOrEqual(3_600_000);
+    expect(keep.kept).toEqual([{ token: 'jwt', expiresAtMs: expect.any(Number), lifetimeMs: 3_600_000 }]);
+  });
+
+  it('says the email or the password is wrong, without the server\'s sentence', async () => {
+    expect(await signIn(deps({ api: apiAnswering(refused(422, 'The provided credentials are incorrect.')) as unknown as ReturnType<typeof fakeApi> }), { email: 'm', password: 'p', keepSession: async () => undefined }))
+      .toEqual({ ok: false, reason: 'credentials', message: '' });
+    expect(await signIn(deps({ api: apiAnswering(refused(401, 'Unauthenticated.')) as unknown as ReturnType<typeof fakeApi> }), { email: 'm', password: 'p', keepSession: async () => undefined }))
+      .toEqual({ ok: false, reason: 'credentials', message: '' });
+  });
+
+  it('brings back the server\'s own words when the account is the reason', async () => {
+    expect(await signIn(deps({ api: apiAnswering(refused(422, 'Your account is waiting for approval.')) as unknown as ReturnType<typeof fakeApi> }), { email: 'm', password: 'p', keepSession: async () => undefined }))
+      .toEqual({ ok: false, reason: 'waiting', message: 'Your account is waiting for approval.' });
+  });
+
+  it('tells a server that cannot be reached from one that is not who it was trusted to be', async () => {
+    expect(await signIn(deps({ api: apiAnswering('offline') as unknown as ReturnType<typeof fakeApi> }), { email: 'm', password: 'p', keepSession: async () => undefined }))
+      .toEqual({ ok: false, reason: 'unreachable', message: 'connect ECONNREFUSED' });
+
+    const { api } = deps({ api: apiAnswering('offline') as unknown as ReturnType<typeof fakeApi> });
+    const notTrusted = Object.assign(new Error('certificate is not signed by the pinned authority'), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' });
+
+    vi.spyOn(api, 'login').mockRejectedValue(notTrusted);
+
+    expect(await signIn(deps({ api }), { email: 'm', password: 'p', keepSession: async () => undefined })).toMatchObject({ ok: false, reason: 'identity' });
+  });
+
+  it('brings back anything else the server said', async () => {
+    expect(await signIn(deps({ api: apiAnswering(refused(500, 'Server Error')) as unknown as ReturnType<typeof fakeApi> }), { email: 'm', password: 'p', keepSession: async () => undefined }))
+      .toEqual({ ok: false, reason: 'server', message: 'Server Error' });
+  });
+});
+
+describe('the fourth screen: making the folder', () => {
+  it('makes it, and reports it as there', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'gate1-make-'));
+
+    try {
+      const report = await createFolder(deps({ run: async () => { throw new Error('nothing said'); } }), join(parent, 'Videos', 'Gate1'));
+
+      expect(report).toMatchObject({ exists: true, problems: expect.not.arrayContaining(['missing']) });
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('throws when it cannot, rather than saying the folder is there', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'gate1-make-'));
+    const file = join(parent, 'a-file');
+
+    await (await import('fs/promises')).writeFile(file, 'not a folder');
+
+    try {
+      await expect(createFolder(deps(), join(file, 'Gate1'))).rejects.toThrow();
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the fifth screen: waiting for approval', () => {
+  it('asks again with the same description, and names the device once it is let in', async () => {
+    const api = fakeApi({ enrolment: { status: 201, data: { agent_id: 'EDT-044', enrollment_state: 'pending' } } });
+
+    expect((await askAgain(deps({ api }), { deviceId: 'G1-1', deviceName: 'Mary\'s Mac', os: 'macos', osVersion: 'macOS 26.5.2', appVersion: '3.0.0' })).state).toBe('pending');
+    expect(api.devices).toEqual(['EDT-044']);
+
+    api.enrolDevice = async (payload) => {
+      api.enrols.push(payload);
+      return { agent_id: 'EDT-044', enrollment_state: 'approved' };
+    };
+
+    expect(await askAgain(deps({ api }), { deviceId: 'G1-1', deviceName: 'Mary\'s Mac', os: 'macos', osVersion: 'macOS 26.5.2', appVersion: '3.0.0' })).toEqual({ state: 'approved', agentId: 'EDT-044' });
+    expect(api.enrols).toHaveLength(2);
+    expect(api.enrols[1]).toEqual(api.enrols[0]);
+  });
+
+  it('hands back the description it joined with, so that the window can keep asking', async () => {
+    const result = await joinServer(deps({ api: fakeApi({}) }), { name: 'Mary\'s Mac', startAtLogin: true, workingFolder: tmpdir(), applyAutoStart: async () => ({ ok: true as const }) });
+
+    expect(result.device).toMatchObject({ deviceName: "Mary's Mac", workingRoot: tmpdir() });
   });
 });

@@ -20,12 +20,17 @@
     "dist:mac": "npm run build && electron-builder --mac dmg zip"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^20.11.30",
     "@types/ws": "^8.18.1",
     "concurrently": "^9.2.1",
     "cross-env": "^7.0.3",
     "electron": "^35.7.5",
     "electron-builder": "^24.13.3",
+    "jsdom": "^29.1.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "typescript": "^5.4.5",
     "vitest": "^3.2.7",
     "wait-on": "^8.0.2"

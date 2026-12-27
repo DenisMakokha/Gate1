@@ -12,6 +12,18 @@ declare global {
       agent?: {
         register: (payload: { editorName: string; groupCode?: string }) => Promise<any>;
       };
+      /** The first run (core/device/onboarding.ts); the shapes are the module's own */
+      onboarding?: {
+        defaults: () => Promise<import('./onboarding/types').Defaults>;
+        checkServer: (payload: { serverUrl: string }) => Promise<import('./onboarding/types').ServerCheck>;
+        trustServer: (payload: { serverUrl: string; fingerprint: string | null }) => Promise<import('./onboarding/types').TrustResult>;
+        signIn: (payload: { email: string; password: string }) => Promise<import('./onboarding/types').SignInResult>;
+        chooseFolder: (payload?: { current?: string }) => Promise<{ ok: true; cancelled: boolean; folder: string | null }>;
+        inspectFolder: (payload: { folder: string }) => Promise<import('./onboarding/types').FolderReport>;
+        createFolder: (payload: { folder: string }) => Promise<{ ok: true; report: import('./onboarding/types').FolderReport } | { ok: false; message: string }>;
+        enrol: (payload: { name: string; startAtLogin: boolean; workingFolder: string }) => Promise<{ folder: import('./onboarding/types').FolderReport; enrolment: import('./onboarding/types').Enrolment }>;
+        approval: () => Promise<import('./onboarding/types').Enrolment>;
+      };
       ui?: {
         pickFolder: () => Promise<{ ok: boolean; canceled: boolean; path: string | null }>;
         triggerAttentionTest?: (payload?: { reason?: string }) => Promise<any>;

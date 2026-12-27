@@ -64,12 +64,15 @@ const gate1 = {
   onboarding: {
     defaults: () => ipcRenderer.invoke('onboarding:defaults') as Promise<any>,
     checkServer: (payload: { serverUrl: string }) => ipcRenderer.invoke('onboarding:check-server', payload) as Promise<any>,
+    signIn: (payload: { email: string; password: string }) => ipcRenderer.invoke('onboarding:sign-in', payload) as Promise<any>,
     trustServer: (payload: { serverUrl: string; fingerprint: string | null }) =>
       ipcRenderer.invoke('onboarding:trust-server', payload) as Promise<any>,
     chooseFolder: (payload?: { current?: string }) => ipcRenderer.invoke('onboarding:choose-folder', payload ?? {}) as Promise<any>,
     inspectFolder: (payload: { folder: string }) => ipcRenderer.invoke('onboarding:inspect-folder', payload) as Promise<any>,
+    createFolder: (payload: { folder: string }) => ipcRenderer.invoke('onboarding:create-folder', payload) as Promise<any>,
     enrol: (payload: { name: string; startAtLogin: boolean; workingFolder: string }) =>
       ipcRenderer.invoke('onboarding:enrol', payload) as Promise<any>,
+    approval: () => ipcRenderer.invoke('onboarding:approval') as Promise<any>,
   },
   ui: {
     pickFolder: () => ipcRenderer.invoke('ui:pick-folder') as Promise<any>,

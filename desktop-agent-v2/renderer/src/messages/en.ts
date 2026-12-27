@@ -1,0 +1,110 @@
+// Everything the agent's first run says (docs/upgrade/08-design-system-and-ux.md, section 6:
+// a calm colleague, saying what happened and what to do). Never inside a component.
+export default {
+  brand: { name: 'Gate 1' },
+
+  onboarding: {
+    title: 'Set up Gate 1',
+    steps: ['Welcome', 'Server', 'Sign in', 'Folder', 'This computer'],
+    stepOf: 'Step {n} of {total}',
+    brandCaption: 'Set up',
+    back: 'Back',
+    next: 'Next',
+    start: 'Start Gate 1',
+    tryAgain: 'Try again',
+    unexpected: 'Something went wrong in Gate 1 itself. Try again, and if this stays, ask your coordinator.',
+    couldNotStart: 'Gate 1 could not read its own settings. Open it again, and if this stays, ask your coordinator.',
+
+    welcome: {
+      title: 'Welcome to Gate 1',
+      lines: [
+        { title: 'Cards in.', text: 'Put a camera card in this computer. Gate 1 copies every clip and checks each copy as it goes.' },
+        { title: 'Cards back.', text: 'When every clip is safely on the server, Gate 1 says the card can go back to the camera.' },
+        { title: 'Clips named.', text: 'Listen to each clip and name it. The names reach the server on their own.' },
+      ],
+      version: 'Version {version}',
+    },
+
+    server: {
+      title: 'Where is your server?',
+      address: 'Server address',
+      addressHelp: 'The address on the welcome page of the NAS, or on its label.',
+      check: 'Check',
+      checking: 'Checking…',
+      trust: 'Trust this server',
+      trusting: 'Trusting…',
+      trusted: 'Trusted. Everything Gate 1 sends goes to this server and nowhere else.',
+      pinnedIntro: 'The server is certified by Gate 1’s own authority. Compare this fingerprint with the one on the NAS or on its welcome page.',
+      pinnedConfirm: 'I compared it. It matches.',
+      systemTrusted: 'The server’s certificate comes from an authority this computer already trusts. There is nothing to compare.',
+      errors: {
+        empty: 'Enter the server’s address.',
+        'no-host': 'That does not look like an address. Try the name on the NAS, such as gate1.local.',
+        'not-https': 'The address must start with https://',
+        'has-credentials': 'The address must not contain a name or a password.',
+        'has-path': 'The address is the server alone, with nothing after its name.',
+        unreachable: 'The server could not be reached. Check the address, and that you are on the venue’s network.',
+        'no-certificate': 'The server did not present a certificate. It is not Gate 1.',
+        'authority-missing': 'The server does not hand out Gate 1’s authority. It may not be a Gate 1 server.',
+        'authority-not-issued': 'The authority the server published did not issue its certificate. Do not trust it. Ask your coordinator.',
+        changed: 'The server’s authority changed while you were looking. Check the address, then start again.',
+      },
+    },
+
+    signIn: {
+      title: 'Sign in',
+      intro: 'Use the account your administrator made for you.',
+      email: 'Email',
+      emailHelp: 'The one your administrator registered you with.',
+      password: 'Password',
+      submit: 'Sign in',
+      busy: 'Signing in…',
+      credentials: 'The email or the password is not right. Check them and try again.',
+      unreachable: 'The server could not be reached. Check that you are on the venue’s network, then try again.',
+      identity: 'The server is not who it was trusted to be. Ask your coordinator.',
+      server: 'The server did not let you in. Ask your administrator.',
+      done: 'Signed in as {name}.',
+    },
+
+    folder: {
+      title: 'Where should copies land?',
+      intro: 'Copies wait in this folder while they go to the server. It must be on this computer’s own disk, with at least {gb} GB free.',
+      folder: 'Working folder',
+      choose: 'Choose another folder…',
+      create: 'Create this folder',
+      looking: 'Looking at this folder…',
+      summary: '{disk} · {free} GB free · {encryption}',
+      disk: { ssd: 'SSD', hdd: 'hard disk', unknown: 'disk' },
+      encryption: { on: 'encrypted', off: 'not encrypted', unknown: 'encryption not known' },
+      problems: {
+        missing: 'This folder is not there yet. Create it, or choose another.',
+        'not-local': 'This folder is on a shared drive or on a card. Choose a folder on this computer’s own disk.',
+        'no-room': 'Only {free} GB free. Choose a disk with at least {gb} GB free.',
+      },
+      warnings: {
+        'hard-disk': 'This disk is a hard disk. Copies will be slower than on an SSD.',
+        'not-encrypted': 'This disk is not encrypted. Your group leader has been told.',
+      },
+      createFailed: 'The folder could not be made. {message}',
+    },
+
+    computer: {
+      title: 'This computer',
+      intro: 'The server lists this computer by its name, and lets it in.',
+      name: 'Computer name',
+      startAtLogin: 'Start Gate 1 when I sign in',
+      join: 'Join',
+      joining: 'Joining…',
+      waiting: 'Waiting for approval. An administrator lets this computer in; this screen changes on its own.',
+      joined: 'Joined as {agentId}.',
+      revoked: 'An administrator withdrew this computer. Ask them to let it in again.',
+      'owned-by-another': 'This computer is already registered to someone else. Ask your administrator.',
+      refused: {
+        'not-signed-in': 'Sign in first.',
+        unreachable: 'The server could not be reached. It will be asked again.',
+        identity: 'The server is not who it was trusted to be. Ask your coordinator.',
+        server: 'The server did not let this computer in. Ask your administrator.',
+      },
+    },
+  },
+};

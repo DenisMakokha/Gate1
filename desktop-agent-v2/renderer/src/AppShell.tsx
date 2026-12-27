@@ -15,6 +15,7 @@ import { BackupPage } from './pages/BackupPage';
 import { IssuesPage } from './pages/IssuesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
+import OnboardingPage from './onboarding/OnboardingPage';
 
 type UiState = {
   toasts: ToastItem[];
@@ -211,8 +212,29 @@ export default function AppShell() {
 
   const activeSession = coreStatus?.activeSession ?? null;
 
+  // A fresh install, or one that has not yet said where its server is, goes through the first run
+  // (onboarding/OnboardingPage.tsx). Until this install has said anything about itself, nothing is
+  // shown: a screen that is replaced at once looks like a fault.
+  const needsOnboarding = coreStatus?.onboarded === false;
   const needsLogin = !(coreStatus?.hasToken && coreStatus?.tokenExpired === false);
-  const needsRegistration = !needsLogin && !coreStatus?.agentId;
+  const needsRegistration = !needsLogin && !coreStatus?.agentId && !coreStatus?.device;
+
+  if (!coreStatus) return <div className="app" aria-busy="true" />;
+
+  if (needsOnboarding) {
+    // While the first run is being built, a screen can be opened directly: ?step=3
+    const asked = import.meta.env.DEV ? Number(new URLSearchParams(window.location.search).get('step')) : NaN;
+
+    return (
+      <>
+        <OnboardingPage
+          onDone={() => { void refreshCore(); }}
+          startAt={asked >= 1 && asked <= 5 ? asked - 1 : 0}
+        />
+        <Toasts items={ui.toasts} />
+      </>
+    );
+  }
 
   return (
     <div className="app">

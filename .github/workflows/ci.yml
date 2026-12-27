@@ -163,6 +163,7 @@ jobs:
           cache-dependency-path: |
             desktop-agent-v2/package-lock.json
             desktop-agent-v2/renderer/package-lock.json
+            web-dashboard/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -170,8 +171,16 @@ jobs:
       - name: Install renderer dependencies
         run: npm ci --prefix renderer
 
+      # The window is built on the dashboard's kit (web-dashboard/src/ui), read as it is: its
+      # dependencies are needed to know what the kit's components take
+      - name: Install the kit's dependencies
+        run: npm ci --prefix ../web-dashboard
+
       - name: Type-check the main process
         run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Type-check the window
+        run: npx tsc --noEmit -p renderer/tsconfig.json
 
       - name: Run unit tests
         run: npm test

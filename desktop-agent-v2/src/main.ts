@@ -11,13 +11,17 @@ import { pinnedAgent } from './core/config/certificatePin';
 import { applyStartAtLogin } from './core/device/autoStart';
 import { claimSingleInstance } from './core/device/singleInstance';
 import {
+  askAgain,
   checkServer,
+  createFolder,
   inspectFolder,
   joinServer,
   onboardingDefaults,
+  signIn,
   trustServer,
   type OnboardingDeps,
 } from './core/device/onboarding';
+import type { DeviceDescription, Enrolment } from './core/device/enrolment';
 import type { Run } from './core/device/workingFolder';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -100,12 +104,50 @@ function onboardingDeps(): OnboardingDeps {
   };
 }
 
+/** This computer as it last asked to join, so that the fifth screen can ask again while it waits. */
+let joiningDevice: DeviceDescription | null = null;
+
+/**
+ * This computer has joined, or is waiting to: remembered here, and once it is let in the
+ * agent's work starts, as it did after the old registration.
+ */
+function deviceJoined(enrolment: Enrolment): void {
+  if ((enrolment.state !== 'approved' && enrolment.state !== 'pending') || !enrolment.agentId) return;
+
+  const { agentId, state } = enrolment;
+
+  store.set('agentId', agentId);
+  store.set('device', { agentId, state, joinedAtIso: store.get('device')?.joinedAtIso ?? new Date().toISOString() });
+  audit.info(state === 'approved' ? 'device.joined' : 'device.waiting_for_approval', { agentId });
+
+  if (state !== 'approved') return;
+
+  lastAuthOk = true;
+  void drainQueueOnce();
+  void refreshAgentConfig();
+  void refreshActiveEventSummary();
+  updateMascotConnectivity();
+  startStreamTunnelWs();
+}
+
 /** The first run's channels (04, section 11). Each does one screen's work and answers with its result. */
 function registerOnboardingIpc() {
   ipcMain.handle('onboarding:defaults', () => onboardingDefaults(onboardingDeps()));
   ipcMain.handle('onboarding:check-server', (_evt: IpcMainInvokeEvent, payload: { serverUrl: string }) => checkServer(onboardingDeps(), payload?.serverUrl ?? ''));
   ipcMain.handle('onboarding:trust-server', (_evt: IpcMainInvokeEvent, payload: { serverUrl: string; fingerprint: string | null }) => trustServer(onboardingDeps(), payload));
+  ipcMain.handle('onboarding:sign-in', (_evt: IpcMainInvokeEvent, payload: { email: string; password: string }) => signIn(onboardingDeps(), {
+    email: payload?.email ?? '',
+    password: payload?.password ?? '',
+    keepSession: keepSignIn,
+  }));
   ipcMain.handle('onboarding:inspect-folder', (_evt: IpcMainInvokeEvent, payload: { folder: string }) => inspectFolder(onboardingDeps(), payload?.folder ?? ''));
+  ipcMain.handle('onboarding:create-folder', async (_evt: IpcMainInvokeEvent, payload: { folder: string }) => {
+    try {
+      return { ok: true, report: await createFolder(onboardingDeps(), payload?.folder ?? '') };
+    } catch (error) {
+      return { ok: false, message: (error as Error)?.message ?? 'The folder could not be made.' };
+    }
+  });
 
   ipcMain.handle('onboarding:choose-folder', async (_evt: IpcMainInvokeEvent, payload: { current?: string } = {}) => {
     const options: Electron.OpenDialogOptions = {
@@ -120,12 +162,29 @@ function registerOnboardingIpc() {
     return { ok: true, cancelled: false, folder: chosen.filePaths[0] };
   });
 
-  ipcMain.handle('onboarding:enrol', (_evt: IpcMainInvokeEvent, payload: { name: string; startAtLogin: boolean; workingFolder: string }) => joinServer(onboardingDeps(), {
-    ...payload,
-    applyAutoStart: (enabled) => app.isPackaged
-      ? applyStartAtLogin({ app, platform: process.platform, enabled, appName: APP_NAME, execPath: process.execPath })
-      : Promise.resolve({ ok: true as const }),
-  }));
+  ipcMain.handle('onboarding:enrol', async (_evt: IpcMainInvokeEvent, payload: { name: string; startAtLogin: boolean; workingFolder: string }) => {
+    const result = await joinServer(onboardingDeps(), {
+      ...payload,
+      applyAutoStart: (enabled) => app.isPackaged
+        ? applyStartAtLogin({ app, platform: process.platform, enabled, appName: APP_NAME, execPath: process.execPath })
+        : Promise.resolve({ ok: true as const }),
+    });
+
+    joiningDevice = result.device;
+    deviceJoined(result.enrolment);
+
+    return result;
+  });
+
+  ipcMain.handle('onboarding:approval', async () => {
+    if (!joiningDevice) return { state: 'refused', reason: 'server', message: 'This computer has not asked to join.' };
+
+    const enrolment = await askAgain(onboardingDeps(), joiningDevice);
+
+    deviceJoined(enrolment);
+
+    return enrolment;
+  });
 }
 
 /** The server's API as this install has it: the address set, else the cloud as before. */
@@ -2302,8 +2361,9 @@ async function initCore() {
 
   // Where the server is (core/config/serverConfig.ts): the address set before, else the cloud
   // for an install that was at work there before addresses became settings, until the first
-  // run asks. Every connection believes the authority the person trusted, and no other.
-  store.set('config', settleServerUrl(store.get('config'), Boolean(await getToken())));
+  // run asks. Such an install is known by its sign-in or by the agent it registered as, and
+  // never sees the first run. Every connection believes the authority the person trusted, and no other.
+  store.set('config', settleServerUrl(store.get('config'), Boolean(await getToken()) || Boolean(store.get('agentId'))));
   const settings = store.get('config');
   const pin = settings.certificate;
 
@@ -2487,7 +2547,8 @@ async function initCore() {
 
   cachedEventPolicy = loadCachedPolicy(deviceId);
 
-  connectivity = new ConnectivityMonitor(() => api.ping());
+  // Until the first run has chosen a server, nothing is sent anywhere
+  connectivity = new ConnectivityMonitor(() => (store.get('config').serverUrl ? api.ping() : Promise.resolve({ online: false, latencyMs: null })));
   connectivity.start(10_000);
 
   // Drain queue immediately on startup (best-effort), then periodically.
