@@ -70,12 +70,18 @@ function PrivateRoute({ children, roles }) {
   return <Layout>{children}</Layout>;
 }
 
+// For developers, outside production builds: every component of the kit in every state
+const Gallery = import.meta.env.DEV ? React.lazy(() => import('./pages/Gallery')) : null;
+
 function App() {
   return (
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <Routes>
+          {Gallery && (
+            <Route path="/gallery" element={<React.Suspense fallback={null}><Gallery /></React.Suspense>} />
+          )}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

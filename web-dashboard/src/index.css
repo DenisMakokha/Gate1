@@ -1,9 +1,48 @@
+@import './ui/tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+/* The base of every page: the tokens' font and colours, and a focus ring nobody can miss */
+@layer base {
+  html {
+    font-family: var(--font-family);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: var(--font-family);
+    font-size: var(--text-body-size);
+    line-height: var(--text-body-line);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Numbers people compare: they do not jump as they change */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Read by assistive technology, hidden from the eye */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
 }
 
 /* Toast animations */

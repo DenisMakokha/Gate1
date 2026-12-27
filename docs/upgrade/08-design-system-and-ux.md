@@ -120,7 +120,14 @@ downloaded. `-apple-system`, `Segoe UI`, `Roboto`, `Helvetica Neue`, `Arial`.
 | Caption | 12 / 16 | 400 | Timestamps, help text |
 
 Numbers that people compare use tabular figures so that they do not jump as
-they change. Large counts use thin space separators: `12 480`.
+they change. Large counts are grouped by thousands with a no-break space: `12 480`.
+(A thin space was the first choice; measured in the 32 px display font it added
+1.4 px to 71 px, as did a narrow no-break space, so neither showed at all. A
+no-break space adds 9 px in every font, and keeps the number on one line.)
+
+A moment older than a day is written the same way on every machine, in the
+viewer's own time: `20 Dec 2026, 12:30`. The day comes first and the month is a
+word, so `03/04` can never be read two ways.
 
 ### 4.3 Space, shape, depth, motion
 

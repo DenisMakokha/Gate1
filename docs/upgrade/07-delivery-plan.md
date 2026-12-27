@@ -82,6 +82,8 @@ Everything here was re-checked against the code while writing this plan.
 | 1.5 | **Media jobs and playback.** `FfmpegService`; probe, thumbnail, proxy jobs; X-Accel downloads; `stream-url`; remove `AgentStreamController`, `MediaProxyController` and the thumbnail stub | 3 |
 | 1.6 | **Devices.** `/agent/enrol`, heartbeat, `/agent/config`, `AgentDevice` middleware | 2 |
 | 1.7 | **Cutover rehearsal.** Install from the bundle on the lab NAS; restore a dump; point one agent at it; then the production cutover with the 0.5 release | 1 |
+| 1.8 | **Design foundations** (08). `design/tokens.json` as the one source; the variables built from it for the dashboard and the agent; Tailwind reading the tokens; the base components with a rendering test each and a contrast test; the developer-only Gallery | 3 |
+| 1.9 | **The dashboard's frame** (08 section 11). Layout and navigation per role, sign-in and the error pages in the new look | 4 |
 
 **Gate 1.** AT-01, AT-02, AT-16. Upload protocol tests pass (chunks, offsets, wrong hash, duplicate). One editor uploads 100 clips end to end. Restore drill AT-17 performed once.
 
@@ -97,10 +99,13 @@ Everything here was re-checked against the code while writing this plan.
 | 2.6 | **Packaging.** Installers for three systems, start at login, installers on the welcome page, unsigned-install guide | 3 |
 | 2.7 | **Hardware matrix.** Three systems × three card types × two readers; speed measurements; the camera accepts cleared cards | 4 |
 | 2.8 | **Agent release** including the code from 0.5 | 1 |
+| 2.9 | **The agent's screens in the new look** (08 section 11). Today, Sync, Settings and signed out; the first run is 2.1 | 3 |
 
 **Gate 2.** AT-03 to AT-08 and A-1 to A-10 (04 section 15). Measured copy speed reported. No editor needs a support call to install (tried with three people who were not involved in building it).
 
 If all editors use one operating system, 2.2 and 2.6 lose about 3 days and the other systems move to after the pilot.
+
+**The look** (08 section 11) was not in this plan when it was first counted. 1.8, 1.9 and 2.9 are added above and counted. From Phase 3 on, a page is built in the new look by the package that builds the page; whether the days of Phases 3 to 7 are enough with that included is checked when each phase is studied.
 
 ### Phase 3 — Tagging and sync (18 days)
 
@@ -167,17 +172,17 @@ If all editors use one operating system, 2.2 and 2.6 lose about 3 days and the o
 | Phase | Days | Cumulative |
 |---|---|---|
 | 0 Stabilize and secure | 20 | 20 |
-| 1 Venue NAS and storage core | 17 | 37 |
-| 2 Onboarding, copy, clear | 27 | 64 |
-| 3 Tagging and sync | 18 | 82 |
-| 4 Live oversight | 12 | 94 |
-| 5 Broadcast library | 10 | 104 |
-| 6 Close-out, backup, lifecycle | 16 | 120 |
-| 7 Hardening and pilot | 11 | 131 |
+| 1 Venue NAS and storage core | 24 | 44 |
+| 2 Onboarding, copy, clear | 30 | 74 |
+| 3 Tagging and sync | 18 | 92 |
+| 4 Live oversight | 12 | 104 |
+| 5 Broadcast library | 10 | 114 |
+| 6 Close-out, backup, lifecycle | 16 | 130 |
+| 7 Hardening and pilot | 11 | 141 |
 
-About **131 working days: six months for one implementer.** With two (one on server and infrastructure, one on the agent) the agent work of 0.4, 0.5 and 2.1 to 2.3 runs in parallel with Phase 1, and the total is about **four to four and a half months**.
+About **141 working days: seven months for one implementer.** With two (one on server and infrastructure, one on the agent) the agent work of 0.4, 0.5 and 2.1 to 2.3 runs in parallel with Phase 1, and the total is about **four and a half to five months**.
 
-The editor's complete path (card in to synced) exists at the end of Phase 3: about week 17 alone, or week 11 with two.
+The editor's complete path (card in to synced) exists at the end of Phase 3: about week 18 alone, or week 12 with two.
 
 ## 4. Risks
 
@@ -258,3 +263,4 @@ A slice is listed here when its commit is on the branch.
 | 1.1 Image and stack | `phase-1-storage-core` | One image is every service. It is built from the repository root, because the dashboard is next to `backend/`, and the dashboard is built into it for `/dashboard/` (finding 27). The image's supervisor runs only what `app` is (nginx, PHP, one queue worker); the workers, the media workers and the scheduler are services of the stack, in the NAS stack and in the current one. That corrects finding 26: the scheduler was never missing, only not in the image. nginx's internal location is `/gate1-files/` (not `/protected/`, as 06 first said) and maps onto the whole media root. The API timeout is 120 s, not 60 s, so that an export is not cut off. Nothing has been installed on a NAS from here: the image is built and started by CI; the certificate authority, the scripts and the bundle are 1.2, and the first real installation is 1.7. |
 | 1.2 Install and trust | `phase-1-storage-core` | The scripts are tried in two places: on a developer's machine without root, and by a new CI job that does the whole of it on every push, since no NAS is at hand. That rehearsal found three faults that no test had reached, because the image job's smoke test had never run past its own broken pattern: behind the image's nginx the dashboard page was answered 403 (the folder matched as a directory, and `index.php` was looked for); a request without a token that did not ask for JSON was a server error (the handler looked for a `login` route that this server does not have), and the view cache was asked for although the server has no views. All three are fixed, the first two with the checks that failed. The bundle is made by `bundle.sh` and holds the four images, the stack, the scripts and a short guide. Two fingerprints come out of the installation: the authority's certificate and the SHA-256 of its public key, the form the agent will show. The page of the dashboard is asked for again on every visit, so a new release is seen at once. The previous image stays on the server after an upgrade, which is what `rollback.sh` needs. Not done here: a scheduled renewal of the server certificate (it lives two years), and anything on the real NAS. |
 | The chain end to end | `phase-1-storage-core` | Gate 1 asks that one editor uploads a hundred clips end to end. With no NAS at hand, `deploy/nas/rehearse-uploads.sh` plays that editor against any running Gate 1 and CI runs it after every installation: clips are made with ffmpeg, registered, brought in two at a time over HTTPS in pieces of known length, made into previews by the stack's own workers, and watched back, with what comes back of the footage checked against what was sent. Twenty on every push, the hundred with one Run workflow: done on 27 December 2026 on CI's Linux machine (run 52095205206), where a hundred clips of 20 MB came in two at a time in 66 seconds (30.6 MB/s, held to the device's share and retried through), their previews were ready 183 seconds later with none failed, and all hundred were watched back, the footage hashing as sent. Doing it found three faults no test had reached. Nothing read `TRUSTED_PROXIES`, so behind the reverse proxy every request looked like plain HTTP from the proxy, and a signed link to a clip came out as `http://` on an `https` page; the framework's own middleware is registered now and reads the setting. And the workers and the scheduler showed as unhealthy, having inherited the image's check for a web server they do not have. The third was the rehearsal's own: a refused piece must be sent again after `retry_after`, as an agent must, which the first draft did not do. A star in that setting means "the address a request came from is the proxy's own", which is right where nothing else reaches the server. |
+| 1.8 Design foundations | `phase-1-storage-core` | One file, `design/tokens.json`, is the source; `design/build.mjs` writes the variables of each surface from it (`web-dashboard/src/ui/tokens.css` and the agent's), and a test fails when a file is not what the tokens say. Tailwind reads the tokens through its own theme, so a class is the token (`text-ink`, `bg-primary`), and its defaults stay until a page is rebuilt on them. Two colours were added to what 08 lists, both because a measure said so: a stronger line (`borderStrong`) for the outline of a field, since the planned line is 1.29:1 on white and an outline has to be seen; and nothing else was added, but `inkMuted` is kept where 08 allows it only, text that is not an action, because it measures 4.05 to 4.39:1. A test holds every named pair to 4.5:1 and that one to 3:1. Large numbers are grouped with a no-break space: the thin space 08 first named measured 1.4 px wide in the 32 px font, as did a narrow no-break space, so neither showed (08 section 4.2 now says so). A day older than a day is written one way on every machine (`20 Dec 2026, 12:30`, in the viewer's own time). Sixteen components, a rendering test for each state that matters, and a Gallery outside production builds whose test fails when a component or a state is missing. Three decisions inside them: a busy button keeps its width and tells assistive technology it is busy; a toast of the same message is not stacked, and the toast itself, not a test's clock, decides when it leaves; a dialog takes the focus on its own panel, so nothing in it is skipped, and gives the focus back to what opened it. |

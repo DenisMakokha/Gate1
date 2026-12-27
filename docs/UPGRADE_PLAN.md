@@ -55,8 +55,8 @@ The editor journey, as agreed:
 | Phase | Outcome | Working days |
 |---|---|---|
 | **0. Stabilize and secure** | Known security holes closed, broken pipelines repaired, tests and CI exist | 20 |
-| **1. Venue NAS and storage core** | Server runs on the NAS; uploads, storage, proxies and playback work | 17 |
-| **2. Onboarding, copy, clear** | Agent installs on three operating systems; card-to-verified-copy and card clearing work | 27 |
+| **1. Venue NAS and storage core** | Server runs on the NAS; uploads, storage, proxies and playback work; the design foundations and the dashboard in the new look | 24 |
+| **2. Onboarding, copy, clear** | Agent installs on three operating systems; card-to-verified-copy and card clearing work; the agent's screens in the new look | 30 |
 | **3. Tagging and sync** | Tag-while-listening workspace; renamed clips sync to the NAS | 18 |
 | **4. Live oversight** | Admins and leaders see per-editor and per-group counts live, plus exceptions | 12 |
 | **5. Broadcast library** | Broadcast searches, previews and downloads tagged clips | 10 |
@@ -65,7 +65,7 @@ The editor journey, as agreed:
 
 Each phase ends at a gate that must pass with evidence before the next starts. The days are built up work package by work package in [07-delivery-plan.md](upgrade/07-delivery-plan.md), for one implementer, excluding waiting for owner decisions and hardware.
 
-**In total: about 131 working days, six months for one implementer**, or about four to four and a half months with two (server and infrastructure in parallel with the agent). The editor's complete path, card in to synced, exists at the end of Phase 3: about week 17 alone, or week 11 with two.
+**In total: about 141 working days, seven months for one implementer**, or about four and a half to five months with two (server and infrastructure in parallel with the agent). The editor's complete path, card in to synced, exists at the end of Phase 3: about week 18 alone, or week 12 with two.
 
 ## 5. Non-goals for this upgrade
 
