@@ -19,6 +19,13 @@ describe('Progress', () => {
     expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ width: '100%' });
   });
 
+  it('can say a size in the caller’s words, where what is measured is not a count', () => {
+    render(<Progress value={41_014_112_016} max={62_616_964_910} label="Copied" of="38.3 GB of 58.3 GB" />);
+
+    expect(screen.getByText('38.3 GB of 58.3 GB')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Copied' })).toHaveAttribute('aria-valuetext', '38.3 GB of 58.3 GB');
+  });
+
   it('is green when a thing is finished', () => {
     render(<Progress value={10} max={10} label="Copied" tone="success" />);
     expect(screen.getByRole('progressbar').firstElementChild.className).toContain('bg-success');

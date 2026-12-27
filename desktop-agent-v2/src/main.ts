@@ -12,6 +12,7 @@ import { applyStartAtLogin } from './core/device/autoStart';
 import { claimSingleInstance } from './core/device/singleInstance';
 import {
   askAgain,
+  changeWorkingFolder,
   checkServer,
   createFolder,
   inspectFolder,
@@ -702,6 +703,8 @@ let driveWatcher: DriveWatcher | null = null;
 let ingest: Ingest | null = null;
 /** Clearing a card once its copies are verified here (core/ingest/clear.ts) */
 let clearing: Clearing | null = null;
+/** The clip registry (04, section 12): what this computer holds */
+let clips: ClipRegistry | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
 let sdSessionEngine: SdSessionEngine | null = null;
@@ -2843,7 +2846,7 @@ async function initCore() {
     // Copy sessions (core/ingest): the copy in its own thread, its reports in order, its
     // record of what is under way kept beside the audit log
     // What this computer holds of the cards it copied (04, section 12)
-    const clips = new ClipRegistry(path.join(dataDir, 'clips.json'));
+    clips = new ClipRegistry(path.join(dataDir, 'clips.json'));
 
     await clips.load();
 
@@ -2865,6 +2868,16 @@ async function initCore() {
     for (const [event, channel] of [['progress', 'ingest:progress'], ['file-verified', 'ingest:file-verified'], ['file-failed', 'ingest:file-failed'], ['paused', 'ingest:paused'], ['resumed', 'ingest:resumed'], ['finished', 'ingest:finished'], ['cancelled', 'ingest:cancelled']] as const) {
       ingest.on(event, (payload: unknown) => mainWindow?.webContents?.send(channel, payload));
     }
+    // A clip that could not be copied is kept with the issues, where the window sends the editor
+    // to look; the server hears of it through the session's last word, not from here
+    ingest.on('file-failed', (payload: { cardId: number; sessionId: number; mediaId: string; path: string; reason: string; error: string }) => {
+      void issueEngine?.add({
+        severity: 'warning',
+        code: 'INGEST_FILE_FAILED',
+        message: `${path.basename(payload.path)} on ${ingest?.view()?.cardLabel ?? 'the card'} could not be copied (${payload.reason}: ${payload.error})`,
+        data: payload,
+      });
+    });
 
     // What an interrupted copy left is swept before anything else is copied (04, section 5.3)
     const workingRoot = store.get('config')?.workingRoot;
@@ -2885,11 +2898,17 @@ async function initCore() {
       api: { releaseCheck: (cardId) => api.cardReleaseCheck(cardId) },
       online: () => connectivity.getSnapshot().online,
       reports: ingest.reports,
-      registry: clips,
+      registry: clips!,
       log: (action, detail) => audit.info(action, detail),
     });
     clearing.on('progress', (step: unknown) => mainWindow?.webContents?.send('card:clear-progress', step));
-    clearing.on('cleared', (result: unknown) => mainWindow?.webContents?.send('card:cleared', result));
+    clearing.on('cleared', (result: unknown) => {
+      const cleared = result as { card: { id: number }; kept: unknown[] };
+
+      // What this computer says of the card follows the server's word, before the window hears of it
+      cards?.cleared(cleared.card.id, cleared.kept.length);
+      mainWindow?.webContents?.send('card:cleared', result);
+    });
 
     cards.on('unsaid', (here: { card: { id: number; label: string }; type: string }) => {
       audit.warn('card.custody_unsaid', { cardId: here.card.id, label: here.card.label, type: here.type });
@@ -3035,7 +3054,13 @@ async function initCore() {
         });
       }
     });
-    sdDetector.start(4000);
+    // The card loops of the earlier agent (core/sdSessionEngine, the snapshot on insertion, the
+    // Windows detector) are not started: core/drives, core/cards and core/ingest do their work
+    // now, on every system, and the window of 2.9 has no screen for them. Their code stays until
+    // the hardware matrix (2.7) has shown the new flow on Windows; then it is removed.
+    const OLD_CARD_LOOPS = false;
+
+    if (OLD_CARD_LOOPS) sdDetector.start(4000);
 
     // Copy observer (Phase 4)
     copyObserver = new CopyObserver();
@@ -3255,6 +3280,8 @@ function registerIpc() {
       // The first run asks for the server's address; once it has one, this install is onboarded
       onboarded: Boolean(cfg?.serverUrl),
       serverUrl: cfg?.serverUrl ?? null,
+      autoStart: cfg?.autoStart !== false,
+      appVersion: app.getVersion(),
       device: store.get('device') ?? null,
       hasToken: !!token,
       tokenExpired: token ? isTokenExpired(token.expiryIso) : null,
@@ -3960,6 +3987,37 @@ function registerIpc() {
     return drive && ingest ? ingest.plan(drive) : null;
   });
   ipcMain.handle('ingest:status', () => ingest?.view() ?? null);
+  // Settings (04, section 10): what a person may change after the first run
+  ipcMain.handle('settings:set-working-folder', async (_evt: IpcMainInvokeEvent, { folder }: { folder: string }) => {
+    try {
+      // Kept only when nothing is the matter with the folder; the server is told with the device
+      const change = await changeWorkingFolder(onboardingDeps(), folder ?? '');
+
+      audit.info('settings.working_folder_changed', { folder, kept: change.kept, saidToServer: change.said });
+
+      return { ok: true, ...change };
+    } catch (error) {
+      return { ok: false, message: (error as Error)?.message ?? 'The folder could not be set.' };
+    }
+  });
+  ipcMain.handle('settings:set-start-at-login', async (_evt: IpcMainInvokeEvent, { enabled }: { enabled: boolean }) => {
+    store.set('config', { ...store.get('config'), autoStart: enabled });
+
+    // Only once the agent is packaged: a developer's Electron must not be made a login item
+    const result = app.isPackaged
+      ? await applyStartAtLogin({ app, platform: process.platform, enabled, appName: APP_NAME, execPath: process.execPath })
+      : { ok: true as const };
+
+    audit.info('settings.start_at_login', { enabled, ok: result.ok, ...(result.ok ? {} : { reason: result.reason }) });
+
+    return result;
+  });
+  ipcMain.handle('ingest:diagnostics', async () => ({
+    ...(ingest?.diagnostics() ?? { rates: [], workingRoot: store.get('config')?.workingRoot ?? null }),
+    held: clips?.size() ?? 0,
+    reportsWaiting: ingest?.view()?.unsaid ?? 0,
+    appVersion: app.getVersion(),
+  }));
   ipcMain.handle('ingest:start', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
     const drive = driveAt(mountPoint);
     const named = cards?.at(mountPoint)?.card;

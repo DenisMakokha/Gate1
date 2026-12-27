@@ -4,8 +4,8 @@ import { defineConfig } from 'vitest/config';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Two kinds of tests run from here: the main process's (src, in node) and the window's
-// (renderer/src, each file saying jsdom at its top). Both are run with: npm test
+// Two kinds of tests run from here, as two projects: the main process's (src, in node) and the
+// window's (renderer/src, in a document). Both are run with: npm test
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: {
@@ -14,8 +14,21 @@ export default defineConfig({
     dedupe: ['react', 'react-dom', 'react/jsx-runtime'],
   },
   test: {
-    environment: 'node',
-    include: ['src/**/*.test.ts', 'renderer/src/**/*.test.{ts,tsx}'],
-    restoreMocks: true,
+    projects: [
+      { extends: true, test: { name: 'main', environment: 'node', include: ['src/**/*.test.ts'], restoreMocks: true } },
+      {
+        extends: true,
+        test: {
+          name: 'window',
+          environment: 'jsdom',
+          include: ['renderer/src/**/*.test.{ts,tsx}'],
+          restoreMocks: true,
+          // A file's first test opens the document and loads the kit; with every file running at
+          // once that can take longer than the usual five seconds, while the tests themselves take
+          // milliseconds
+          testTimeout: 30_000,
+        },
+      },
+    ],
   },
 });

@@ -4,8 +4,9 @@ import { join } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../apiClient';
 import type { PresentedIdentity } from '../config/certificatePin';
+import type { WorkingFolderReport } from '../device/workingFolder';
 import type { Gate1Config } from '../store';
-import { askAgain, checkServer, createFolder, inspectFolder, joinServer, onboardingDefaults, signIn, trustServer, type OnboardingDeps, type Settings } from '../device/onboarding';
+import { askAgain, changeWorkingFolder, checkServer, createFolder, inspectFolder, joinServer, onboardingDefaults, signIn, trustServer, type OnboardingDeps, type Settings } from '../device/onboarding';
 
 function settingsWith(config: Gate1Config): Settings & { saved: Gate1Config[] } {
   let current = config;
@@ -224,6 +225,40 @@ describe('the fourth screen: the folder', () => {
     expect(here.exists).toBe(true);
     expect(here.problems).not.toContain('missing');
     expect(await inspectFolder(deps(), join(tmpdir(), 'gate1-no-such-folder'))).toMatchObject({ exists: false, problems: ['missing'], ok: false });
+  });
+});
+
+describe('the folder changed from Settings', () => {
+  const looked = (over: Partial<WorkingFolderReport> = {}): WorkingFolderReport => ({ folder: '/Volumes/Video/Gate1', exists: true, freeGb: 900, diskType: 'hdd', encryption: 'off', problems: [], warnings: ['hard-disk'], ok: true, ...over });
+  const mac = { run: async (command: string) => (command === 'diskutil' ? '   Protocol:                  Apple Fabric\n   Solid State:               Yes\n   Removable Media:           Fixed\n' : 'FileVault is Off.') };
+
+  it('is kept when nothing is the matter with it, and the server is told of it with the disk', async () => {
+    const api = fakeApi({});
+    const settings = settingsWith({ apiUrl: 'https://gate1.local/api', workingRoot: '/Users/mary/Movies/Gate1' });
+
+    const change = await changeWorkingFolder(deps({ api, settings, ...mac }), '/Volumes/Video/Gate1', async () => looked());
+
+    expect(change).toEqual({ folder: looked(), kept: true, said: true });
+    expect(settings.get().workingRoot).toBe('/Volumes/Video/Gate1');
+    expect(api.enrols[0]).toMatchObject({ workingRoot: '/Volumes/Video/Gate1', diskType: 'hdd', encryptionEnabled: false, deviceName: expect.any(String) });
+  });
+
+  it('is not kept, and the server is not told, when something is the matter with it', async () => {
+    const api = fakeApi({});
+    const settings = settingsWith({ apiUrl: 'https://gate1.local/api', workingRoot: '/Users/mary/Movies/Gate1' });
+    const small = looked({ freeGb: 18, problems: ['no-room'], ok: false });
+
+    expect(await changeWorkingFolder(deps({ api, settings }), '/Volumes/Video/Gate1', async () => small)).toEqual({ folder: small, kept: false, said: false });
+    expect(settings.get().workingRoot).toBe('/Users/mary/Movies/Gate1');
+    expect(api.enrols).toHaveLength(0);
+  });
+
+  it('is kept all the same when the server cannot be told, and says that it was not', async () => {
+    const settings = settingsWith({ apiUrl: 'https://gate1.local/api', workingRoot: '/Users/mary/Movies/Gate1' });
+    const api = { enrols: [], async enrolDevice() { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); } };
+
+    expect(await changeWorkingFolder(deps({ api: api as unknown as ApiClient, settings }), '/Volumes/Video/Gate1', async () => looked())).toEqual({ folder: looked(), kept: true, said: false });
+    expect(settings.get().workingRoot).toBe('/Volumes/Video/Gate1');
   });
 });
 

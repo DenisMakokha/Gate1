@@ -140,6 +140,24 @@ export class Cards extends EventEmitter {
     return this.arrived(drive, { asked: true });
   }
 
+  /**
+   * The card was cleared here (ingest/clear.ts) and the server was told: what this computer says
+   * of it follows. A card with a file still on it stays ready to be cleared.
+   */
+  cleared(cardId: number, kept: number): Present | null {
+    const here = this.all().find((present) => present.card?.id === cardId);
+
+    if (!here?.card) return null;
+
+    here.card = { ...here.card, card_status: kept > 0 ? 'clear_ready' : 'cleared' };
+
+    if (here.answer.status === 'known') here.answer = { ...here.answer, card: here.card };
+
+    this.emit('seen', here);
+
+    return here;
+  }
+
   at(mountPoint: string): Present | undefined {
     return this.present.get(mountPoint);
   }

@@ -55,6 +55,10 @@ export class ClipRegistry {
     return this.clips;
   }
 
+  size(): number {
+    return this.clips.length;
+  }
+
   get(mediaId: string): HeldClip | undefined {
     return this.clips.find((clip) => clip.mediaId === mediaId);
   }

@@ -59,7 +59,7 @@ The wizard can be reopened from Settings (change server or folder). Changing the
 - *The folder* is looked at as the screen opens and said plainly. A folder that is not there can be made from the screen. The server learns the disk's kind and its encryption with the device (`/agent/enrol`), where an administrator can read them; the warning says so, until the screen for devices exists.
 - *Waiting for approval.* The screen asks again every ten seconds and goes on by itself. A computer that waits is remembered as `pending`, so that the agent knows it after a restart.
 - *Who sees it.* An install that was at work before the server's address became a setting (it has a sign-in, or had registered an agent) never sees the first run. Until a server is chosen, nothing is sent anywhere, not a health check either.
-- *Not done in 2.1.* The first run cannot be opened again from Settings (2.9), and the old Today screen does not say that this computer is waiting. The agent's loops that predate the device flow (heartbeat, config) still call the routes of the earlier agent after the first run; they move to the device's routes as the slices that rebuild them come.
+- *Done in 2.9, in part.* A computer that is signed in but was never let in is shown the last screen of the first run again, where the wait is. The server's address is read in Settings and is not changed there. The agent's loops that predate the device flow (heartbeat, config) still call the routes of the earlier agent after the first run; they move to the device's routes as the slices that rebuild them come.
 
 ## 4. Drive and card detection
 
@@ -147,7 +147,7 @@ card inserted → list media files → popup with count, size and estimate
 - *The person's words.* Start (`ingest:start`), wait (`ingest:pause`), go on (`ingest:resume`) and stop (`ingest:cancel`). Stopping cancels the session on the server (`POST …/cancel`, written with this slice); what was verified stays verified.
 - *Room.* Asked before the session starts and again before a resume, with a margin of 2 GB for what the computer writes meanwhile.
 - *The thread.* The copy runs in a worker thread started from `core/ingest/worker.js`; the session listens for every block, file begun and file done, and stops it with a message.
-- *Not yet.* The popup that asks "Copy all" and the progress screen are 2.9; until then the channels exist and nothing in the window calls them. The old loops still take their snapshot of a card as it comes, beside the new session.
+- *As implemented (2.9).* Today asks "Copy all" for a known card, with what the copy would be, and shows a copy under way: how far in files and in size, how fast, how long is left, and *Pause* and *Stop*. A card taken out is said so, with the way back; a copy that was stopped leaves the card its own panel, since it can start again. The old loops are no longer started (`OLD_CARD_LOOPS` in `main.ts`); their code stays until 2.7 has run on Windows.
 
 ## 6. Clearing the card
 
@@ -178,6 +178,7 @@ After the last file the agent flushes, closes its handles and shows **"You can n
 - *The switch.* `policies.clear_card_enabled`, from the device config; off means the agent does not ask at all.
 - *The report.* `POST …/cleared` joins the session's ordered line (section 5), so a server that went after giving its word still hears exactly what went.
 - *Channels.* `card:release-check` and `card:clear`, with `card:clear-progress` per file and `card:cleared` at the end. "You can now remove SD-014." is the window's to say (2.9), when nothing was kept.
+- *As implemented (2.9).* The window asks before it clears, never by one press, says what stands in the way file by file while something does, and says afterwards what went and what was kept.
 - *Not yet.* No real card has been cleared: the tests work on folders of their own, and 2.7 is where a card is.
 
 ## 7. Tagging workspace
@@ -276,6 +277,8 @@ Badge per clip: not queued (dash) · queued with position · uploading with perc
 | `SettingsPage` | Server, folder, start at login, version, **Copy diagnostics** |
 | `FloatingTagWindow` | The form that sits beside the system player |
 
+As implemented (2.9). The window is one frame: the mark, the server's state and the meeting's name, and the way around (Today, Sync, Issues, Settings; Issues says how many wait). What is shown follows what the main process says of this computer: a fresh install sees the first run; one whose sign-in ran out sees why and the form, with no way around; one signed in but never let in sees the last screen of the first run; the rest see Today. Today leads with the one thing due: a card to name, a card to copy (*Copy all*), a copy under way, a card that can go back to the camera (*Clear card*, asked for in a dialog), or a copy that ended with files not copied, which are named and kept in Issues. Every size and time is said as a person reads it (58.3 GB, about 10 minutes), and when nothing is due the screen says so. Sync says what is true until the tagging workspace exists: what this computer holds and what it still owes the server. Settings has the server, the folder for copies, start at login and what is known of copying here, each saved as it is changed. Issues is on the kit as well, with a way to mark a report as reviewed, and the main process keeps a clip that could not be copied there (`INGEST_FILE_FAILED`). The dialog the main process opens when it stops for a decision is on the kit too. The screens of the earlier agent that the plan has no place for (Sessions, Backup, Advanced, Tools and the sign-in page) are gone from the window; their code in the main process is untouched and reached by nothing. A stand-in for the main process, `renderer/src/dev/previewToday.ts`, opens each state of Today in a browser while the window is built (`?preview&today=copying`). Not done: the server's address is not changed from Settings, the mascot waits for D-14, and nothing has been seen on a real card (2.7).
+
 ## 11. IPC channels
 
 Each new channel is added to the allowlist in `src/preload.ts`:
@@ -284,6 +287,8 @@ Each new channel is added to the allowlist in `src/preload.ts`:
 Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card:gone`, `card:named`, `card:relinked`, `card:unreadable`, `ingest:progress`, `ingest:file-verified`, `ingest:file-failed`, `ingest:paused`, `ingest:resumed`, `ingest:finished`, `ingest:cancelled`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
 
 As implemented (2.5): `card:release-check` (`{ mountPoint }`) answers whether the card may be cleared here, with the files or with what blocks it; `card:clear` (`{ mountPoint }`) asks everything again, deletes, and answers what went and what was kept; `card:clear-progress` comes once per file and `card:cleared` at the end. The shapes are `ClearCheck`, `ClearResult` in `core/ingest/clear.ts`.
+
+As implemented (2.9): `ingest:diagnostics` answers what Settings and Sync show (the speeds measured on this computer, the folder for copies, how many clips this computer holds, how many reports wait, the version); `settings:set-working-folder` looks at the folder as the first run did, keeps it only when nothing is the matter with it, tells the server with the device, and answers the folder, whether it was kept and whether the server was told (`core/device/onboarding.ts`); `settings:set-start-at-login` remembers the login item; the sign-out is the existing `auth:logout`; `core:get-status` says `autoStart` and `appVersion` too. After a clear, the card is told of again (`card:seen`) with the state the server gave it, before `card:cleared` comes, so that the window never offers a cleared card again.
 
 As implemented (2.4): `ingest:plan` answers what copying the card would be (clips, bytes, unreadable, folders skipped, and an estimate once the card's speed is known) without asking the server; `ingest:status` answers the session under way or the last one, which is how the window after a restart learns that a copy waits for its card. Every `ingest:*` event carries the session's view (`IngestView` in `core/ingest/session.ts`); `ingest:file-verified` and `ingest:file-failed` carry the clip.
 

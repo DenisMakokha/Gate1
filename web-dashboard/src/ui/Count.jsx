@@ -48,6 +48,7 @@ export function useAnimatedNumber(value, durationMs = 250) {
 /**
  * A number with a label and the time it was true: nothing pretends to be current.
  * at: when the count was taken. A count without `at` is shown without a time.
+ * @param {{ label?: import('react').ReactNode; value?: number; at?: number | string | Date | null; now?: number | string | Date; live?: boolean; inline?: boolean; className?: string }} props
  */
 export function Count({ label, value, at, now, live = false, inline = false, className }) {
   const shown = useAnimatedNumber(value);

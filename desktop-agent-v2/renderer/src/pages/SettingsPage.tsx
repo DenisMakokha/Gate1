@@ -1,321 +1,128 @@
 import React, { useEffect, useState } from 'react';
+import { Button, Checkbox, Field, InlineNotice, TextInput, cx } from '@gate1/ui';
+import { t } from '../messages';
+import type { FolderReport } from '../onboarding/types';
+import { formatRate } from '../today/format';
+import type { Diagnostics } from '../today/types';
 
-type Props = {
-  coreStatus: any;
-  onSaved?: () => void;
-};
+/**
+ * Settings (docs/upgrade/04-editor-agent.md, section 10): the server, the folder for copies,
+ * start at login, and what is known about copying on this computer. Each change is saved as it
+ * is made; nothing here needs a Save button.
+ */
+type Props = { coreStatus: any; diagnostics: Diagnostics | null; onSaved: () => void };
 
-export function SettingsPage(props: Props) {
-  const api = window.gate1;
-  const [folders, setFolders] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string>('');
-  const [minimizeToTray, setMinimizeToTray] = useState<boolean>(props.coreStatus?.minimizeToTray ?? true);
-  const [updateUrl, setUpdateUrl] = useState<string>(props.coreStatus?.updateUrl ?? '');
+export function SettingsPage({ coreStatus, diagnostics, onSaved }: Props) {
+  const api = window.gate1!;
+  const onboarding = api.onboarding!;
+  const settings = api.settings!;
+  const [folderReport, setFolderReport] = useState<FolderReport | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [startAtLogin, setStartAtLogin] = useState<boolean>(coreStatus?.autoStart !== false);
+  const [couldNotSet, setCouldNotSet] = useState(false);
+  /** Of the folder: whether the server could not be told of the change */
+  const [folderUnsaid, setFolderUnsaid] = useState(false);
+  /** The words of what was just saved */
+  const [saved, setSaved] = useState<string | null>(null);
 
-  const [backupDestinations, setBackupDestinations] = useState<string[]>(props.coreStatus?.backupDestinations ?? []);
-  const [backupEnabled, setBackupEnabled] = useState<boolean>(!!props.coreStatus?.backupEnabled);
-  const [primaryBackupDestination, setPrimaryBackupDestination] = useState<string>(props.coreStatus?.backupDestination ?? '');
-  const [backupDestInput, setBackupDestInput] = useState<string>('');
+  useEffect(() => { setStartAtLogin(coreStatus?.autoStart !== false); }, [coreStatus?.autoStart]);
 
-  // Tools state
-  const [sessionId, setSessionId] = useState('');
-  const [rel, setRel] = useState('');
-  const [files, setFiles] = useState<string[]>([]);
-  const [toolsOut, setToolsOut] = useState<any>(null);
-  const [toolsStatus, setToolsStatus] = useState('-');
+  const word = (path: string, key: string, params: Record<string, string | number> = {}) => {
+    const at = `${path}.${key}`;
 
-  // Section visibility
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showTools, setShowTools] = useState(false);
+    return t(at, params) === at ? key : t(at, params);
+  };
 
-  const load = async () => {
-    try {
-      if (api?.config?.getWatchedFolders) {
-        const f = await api.config.getWatchedFolders();
-        setFolders(Array.isArray(f) ? f : []);
-      }
+  const chooseFolder = async () => {
+    const picked = await onboarding.chooseFolder({ current: diagnostics?.workingRoot ?? undefined });
 
-      if (api?.core?.getStatus) {
-        const st = await api.core.getStatus();
-        setMinimizeToTray(st?.minimizeToTray ?? true);
-        setUpdateUrl(st?.updateUrl ?? '');
-        setBackupDestinations(Array.isArray(st?.backupDestinations) ? st.backupDestinations : []);
-        setBackupEnabled(!!st?.backupEnabled);
-        setPrimaryBackupDestination(st?.backupDestination ?? '');
-        if (st?.activeSession?.sessionId) setSessionId(st.activeSession.sessionId);
-      }
-    } catch (e: any) {
-      setMsg(e?.message ?? 'Failed to load settings');
+    if (picked.cancelled || !picked.folder) return;
+    setFolderError(null);
+
+    const answer = await settings.setWorkingFolder({ folder: picked.folder });
+
+    if (answer.ok) {
+      // Kept only when nothing is the matter with the folder; the one chosen before is used otherwise
+      setFolderReport(answer.folder);
+      setSaved(answer.kept ? 'settings.folder.changed' : null);
+      setFolderUnsaid(answer.kept && !answer.said);
+      onSaved();
+    } else {
+      setFolderError(t('settings.folder.failed', { message: answer.message ?? '' }));
     }
   };
 
-  useEffect(() => {
-    void load();
-  }, []);
+  const toggleStartAtLogin = async (enabled: boolean) => {
+    setStartAtLogin(enabled);
 
-  const addFolder = async () => {
-    if (!api?.ui?.pickFolder) return;
-    const res = await api.ui.pickFolder();
-    if (!res || res.canceled || !res.path) return;
-    const next = Array.from(new Set([...folders, res.path]));
-    setFolders(next);
+    const answer = await settings.setStartAtLogin({ enabled });
+
+    setCouldNotSet(!answer.ok);
+    if (answer.ok) onSaved();
   };
 
-  const removeFolder = (p: string) => {
-    setFolders(folders.filter((x) => x !== p));
-  };
-
-  const save = async () => {
-    setSaving(true);
-    setMsg('');
-    try {
-      if (api?.config?.setWatchedFolders) {
-        await api.config.setWatchedFolders({ folders });
-      }
-
-      if (api?.config?.setMinimizeToTray) {
-        await api.config.setMinimizeToTray({ minimizeToTray });
-      }
-
-      if (api?.config?.setUpdateUrl) {
-        await api.config.setUpdateUrl({ updateUrl });
-      }
-
-      if (api?.backup?.setDestinations) {
-        await api.backup.setDestinations({ destinations: backupDestinations });
-      }
-
-      if (api?.backup?.setConfig) {
-        await api.backup.setConfig({
-          backupEnabled,
-          backupDestination: primaryBackupDestination.trim().length ? primaryBackupDestination.trim() : null,
-        });
-      }
-
-      setMsg('Saved');
-      await api?.ui?.toast?.({ kind: 'success', title: 'Settings saved' });
-      props.onSaved?.();
-    } catch (e: any) {
-      setMsg(e?.message ?? 'Save failed');
-      await api?.ui?.toast?.({ kind: 'error', title: 'Settings save failed', message: e?.message ?? 'unknown' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const addBackupDest = () => {
-    const p = backupDestInput.trim();
-    if (!p) return;
-    setBackupDestinations(Array.from(new Set([...backupDestinations, p])));
-    setBackupDestInput('');
-  };
-
-  const removeBackupDest = (p: string) => {
-    setBackupDestinations(backupDestinations.filter((x) => x !== p));
-    if (primaryBackupDestination === p) setPrimaryBackupDestination('');
-  };
-
-  // Tools functions
-  const refreshFiles = async () => {
-    if (!api?.snapshot?.get) return;
-    if (!sessionId) return;
-    const snap = await api.snapshot.get({ sessionId });
-    const f = Array.isArray(snap?.files) ? snap.files.map((x: any) => String(x.relativePath)) : [];
-    setFiles(f);
-  };
-
-  const getMetadata = async () => {
-    if (!api?.media?.getMetadata) return;
-    if (!sessionId || !rel) { setToolsStatus('missing inputs'); return; }
-    setToolsStatus('loading...');
-    const r = await api.media.getMetadata({ sessionId, relativePath: rel });
-    setToolsOut(r);
-    setToolsStatus(r?.ok ? (r.cached ? 'ok (cached)' : 'ok') : (r?.reason ?? 'error'));
-  };
-
-  useEffect(() => {
-    void refreshFiles();
-  }, [sessionId]);
+  const summary = folderReport
+    ? t('settings.folder.summary', { disk: word('settings.folder.disk', folderReport.diskType), free: folderReport.freeGb ?? 0, encryption: word('settings.folder.encryption', folderReport.encryption) })
+    : null;
 
   return (
-    <div className="page">
-      {/* Main Settings */}
-      <div className="card">
-        <div className="cardHeader">
-          <strong>Settings</strong>
-          <button className="btn btnPrimary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : 'Save All'}
-          </button>
-        </div>
+    <div className="gate1-kit flex flex-col gap-4 p-4">
+      <header className="flex flex-col gap-0.5">
+        <h1 className="text-title text-ink">{t('settings.title')}</h1>
+        {saved && <span role="status" className="text-caption text-success">{t(saved)}</span>}
+      </header>
 
-        <div className="sectionTitle">Watched Folders</div>
-        <div className="muted">Folders where you copy clips. Used for verification and wrong destination detection.</div>
+      <Section title={t('settings.server.title')}>
+        <Field label={t('settings.server.address')} help={coreStatus?.serverUrl ? (coreStatus.online ? t('settings.server.reachable') : t('settings.server.waiting')) : t('shell.server.none')}>
+          {(input) => <TextInput {...input} readOnly value={coreStatus?.serverUrl ?? ''} />}
+        </Field>
+        {coreStatus?.device && coreStatus.device.state === 'pending' && <InlineNotice tone="warning">{t('settings.server.waitingApproval')}</InlineNotice>}
+        <div><Button variant="secondary" onClick={() => { void settings.signOut().then(onSaved); }}>{t('settings.server.signOut')}</Button></div>
+      </Section>
 
-        <div className="row" style={{ marginTop: 10 }}>
-          <button className="btn" onClick={addFolder}>Add Folder</button>
-          <button className="btn" onClick={load}>Reload</button>
-          {msg ? <span className="muted">{msg}</span> : null}
-        </div>
-
-        <div className="list" style={{ marginTop: 10 }}>
-          {folders.length === 0 ? <div className="muted">No watched folders configured.</div> : null}
-          {folders.map((p) => (
-            <div key={p} className="listRow">
-              <div className="listMain">{p}</div>
-              <button className="btn" onClick={() => removeFolder(p)}>Remove</button>
-            </div>
-          ))}
-        </div>
-
-        <div className="sectionTitle" style={{ marginTop: 20 }}>Backup</div>
-        <div className="row" style={{ marginTop: 8 }}>
-          <label className="row" style={{ gap: 6 }}>
-            <input type="checkbox" checked={backupEnabled} onChange={(e) => setBackupEnabled(e.target.checked)} />
-            <span>Enable automatic backup</span>
-          </label>
-        </div>
-
-        <div className="muted" style={{ marginTop: 10 }}>Primary backup destination</div>
-        <div className="row" style={{ marginTop: 6 }}>
-          <input
-            value={primaryBackupDestination}
-            onChange={(e) => setPrimaryBackupDestination(e.target.value)}
-            placeholder="/Volumes/BackupDrive/Gate1"
-            style={{ flex: 1 }}
-          />
-        </div>
-
-        <div className="muted" style={{ marginTop: 10 }}>Additional destinations</div>
-        <div className="row" style={{ marginTop: 6 }}>
-          <input
-            value={backupDestInput}
-            onChange={(e) => setBackupDestInput(e.target.value)}
-            placeholder="/Volumes/Disk2/Gate1"
-            style={{ flex: 1 }}
-          />
-          <button className="btn" onClick={addBackupDest}>Add</button>
-        </div>
-
-        <div className="list" style={{ marginTop: 8 }}>
-          {backupDestinations.length === 0 ? <div className="muted">No additional destinations.</div> : null}
-          {backupDestinations.map((p) => (
-            <div key={p} className="listRow">
-              <div className="listMain">{p}</div>
-              <button className="btn" onClick={() => removeBackupDest(p)}>Remove</button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Advanced Section */}
-      <div className="card">
-        <div 
-          className="cardHeader" 
-          style={{ cursor: 'pointer' }} 
-          onClick={() => setShowAdvanced(!showAdvanced)}
-        >
-          <strong>Advanced</strong>
-          <span className="pill pillNeutral">{showAdvanced ? '▼' : '▶'}</span>
-        </div>
-
-        {showAdvanced && (
-          <>
-            <div className="sectionTitle">Behavior</div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <label className="row" style={{ gap: 6 }}>
-                <input
-                  type="checkbox"
-                  checked={minimizeToTray}
-                  onChange={(e) => setMinimizeToTray(e.target.checked)}
-                />
-                <span>Minimize to tray on close</span>
-              </label>
-            </div>
-
-            <div className="sectionTitle" style={{ marginTop: 16 }}>Update URL</div>
-            <div className="muted">Only change if instructed by support.</div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <input
-                value={updateUrl}
-                onChange={(e) => setUpdateUrl(e.target.value)}
-                placeholder="https://..."
-                style={{ flex: 1 }}
-              />
-            </div>
-
-            <div className="sectionTitle" style={{ marginTop: 16 }}>Diagnostics</div>
-            <pre style={{ fontSize: 11 }}>{JSON.stringify({ 
-              platform: props.coreStatus?.platform, 
-              deviceId: props.coreStatus?.deviceId,
-              agentId: props.coreStatus?.agentId,
-              online: props.coreStatus?.online,
-            }, null, 2)}</pre>
-          </>
-        )}
-      </div>
-
-      {/* Tools Section (Dev only) */}
-      {import.meta.env.DEV && (
-        <div className="card">
-          <div 
-            className="cardHeader" 
-            style={{ cursor: 'pointer' }} 
-            onClick={() => setShowTools(!showTools)}
-          >
-            <strong>Developer Tools</strong>
-            <span className="pill pillBlue">{showTools ? '▼' : '▶'}</span>
+      <Section title={t('settings.folder.title')}>
+        <p className="break-all text-caption text-ink-secondary">{t('settings.folder.current', { path: diagnostics?.workingRoot ?? '—' })}</p>
+        {folderReport && (
+          <div className="flex flex-col gap-2" aria-live="polite">
+            {summary && <p className={cx('text-caption', folderReport.ok ? 'text-ink' : 'text-ink-secondary')}>{summary}</p>}
+            {!folderReport.ok && <InlineNotice tone="warning">{t('settings.folder.notKept', { path: diagnostics?.workingRoot ?? '—' })}</InlineNotice>}
+            {folderReport.problems.map((at) => <InlineNotice key={at} role="alert" tone="danger">{word('settings.folder.problems', at, { free: folderReport.freeGb ?? 0, gb: 100 })}</InlineNotice>)}
+            {folderReport.warnings.map((at) => <InlineNotice key={at} tone="warning">{word('settings.folder.warnings', at)}</InlineNotice>)}
           </div>
+        )}
+        {folderError && <InlineNotice role="alert" tone="danger">{folderError}</InlineNotice>}
+        {folderUnsaid && <InlineNotice tone="warning">{t('settings.folder.unsaid')}</InlineNotice>}
+        <div><Button variant="secondary" onClick={() => { void chooseFolder(); }}>{t('settings.folder.choose')}</Button></div>
+      </Section>
 
-          {showTools && (
-            <>
-              <div className="sectionTitle">UI Testing</div>
-              <div className="row" style={{ marginTop: 8 }}>
-                <button
-                  className="btn"
-                  onClick={async () => {
-                    await api?.ui?.triggerAttentionTest?.({ reason: 'TEST_ATTENTION_MODAL' });
-                  }}
-                  disabled={!api?.ui?.triggerAttentionTest}
-                >
-                  Test Attention Modal
-                </button>
-                <span className="muted">Triggers attention event for testing.</span>
-              </div>
+      <Section title={t('settings.computer.title')}>
+        <Checkbox checked={startAtLogin} onChange={(event) => { void toggleStartAtLogin(event.target.checked); }} label={t('settings.computer.startAtLogin')} />
+        {couldNotSet && <InlineNotice role="alert" tone="warning">{t('settings.computer.couldNotSet')}</InlineNotice>}
+      </Section>
 
-              <div className="sectionTitle" style={{ marginTop: 16 }}>Media Metadata</div>
-              <div className="row" style={{ marginTop: 8 }}>
-                <input 
-                  value={sessionId} 
-                  onChange={(e) => setSessionId(e.target.value)} 
-                  placeholder="sessionId" 
-                  style={{ flex: 1 }} 
-                />
-                <input 
-                  value={rel} 
-                  onChange={(e) => setRel(e.target.value)} 
-                  placeholder="relativePath" 
-                  style={{ flex: 2 }} 
-                />
-                <button className="btn" onClick={getMetadata}>Get</button>
-                <span className="muted">{toolsStatus}</span>
-              </div>
-
-              <div className="row" style={{ marginTop: 8 }}>
-                <select value={rel} onChange={(e) => setRel(e.target.value)} style={{ flex: 1 }}>
-                  <option value="">(select snapshot file)</option>
-                  {files.map((p) => (
-                    <option key={p} value={p}>{p}</option>
-                  ))}
-                </select>
-                <button className="btn" onClick={refreshFiles}>Refresh</button>
-              </div>
-
-              {toolsOut && <pre style={{ fontSize: 11 }}>{JSON.stringify(toolsOut, null, 2)}</pre>}
-            </>
-          )}
-        </div>
-      )}
+      <Section title={t('settings.copying.title')}>
+        <p className="text-caption text-ink-secondary">{t('settings.copying.version', { version: diagnostics?.appVersion ?? coreStatus?.appVersion ?? '—' })} · {t('settings.copying.held', { n: diagnostics?.held ?? 0 })}</p>
+        {diagnostics?.rates.length ? (
+          <dl className="flex flex-col gap-2">
+            <dt className="text-label text-ink-secondary">{t('settings.copying.speeds')}</dt>
+            {diagnostics.rates.map((rate) => (
+              <dd key={rate.volumeId} className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-caption text-ink-secondary" title={rate.volumeId}>{rate.volumeId}</span>
+                <span className="shrink-0 text-caption tabular text-ink">{t('settings.copying.speed', { rate: formatRate(rate.bytesPerSecond) ?? '', date: new Date(rate.atIso).toLocaleDateString() })}</span>
+              </dd>
+            ))}
+          </dl>
+        ) : <p className="text-caption text-ink-secondary">{t('settings.copying.noSpeeds')}</p>}
+      </Section>
     </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-control border border-line bg-surface p-4">
+      <h2 className="text-body font-semibold text-ink">{title}</h2>
+      {children}
+    </section>
   );
 }

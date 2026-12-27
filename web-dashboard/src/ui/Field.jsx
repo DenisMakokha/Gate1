@@ -66,6 +66,11 @@ export const TextInput = forwardRef(
 );
 
 /** A field of several lines */
-export const TextArea = forwardRef(function TextArea({ invalid, className, rows = 4, ...rest }, ref) {
-  return <textarea ref={ref} rows={rows} className={cx(inputClass(invalid), 'h-auto py-2', className)} aria-invalid={invalid || undefined} {...rest} />;
-});
+export const TextArea = forwardRef(
+  /**
+   * @param {import('react').TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean; className?: string }} props
+   */
+  function TextArea({ invalid, className, rows = 4, ...rest }, ref) {
+    return <textarea ref={ref} rows={rows} className={cx(inputClass(invalid), 'h-auto py-2', className)} aria-invalid={invalid || undefined} {...rest} />;
+  },
+);

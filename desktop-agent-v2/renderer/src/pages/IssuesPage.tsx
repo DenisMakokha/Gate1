@@ -1,257 +1,218 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ClipboardList } from 'lucide-react';
+import { Button, EmptyState, Field, InlineNotice, StatusPill, TextArea, TextInput, Timestamp, cx } from '@gate1/ui';
+import { t } from '../messages';
 
+/** An issue as the main process keeps it (core/issueEngine.ts) */
 type Issue = {
   id: string;
   createdAtIso: string;
   severity: 'info' | 'warning' | 'error';
   code: string;
   message: string;
-  data?: any;
+  data?: { clipName?: string; clipPath?: string; notes?: string; [key: string]: unknown } | null;
   acknowledged: boolean;
   acknowledgedAtIso?: string;
 };
 
-type Props = {
-  coreStatus?: any;
-  uiState?: any;
-};
+/** What a person can say is wrong with a clip; the words are the window's */
+const KINDS = ['VIDEO_CORRUPT', 'AUDIO_MISSING', 'FOCUS_EXPOSURE', 'SHAKY', 'WRONG_CLIP', 'OTHER'];
 
-const issueOptions = [
-  { code: 'VIDEO_CORRUPT', label: "Video corrupt / won't play" },
-  { code: 'AUDIO_MISSING', label: 'No audio / bad audio' },
-  { code: 'FOCUS_EXPOSURE', label: 'Focus / exposure issue' },
-  { code: 'SHAKY', label: 'Shaky / unusable' },
-  { code: 'WRONG_CLIP', label: 'Wrong clip / wrong card' },
-  { code: 'OTHER', label: 'Other...' },
-];
+const toneOf = (severity: Issue['severity']) => (severity === 'error' ? 'danger' : severity === 'warning' ? 'warning' : 'neutral');
+/** Whether an issue is one a person reported, and so has a kind among the five and "something else" */
+const isReport = (issue: Issue) => KINDS.includes(issue.code);
 
-function fmtEat(iso: string | undefined) {
-  if (!iso) return '-';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${new Intl.DateTimeFormat('en-KE', {
-    timeZone: 'Africa/Nairobi',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d)} EAT`;
-}
-
-export function IssuesPage(props: Props) {
-  const api = window.gate1;
+/**
+ * Issues (docs/upgrade/04-editor-agent.md, section 10; 08, section 8.2): what a person found wrong
+ * with a clip, and what Gate 1 found while copying, each until someone has looked at it. The work
+ * of keeping them is the main process's (core/issueEngine.ts); this reports, lists and marks as
+ * reviewed.
+ */
+export function IssuesPage({ uiState }: { uiState?: any }) {
+  const api = window.gate1!;
+  const bridge = api.issues;
   const [issues, setIssues] = useState<Issue[]>([]);
-  
-  // Report form state
+  const [couldNotRead, setCouldNotRead] = useState(false);
   const [clipName, setClipName] = useState('');
-  const [issueType, setIssueType] = useState('');
+  const [kind, setKind] = useState('');
   const [notes, setNotes] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notReviewed, setNotReviewed] = useState<string | null>(null);
 
-  // Get current clip from context if available
-  const ctx = props.uiState?.context ?? null;
-  const activeClip = ctx?.issuePrompt?.clipName || ctx?.currentClip || '';
-  const activeClipPath = ctx?.issuePrompt?.clipPath || ctx?.currentClipPath || '';
-
-  // Auto-fill clip name from context
-  useEffect(() => {
-    if (activeClip && !clipName) {
-      setClipName(activeClip);
-    }
-  }, [activeClip]);
-
-  const refresh = async () => {
-    if (!api?.issues) return;
-    setIssues(await api.issues.list());
-  };
+  // The clip that is open, when the main process says of one: the report starts from it
+  const context = uiState?.context ?? null;
+  const openClip = context?.issuePrompt?.clipName || context?.currentClip || '';
+  const openClipPath = context?.issuePrompt?.clipPath || context?.currentClipPath || '';
 
   useEffect(() => {
-    void refresh();
-    if (!api?.issues) return;
-    const u = api.issues.onUpdated((list: any[]) => setIssues(list as any));
-    return () => {
-      try { u(); } catch { /* ignore */ }
-    };
-  }, []);
+    if (!clipName) setClipName(openClip);
+  }, [openClip, clipName]);
 
-  const submitIssue = async () => {
-    if (!issueType) {
-      await api?.ui?.toast?.({ kind: 'warning', title: 'Select issue type' });
-      return;
-    }
-    if (issueType === 'OTHER' && !notes.trim()) {
-      await api?.ui?.toast?.({ kind: 'warning', title: 'Please describe the issue' });
-      return;
-    }
+  const read = async () => {
+    if (!bridge) return;
 
-    setSubmitting(true);
     try {
-      const picked = issueOptions.find((x) => x.code === issueType);
-      const clipLabel = clipName ? ` [Clip: ${clipName}]` : '';
-      const notesLabel = notes.trim() ? ` — ${notes.trim()}` : '';
-      const message = `${picked?.label ?? issueType}${clipLabel}${notesLabel}`;
-
-      await api?.issues?.report?.({
-        severity: 'warning',
-        code: issueType,
-        message,
-        data: {
-          clipName: clipName || undefined,
-          clipPath: activeClipPath || undefined,
-          notes: notes.trim() || undefined,
-        },
-      });
-
-      await api?.ui?.toast?.({ kind: 'success', title: 'Issue reported', message: 'Saved for QA review.' });
-      
-      // Reset form
-      setClipName('');
-      setIssueType('');
-      setNotes('');
-      
-      // Refresh list
-      await refresh();
-    } catch (err: any) {
-      await api?.ui?.toast?.({ kind: 'error', title: 'Failed to report', message: err?.message ?? 'unknown' });
-    } finally {
-      setSubmitting(false);
+      setIssues(await bridge.list());
+      setCouldNotRead(false);
+    } catch {
+      setCouldNotRead(true);
     }
   };
 
-  const canReport = !!api?.issues?.report;
-  const hasActiveClip = !!activeClip;
+  useEffect(() => {
+    void read();
+    const unsub = bridge?.onUpdated((list: Issue[]) => setIssues(list));
+
+    return () => { unsub?.(); };
+  }, [bridge]);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProblem(null);
+
+    if (!kind) {
+      setProblem(t('issues.report.kindRequired'));
+
+      return;
+    }
+    if (kind === 'OTHER' && !notes.trim()) {
+      setProblem(t('issues.report.notesRequired'));
+
+      return;
+    }
+
+    setSending(true);
+
+    try {
+      const label = t(`issues.report.kinds.${kind}`);
+      const clip = clipName.trim();
+
+      await bridge!.report!({
+        severity: 'warning',
+        code: kind,
+        message: [label, clip ? `[Clip: ${clip}]` : '', notes.trim() ? `— ${notes.trim()}` : ''].filter(Boolean).join(' '),
+        data: { clipName: clip || undefined, clipPath: openClipPath || undefined, notes: notes.trim() || undefined },
+      });
+      await api.ui?.toast?.({ kind: 'success', title: t('issues.report.sent') });
+      setClipName('');
+      setKind('');
+      setNotes('');
+      await read();
+    } catch {
+      await api.ui?.toast?.({ kind: 'error', title: t('issues.report.notSent') });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const review = async (issue: Issue) => {
+    setNotReviewed(null);
+
+    try {
+      if (await bridge!.ack({ id: issue.id })) await read();
+      else setNotReviewed(issue.id);
+    } catch {
+      setNotReviewed(issue.id);
+    }
+  };
+
+  const open = issues.filter((issue) => !issue.acknowledged);
+  const reviewed = issues.filter((issue) => issue.acknowledged);
+  const canReport = Boolean(bridge?.report);
 
   return (
-    <div className="page">
-      {/* Report Issue Section */}
-      <div className="card">
-        <div className="cardHeader">
-          <strong>Report an Issue</strong>
-          {hasActiveClip && <span className="pill pillBlue">Clip detected</span>}
-        </div>
+    <div className="flex flex-col gap-4 p-4">
+      <header className="flex flex-col gap-0.5">
+        <h1 className="text-title text-ink">{t('issues.title')}</h1>
+        <p className="text-caption text-ink-secondary">{t('issues.intro')}</p>
+      </header>
 
-        {canReport ? (
-          <>
-            {/* Clip Input */}
-            <div style={{ marginTop: 12 }}>
-              <div className="muted" style={{ marginBottom: 4, fontSize: 11 }}>Clip name</div>
-              <input
-                value={clipName}
-                onChange={(e) => setClipName(e.target.value)}
-                placeholder="e.g. A001_C003_0101AB"
-                style={{ width: '100%' }}
-                className={hasActiveClip && clipName === activeClip ? 'inputHighlight' : ''}
-              />
-              {hasActiveClip && clipName === activeClip && (
-                <div className="muted" style={{ fontSize: 10, marginTop: 2, color: '#3b82f6' }}>
-                  Auto-detected from current playback
-                </div>
-              )}
-            </div>
+      {couldNotRead && <InlineNotice role="alert" tone="danger">{t('issues.couldNotRead')}</InlineNotice>}
 
-            {/* Issue Type */}
-            <div style={{ marginTop: 10 }}>
-              <div className="muted" style={{ marginBottom: 4, fontSize: 11 }}>Issue type</div>
-              <div className="issueGrid">
-                {issueOptions.map((opt) => (
+      {canReport ? (
+        <form onSubmit={(event) => { void submit(event); }} noValidate aria-busy={sending} className="flex flex-col gap-3 rounded-control border border-line bg-surface p-4">
+          <h2 className="text-body font-semibold text-ink">{t('issues.report.title')}</h2>
+
+          <Field id="issue-clip" label={t('issues.report.clip')} help={clipName && clipName === openClip ? t('issues.report.detected') : t('issues.report.clipHelp')}>
+            {(input) => <TextInput {...input} value={clipName} onChange={(event) => setClipName(event.target.value)} placeholder="A001_C003_0101AB" autoComplete="off" spellCheck={false} />}
+          </Field>
+
+          <Field id="issue-kind" label={t('issues.report.kind')} error={problem === t('issues.report.kindRequired') ? problem : undefined} forceError={problem === t('issues.report.kindRequired')}>
+            {() => (
+              <div className="grid grid-cols-2 gap-2">
+                {KINDS.map((code) => (
                   <button
-                    key={opt.code}
-                    className={`issueBtn ${issueType === opt.code ? 'issueBtnActive' : ''}`}
-                    onClick={() => setIssueType(opt.code)}
+                    key={code}
+                    type="button"
+                    aria-pressed={kind === code}
+                    className={cx(
+                      'min-h-10 rounded-control border px-3 py-2 text-left text-caption transition-colors duration-press motion-reduce:transition-none',
+                      kind === code ? 'border-primary bg-primary-soft font-semibold text-primary' : 'border-line-strong bg-surface text-ink hover:bg-canvas',
+                    )}
+                    onClick={() => { setKind(code); setProblem(null); }}
                   >
-                    {opt.label}
+                    {t(`issues.report.kinds.${code}`)}
                   </button>
                 ))}
               </div>
-            </div>
+            )}
+          </Field>
 
-            {/* Notes */}
-            <div style={{ marginTop: 10 }}>
-              <div className="muted" style={{ marginBottom: 4, fontSize: 11 }}>
-                Notes {issueType === 'OTHER' ? '(required)' : '(optional)'}
-              </div>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Additional details about the issue..."
-                rows={2}
-                style={{ width: '100%', resize: 'vertical' }}
-              />
-            </div>
+          <Field id="issue-notes" label={t('issues.report.notes')} help={problem ? undefined : kind === 'OTHER' ? t('issues.report.notesRequired') : t('issues.report.notesHelp')} error={problem === t('issues.report.notesRequired') ? problem : undefined} forceError={problem === t('issues.report.notesRequired')}>
+            {(input) => <TextArea {...input} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />}
+          </Field>
 
-            {/* Submit */}
-            <div style={{ marginTop: 12 }}>
-              <button 
-                className="btn btnPrimary" 
-                onClick={submitIssue}
-                disabled={submitting || !issueType}
-                style={{ width: '100%' }}
-              >
-                {submitting ? 'Submitting…' : 'Submit Issue'}
-              </button>
-            </div>
-          </>
+          <div><Button type="submit" variant="primary" busy={sending} busyLabel={t('issues.report.sending')}>{t('issues.report.submit')}</Button></div>
+        </form>
+      ) : null}
+
+      <section className="flex flex-col gap-3 rounded-control border border-line bg-surface p-4" aria-live="polite">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-body font-semibold text-ink">{t('issues.list.title')}</h2>
+          <span className="text-caption text-ink-secondary">{open.length ? t('issues.list.open', { n: open.length }) : null}</span>
+        </div>
+
+        {notReviewed && <InlineNotice role="alert" tone="warning">{t('issues.list.reviewFailed')}</InlineNotice>}
+
+        {issues.length === 0 ? (
+          <EmptyState icon={ClipboardList} title={t('issues.empty.title')}>
+            {t('issues.empty.text')}
+          </EmptyState>
         ) : (
-          <div className="emptyState" style={{ padding: '16px' }}>
-            <div className="emptyStateMsg">Issue reporting not available</div>
-          </div>
+          <ul className="flex flex-col gap-3">
+            {open.map((issue) => <IssueRow key={issue.id} issue={issue} onReview={() => { void review(issue); }} />)}
+            {reviewed.map((issue) => <IssueRow key={issue.id} issue={issue} />)}
+          </ul>
         )}
-      </div>
 
-      {/* Issues List */}
-      <div className="card">
-        <div className="cardHeader">
-          <strong>Reported Issues</strong>
-          <div className="row" style={{ gap: 8 }}>
-            <span className="pill pillNeutral">{issues.length}</span>
-            <button className="btn" onClick={refresh}>Refresh</button>
-          </div>
-        </div>
-
-        <div className="list" style={{ marginTop: 8 }}>
-          {issues.length === 0 ? (
-            <div className="emptyState" style={{ padding: '16px' }}>
-              <div className="emptyStateMsg">No issues reported yet</div>
-            </div>
-          ) : null}
-          {issues.map((it) => {
-            const isHighlighted = it.data?.clipName && clipName && it.data.clipName === clipName;
-            return (
-              <div 
-                key={it.id} 
-                className={`listRow ${isHighlighted ? 'listRowHighlight' : ''}`}
-                style={isHighlighted ? { background: '#eff6ff', borderLeft: '3px solid #3b82f6' } : {}}
-              >
-                <div className="listMain">
-                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <div>
-                      <span className={`pill ${it.severity === 'error' ? 'pillRed' : it.severity === 'warning' ? 'pillWarn' : 'pillNeutral'}`} style={{ marginRight: 6 }}>
-                        {it.code}
-                      </span>
-                      {it.data?.clipName && (
-                        <span className="pill pillBlue" style={{ fontSize: 10 }}>{it.data.clipName}</span>
-                      )}
-                    </div>
-                    <span className="muted" style={{ fontSize: 10 }}>{fmtEat(it.createdAtIso)}</span>
-                  </div>
-                  <div style={{ marginTop: 6, fontSize: 12 }}>{it.message}</div>
-                  {it.data?.notes && (
-                    <div className="muted" style={{ marginTop: 4, fontSize: 11, fontStyle: 'italic' }}>
-                      "{it.data.notes}"
-                    </div>
-                  )}
-                  <div style={{ marginTop: 6 }}>
-                    <span className={`pill ${it.acknowledged ? 'pillOk' : 'pillWarn'}`} style={{ fontSize: 10 }}>
-                      {it.acknowledged ? `Reviewed ${fmtEat(it.acknowledgedAtIso)}` : 'Open'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        <div><Button size="sm" variant="quiet" onClick={() => { void read(); }}>{t('issues.list.refresh')}</Button></div>
+      </section>
     </div>
+  );
+}
+
+/** One issue: what and where, when, and the way to say it has been looked at */
+function IssueRow({ issue, onReview }: { issue: Issue; onReview?: () => void }) {
+  const clip = issue.data?.clipName;
+  const found = !isReport(issue);
+
+  return (
+    <li className={cx('flex flex-col gap-2 rounded-control border p-3', issue.acknowledged ? 'border-line bg-canvas' : 'border-line-strong bg-surface')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusPill tone={toneOf(issue.severity)}>{found ? issue.code : t(`issues.report.kinds.${issue.code}`)}</StatusPill>
+        {found && <span className="text-caption text-ink-secondary">{t('issues.byAgent')}</span>}
+        {clip && <span className="truncate font-mono text-caption text-ink">{clip}</span>}
+        <Timestamp value={issue.createdAtIso} live={!issue.acknowledged} className="ml-auto" />
+      </div>
+      {/* A report's message repeats its kind and clip, which are already on the row: its notes are what it adds */}
+      {found && <p className="break-words text-caption text-ink">{issue.message}</p>}
+      {issue.data?.notes && <p className="text-caption text-ink-secondary italic">“{issue.data.notes}”</p>}
+      <div>
+        {issue.acknowledged
+          ? <span className="text-caption text-success">{t('issues.list.reviewed', { time: new Date(issue.acknowledgedAtIso ?? issue.createdAtIso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</span>
+          : <Button size="sm" variant="secondary" onClick={onReview}>{t('issues.list.markReviewed')}</Button>}
+      </div>
+    </li>
   );
 }

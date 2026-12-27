@@ -114,10 +114,17 @@ const gate1 = {
     onRelinked: (handler: (card: any) => void) => on('card:relinked', handler),
     onUnreadable: (handler: (card: any) => void) => on('card:unreadable', handler),
   },
+  // Settings (04, section 10): the folder for copies, and start at login
+  settings: {
+    setWorkingFolder: (payload: { folder: string }) => ipcRenderer.invoke('settings:set-working-folder', payload) as Promise<any>,
+    setStartAtLogin: (payload: { enabled: boolean }) => ipcRenderer.invoke('settings:set-start-at-login', payload) as Promise<any>,
+    signOut: () => ipcRenderer.invoke('auth:logout') as Promise<any>,
+  },
   // Copy sessions (core/ingest): what copying a card would be, and saying to start, wait, go on or stop
   ingest: {
     plan: (payload: { mountPoint: string }) => ipcRenderer.invoke('ingest:plan', payload) as Promise<any>,
     status: () => ipcRenderer.invoke('ingest:status') as Promise<any>,
+    diagnostics: () => ipcRenderer.invoke('ingest:diagnostics') as Promise<any>,
     start: (payload: { mountPoint: string }) => ipcRenderer.invoke('ingest:start', payload) as Promise<any>,
     pause: () => ipcRenderer.invoke('ingest:pause') as Promise<boolean>,
     resume: (payload: { mountPoint: string }) => ipcRenderer.invoke('ingest:resume', payload) as Promise<any>,

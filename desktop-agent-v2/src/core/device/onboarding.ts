@@ -196,6 +196,25 @@ export async function joinServer(
   return { folder, enrolment, device };
 }
 
+export type FolderChange = { folder: WorkingFolderReport; kept: boolean; said: boolean };
+
+/**
+ * The folder for copies changed from Settings (04, section 10). It is looked at as the first run
+ * looked at it, and kept only when nothing is the matter with it. The server is told with the
+ * device, which is where it keeps the disk's kind and encryption; `said` is false when it could
+ * not be, and the folder is kept all the same.
+ */
+export async function changeWorkingFolder(deps: OnboardingDeps, workingFolder: string, look: typeof createFolder = createFolder): Promise<FolderChange> {
+  const folder = await look(deps, workingFolder);
+
+  if (!folder.ok) return { folder, kept: false, said: false };
+
+  deps.settings.set({ ...deps.settings.get(), workingRoot: workingFolder });
+  const enrolment = await askAgain(deps, describeDevice(deps, { name: '', workingFolder, folder }));
+
+  return { folder, kept: true, said: enrolment.state === 'approved' || enrolment.state === 'pending' };
+}
+
 /**
  * While an administrator has not said yes: the same request again, which is how a device is
  * approved (core/device/enrolment.ts).

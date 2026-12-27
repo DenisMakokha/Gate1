@@ -452,6 +452,14 @@ export class Ingest extends EventEmitter {
     await this.closing;
   }
 
+  /** What Settings shows of copying (04, section 10): the speed measured on each card, as the person can check a reader by it. */
+  diagnostics(): { rates: Array<{ volumeId: string; bytesPerSecond: number; atIso: string }>; workingRoot: string | null } {
+    return {
+      rates: Object.entries(this.rates).map(([volumeId, rate]) => ({ volumeId, bytesPerSecond: rate.bytesPerSecond, atIso: rate.atIso })),
+      workingRoot: this.deps.workingRoot() ?? null,
+    };
+  }
+
   /** The copy as the window shows it: the last one if none is under way. */
   view(): IngestView | null {
     const record = this.record;

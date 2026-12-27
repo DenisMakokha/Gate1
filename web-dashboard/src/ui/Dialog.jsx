@@ -11,6 +11,16 @@ const focusable = 'button:not([disabled]), [href], input:not([disabled]), select
  * A decision that must be made now.
  * The title says the decision, the body says what happens, and each button names its outcome
  * ("Clear card", "Keep clips"). It takes the focus when it opens and gives it back when it closes.
+ *
+ * @param {{
+ *   open?: boolean;
+ *   title?: import('react').ReactNode;
+ *   children?: import('react').ReactNode;
+ *   actions?: Array<{ label: import('react').ReactNode; variant?: 'primary' | 'secondary' | 'quiet' | 'danger'; busy?: boolean; busyLabel?: string; onClick?: () => void }>;
+ *   onClose?: () => void;
+ *   className?: string;
+ *   width?: string;
+ * }} props
  */
 export function Dialog({ open, title, children, actions = [], onClose, className, width = 'max-w-md' }) {
   const panel = useRef(null);

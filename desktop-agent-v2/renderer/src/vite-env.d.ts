@@ -36,10 +36,18 @@ declare global {
         onRelinked: (handler: (card: any) => void) => () => void;
         onUnreadable: (handler: (card: any) => void) => () => void;
       };
+      /** Settings (04, section 10) */
+      settings?: {
+        /** Answers the folder as it was looked at, whether it was kept, and whether the server was told (core/device/onboarding.ts) */
+        setWorkingFolder: (payload: { folder: string }) => Promise<{ ok: true; folder: import('./onboarding/types').FolderReport; kept: boolean; said: boolean } | { ok: false; message: string }>;
+        setStartAtLogin: (payload: { enabled: boolean }) => Promise<{ ok: boolean; reason?: string }>;
+        signOut: () => Promise<any>;
+      };
       /** Copy sessions (core/ingest); an IngestView as session.ts there says it */
       ingest?: {
         plan: (payload: { mountPoint: string }) => Promise<{ files: number; bytes: number; unreadable: number; skipped: string[]; estimateSeconds: number | null }>;
         status: () => Promise<any>;
+        diagnostics: () => Promise<{ rates: Array<{ volumeId: string; bytesPerSecond: number; atIso: string }>; workingRoot: string | null; held: number; reportsWaiting: number; appVersion: string }>;
         start: (payload: { mountPoint: string }) => Promise<any>;
         pause: () => Promise<boolean>;
         resume: (payload: { mountPoint: string }) => Promise<any>;

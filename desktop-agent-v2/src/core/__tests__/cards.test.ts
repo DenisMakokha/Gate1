@@ -250,6 +250,19 @@ describe('cards on this computer', () => {
     expect(cards.all()).toEqual([]);
   });
 
+  it('follows the server on a card cleared here, and on one with a file still on it', async () => {
+    const { cards, events, come } = plugged({ server: { seen: { status: 'known', card: { ...known, card_status: 'copied' }, open_session: null } } });
+
+    come(sd014);
+    await settled();
+    events.length = 0;
+
+    expect(cards.cleared(known.id, 0)?.card?.card_status).toBe('cleared');
+    expect(events).toEqual([['seen', expect.objectContaining({ card: expect.objectContaining({ card_status: 'cleared' }) })]]);
+    expect(cards.cleared(known.id, 1)?.card?.card_status).toBe('clear_ready');
+    expect(cards.cleared(99, 0)).toBeNull();
+  });
+
   it('says a card is lost when the person says so', async () => {
     const { cards, calls, come } = plugged({ server: { seen: { status: 'known', card: known, open_session: null } } });
 

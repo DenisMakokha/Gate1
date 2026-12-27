@@ -10,7 +10,9 @@ const shapes = {
   button: 'h-[var(--control-height)] w-24 rounded-control',
 };
 
-/** The shape of the content while it loads. Never a spinner on a whole page. */
+/** The shape of the content while it loads. Never a spinner on a whole page.
+ * @param {{ kind?: 'text' | 'title' | 'circle' | 'card' | 'button'; width?: string | number; className?: string; style?: import('react').CSSProperties }} props
+ */
 export function Skeleton({ kind = 'text', width, className, style }) {
   return (
     <div

@@ -12,10 +12,14 @@ async function start() {
   if (import.meta.env.DEV) {
     const params = new URLSearchParams(window.location.search);
 
-    if (params.has('preview')) {
+    if (params.has('preview') && params.has('step')) {
       const { installPreview } = await import('./dev/previewBridge');
 
       installPreview(params);
+    } else if (params.has('preview')) {
+      const { installTodayPreview } = await import('./dev/previewToday');
+
+      installTodayPreview(params);
     }
   }
 

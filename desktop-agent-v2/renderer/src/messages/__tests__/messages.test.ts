@@ -18,6 +18,16 @@ describe('the agent\'s words', () => {
     expect(list('onboarding.no.such.words')).toEqual([]);
   });
 
+  it('count in English: one clip, two clips, with the number in place of #', () => {
+    expect(t('today.card.plan', { clips: 1, size: '4.0 GB' })).toBe('1 clip · 4.0 GB');
+    expect(t('today.card.plan', { clips: 12, size: '58.3 GB' })).toBe('12 clips · 58.3 GB');
+    expect(t('today.card.doneSomeText', { failed: 1 })).toBe('1 clip was not copied. Look at Issues, and do not clear the card.');
+    expect(t('today.card.doneSomeText', { failed: 3 })).toBe('3 clips were not copied. Look at Issues, and do not clear the card.');
+    // A number nothing was given for is the plural, and a name inside the chosen form is filled
+    expect(t('today.card.clearedText', { n: 0 })).toBe('0 clips cleared from the card. It can go back to the camera.');
+    expect(t('today.card.cleared', { label: 'SD-014' })).toBe('You can now remove SD-014.');
+  });
+
   it('list what was written as a list, in that order', () => {
     expect(list('onboarding.steps')).toEqual(['Welcome', 'Server', 'Sign in', 'Folder', 'This computer']);
     expect(list<{ title: string }>('onboarding.welcome.lines').map((line) => line.title)).toEqual(['Cards in.', 'Cards back.', 'Clips named.']);

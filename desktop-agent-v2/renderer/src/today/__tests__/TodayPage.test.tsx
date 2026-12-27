@@ -1,0 +1,270 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ClearedPanel, TodayPage } from '../TodayPage';
+import type { useToday } from '../useToday';
+import type { Card, ClearCheck, ClearResult, IngestView, Plan, Seen } from '../types';
+
+afterEach(cleanup);
+
+type Today = ReturnType<typeof useToday>;
+
+const MOUNT = '/Volumes/SD-014';
+const drive = { id: '4E3A-1B2C:63986471936', label: 'SD-014', mountPoint: MOUNT, fileSystem: 'fat32', sizeBytes: 63986471936, freeBytes: 12000000000, removable: true, bus: 'sd', device: 'disk4s1', serial: null };
+const card: Card = { id: 31, label: 'SD-014', card_status: 'received', camera_number: 14, volume_id: drive.id, capacity_bytes: 63986471936, last_seen_at: null, last_editor: null, current_event_id: 7 };
+const sighting = { volume_id: drive.id, label: 'SD-014', capacity_bytes: 63986471936, free_bytes: 12000000000, mount: MOUNT, filesystem: 'fat32' };
+const plan: Plan = { files: 12, bytes: 62_616_964_910, unreadable: 0, skipped: [], estimateSeconds: 600 };
+
+function seen(status: Card['card_status'] = 'received'): Seen {
+  const known: Card = { ...card, card_status: status };
+
+  return { drive, sighting, card: known, answer: { status: 'known', card: known, open_session: null } };
+}
+
+function view(state: IngestView['state'], over: Partial<IngestView> = {}): IngestView {
+  return { sessionId: 88, cardId: 31, cardLabel: 'SD-014', volumeId: drive.id, mountPoint: MOUNT, eventName: 'Nairobi 2027', state, files: 12, bytesTotal: plan.bytes, bytesDone: plan.bytes, filesVerified: 12, filesFailed: 0, current: null, rateBytesPerSecond: 104_000_000, unsaid: 0, ...over };
+}
+
+const clean: Extract<NonNullable<IngestView['outcome']>, { kind: 'finished' }> = { kind: 'finished', state: 'completed', saidToServer: true, verified: 12, failed: [], seconds: 600 };
+const finished = (over: Partial<IngestView> = {}) => view('done', { outcome: clean, ...over });
+const files = Array.from({ length: 12 }, (_, at) => ({ mediaId: `MED-${at}`, path: `DCIM/100MEDIA/FILE00${at}.MP4`, size: 5_218_080_000 }));
+const ok: ClearCheck = { ok: true, card: { id: 31, label: 'SD-014' }, files };
+const copied = seen('copied');
+
+/** Today's state as the hook would hold it, with the person's words as spies */
+function today(over: Partial<Today> = {}): Today {
+  return {
+    cards: [], unreadable: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 12, waiting: 0,
+    start: vi.fn(async () => undefined), name: vi.fn(async () => undefined), relink: vi.fn(async () => undefined), pause: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined),
+    checkClear: vi.fn(async () => undefined), clearCard: vi.fn(async () => undefined), askAgain: vi.fn(async () => undefined), dismissNotice: vi.fn(), dismissCleared: vi.fn(),
+    ...over,
+  };
+}
+
+/** A card copied clean whose clear the server allows */
+const clearable = (over: Partial<Today> = {}) => today({ cards: [copied], ingest: finished(), clear: { [MOUNT]: ok }, ...over });
+
+describe('Today', () => {
+  it('says the day is caught up when there is no card and nothing under way', () => {
+    render(<TodayPage today={today()} meeting="Nairobi 2027" />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Today');
+    expect(screen.getByText('Meeting: Nairobi 2027')).toBeInTheDocument();
+    expect(screen.getByText('All caught up.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy all' })).not.toBeInTheDocument();
+  });
+
+  it('shows a known card with what copying it would be, and Copy all starts it', async () => {
+    const state = today({ cards: [seen()], plans: { [MOUNT]: plan } });
+
+    render(<TodayPage today={state} meeting={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy all' }));
+
+    expect(screen.getByText('12 clips · 58.3 GB')).toBeInTheDocument();
+    expect(screen.getByText('Takes about 10 minutes')).toBeInTheDocument();
+    await waitFor(() => expect(state.start).toHaveBeenCalledWith(MOUNT));
+  });
+
+  it('says a card is being read, and that the server could not be asked, in the window’s words', () => {
+    const unanswered: Seen = { drive, sighting, card: null, answer: { status: 'unanswered', message: 'connect ECONNREFUSED 10.0.0.5:443' } };
+
+    render(<TodayPage today={today({ cards: [seen()], plans: { [MOUNT]: 'reading' } })} meeting={null} />);
+    expect(screen.getByText('Reading the card…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy all' })).not.toBeInTheDocument();
+
+    cleanup();
+    render(<TodayPage today={today({ cards: [unanswered] })} meeting={null} />);
+    expect(screen.getByText('The server cannot be reached. Try again when it answers.')).toBeInTheDocument();
+    expect(screen.queryByText('connect ECONNREFUSED 10.0.0.5:443')).not.toBeInTheDocument();
+  });
+
+  it('names the clips that could not be read, on an empty card and on a full one', () => {
+    const empty: Plan = { ...plan, files: 0, bytes: 0, unreadable: 2 };
+    const full: Plan = { ...plan, files: 3, bytes: 400 * 1024 ** 3, unreadable: 1 };
+    const { rerender } = render(<TodayPage today={today({ cards: [seen()], plans: { [MOUNT]: empty } })} meeting={null} />);
+
+    expect(screen.getByText('There are no clips on this card. 2 could not be read.')).toBeInTheDocument();
+
+    rerender(<TodayPage today={today({ cards: [seen()], plans: { [MOUNT]: full } })} meeting={null} />);
+    expect(screen.getByText('3 clips · 400.0 GB')).toBeInTheDocument();
+    expect(screen.getByText('1 could not be read', { selector: 'p' })).toHaveClass('text-warning');
+  });
+
+  it('under way: how far, how fast, how long, and the person’s two words', async () => {
+    const half = 26_304_312_672;
+    const state = today({ cards: [seen('copying')], ingest: view('copying', { bytesDone: half, filesVerified: 5, current: { path: 'DCIM/100MEDIA/FILE0006.MP4', bytesDone: 1_000_000_000, bytesTotal: 5_218_080_000 } }) });
+
+    render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByText('Copying SD-014')).toBeInTheDocument();
+    expect(screen.getByText('5 of 12 verified')).toBeInTheDocument();
+    expect(screen.getByText('24.5 GB of 58.3 GB')).toBeInTheDocument();
+    expect(screen.getByText('Copying FILE0006.MP4')).toBeInTheDocument();
+    expect(screen.getByText('99 MB a second · about 6 minutes left')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '5 of 12 verified' })).toHaveAttribute('aria-valuetext', '24.5 GB of 58.3 GB');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(state.pause).toHaveBeenCalledTimes(1));
+    expect(state.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('taken out: says to put it back, offers no way to go on, and still offers to stop', () => {
+    const paused = view('paused', { pausedReason: 'card-removed', bytesDone: 26_304_312_672, filesVerified: 5, rateBytesPerSecond: null });
+
+    render(<TodayPage today={today({ cards: [seen('copying')], ingest: paused })} meeting={null} />);
+
+    expect(screen.getByText('SD-014 was taken out')).toBeInTheDocument();
+    expect(screen.getByText('Put it back in and the copy goes on by itself. 5 of 12 clips are safe on this computer.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go on' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+  });
+
+  it('paused for want of room, or by the person: the way on is offered', async () => {
+    const state = today({ cards: [seen('copying')], ingest: view('paused', { pausedReason: 'no-room', bytesDone: 26_304_312_672, filesVerified: 5, rateBytesPerSecond: null }) });
+    const { rerender } = render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByText('The disk has no room for the rest of this card. Make room, then go on.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
+    await waitFor(() => expect(state.resume).toHaveBeenCalledWith(MOUNT));
+
+    rerender(<TodayPage today={today({ cards: [seen('copying')], ingest: view('paused', { pausedReason: 'person', bytesDone: 1, filesVerified: 1, rateBytesPerSecond: null }) })} meeting={null} />);
+    expect(screen.getAllByText('Paused')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Go on' })).toBeInTheDocument();
+  });
+
+  it('finished clean, with the server’s word that the card may be cleared: that is what leads', () => {
+    render(<TodayPage today={clearable()} meeting={null} />);
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('SD-014 can go back to the camera');
+    expect(screen.getByText('Every clip on it is safe on this computer. Clearing removes them from the card.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Clear card' })).toHaveLength(1);
+  });
+
+  it('the clear is asked for, never done by one press', async () => {
+    const state = clearable();
+
+    render(<TodayPage today={state} meeting={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear card' }));
+
+    const asking = screen.getByRole('dialog', { name: 'Clear SD-014?' });
+
+    expect(within(asking).getByText('The 12 clips on SD-014 will be deleted from the card. They stay on this computer and go to the server as usual. Nothing else on the card is touched.')).toBeInTheDocument();
+    expect(state.clearCard).not.toHaveBeenCalled();
+
+    fireEvent.click(within(asking).getByRole('button', { name: 'Keep the clips' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.clearCard).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear card' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Clear SD-014?' })).getByRole('button', { name: 'Clear card' }));
+    await waitFor(() => expect(state.clearCard).toHaveBeenCalledWith(MOUNT));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('what stands in the way of clearing is named, file by file, and may be asked again', async () => {
+    const blocked: ClearCheck = { ok: false, reason: 'not-ready', message: 'Not every clip has a verified copy.', blocked: [{ media_id: 'MED-3', path: 'DCIM/100MEDIA/FILE0004.MP4', reason: 'copy_failed' }, { media_id: 'MED-7', path: null, reason: 'not_on_this_computer' }] };
+    const state = clearable({ clear: { [MOUNT]: blocked } });
+
+    render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('12 of 12 verified');
+    expect(screen.getByText('2 clips are not ready: the copy failed, not on this computer.')).toBeInTheDocument();
+    expect(screen.getByText('FILE0004.MP4 · the copy failed')).toBeInTheDocument();
+    expect(screen.getByText('not on this computer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear card' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(state.checkClear).toHaveBeenCalledWith(MOUNT));
+  });
+
+  it('a card taken out before it could be cleared: put it back', () => {
+    const gone: ClearCheck = { ok: false, reason: 'unknown-card', message: 'The card is not in.' };
+
+    render(<TodayPage today={clearable({ clear: { [MOUNT]: gone } })} meeting={null} />);
+
+    expect(screen.getByText('Put SD-014 back in to clear it.')).toBeInTheDocument();
+  });
+
+  it('a copy with files that failed: which, and never a clear', () => {
+    const failed = [{ media_id: 'MED-3', path: 'DCIM/100MEDIA/FILE0004.MP4', reason: 'copy_failed', error: 'EIO' }, { media_id: 'MED-7', path: 'DCIM/100MEDIA/FILE0008.MP4', reason: 'copy_failed', error: 'EIO' }];
+    const partial = view('done', { filesVerified: 10, filesFailed: 2, outcome: { kind: 'finished', state: 'partial', saidToServer: true, verified: 10, failed, seconds: 600 } });
+
+    render(<TodayPage today={today({ cards: [copied], ingest: partial })} meeting={null} />);
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('10 of 12 verified');
+    expect(screen.getByText('2 clips were not copied. Look at Issues, and do not clear the card.')).toBeInTheDocument();
+    expect(screen.getByText('FILE0004.MP4 could not be copied')).toBeInTheDocument();
+    expect(screen.getByText('FILE0008.MP4 could not be copied')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear card' })).not.toBeInTheDocument();
+  });
+
+  it('stopped: what is safe is said, and the card can be copied again from its own panel', async () => {
+    const stopped = view('done', { filesVerified: 5, outcome: { kind: 'cancelled', saidToServer: true, verified: 5 } });
+    const state = today({ cards: [seen()], plans: { [MOUNT]: plan }, ingest: stopped });
+
+    render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText('5 clips are on this computer. The card can be copied again any time.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy all' }));
+    await waitFor(() => expect(state.start).toHaveBeenCalledWith(MOUNT));
+  });
+
+  it('cleared: the clean ending, the way to put it away, and a card that says it is empty', () => {
+    const result: ClearResult = { ok: true, card: { id: 31, label: 'SD-014' }, deleted: files.map((file) => ({ mediaId: file.mediaId, path: file.path, sidecars: [] })), kept: [], saidToServer: true };
+    const state = today({ cards: [seen('cleared')], cleared: result, ingest: finished() });
+
+    render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByText('You can now remove SD-014.')).toBeInTheDocument();
+    expect(screen.getByText('12 clips cleared from the card. It can go back to the camera.')).toBeInTheDocument();
+    expect(screen.getByText('SD-014 is empty and ready for the camera. Take it out when you like.')).toBeInTheDocument();
+    expect(screen.queryByText('SD-014 can go back to the camera')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear card' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(state.dismissCleared).toHaveBeenCalled();
+  });
+
+  it('a clear that kept a file says what is still on the card, as the way back is not yet open', () => {
+    const kept: ClearResult = { ok: true, card: { id: 31, label: 'SD-014' }, deleted: [], kept: [{ mediaId: 'MED-5', path: 'DCIM/100MEDIA/FILE0006.MP4', reason: 'EBUSY' }], saidToServer: true };
+
+    render(<ClearedPanel result={kept} />);
+    expect(screen.getByText('SD-014 still has 1 file on it')).toBeInTheDocument();
+    expect(screen.getByText('The rest is cleared, and every clip is safe on this computer. Still on the card: FILE0006.MP4. Clear it again in a moment.')).toBeInTheDocument();
+
+    cleanup();
+    render(<TodayPage today={clearable({ clear: { [MOUNT]: { ok: true, card: { id: 31, label: 'SD-014' }, files: [files[5]] } } })} meeting={null} />);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('SD-014 has 1 clip left to clear');
+  });
+
+  it('while clearing: said so, with how far, and nothing to press', () => {
+    render(<TodayPage today={clearable({ clearing: { cardId: 31, mountPoint: MOUNT, label: 'SD-014', done: 3, total: 12 } })} meeting={null} />);
+
+    expect(screen.getByText('Clearing SD-014')).toBeInTheDocument();
+    expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '25 %');
+    expect(screen.queryByRole('button', { name: 'Clear card' })).not.toBeInTheDocument();
+  });
+
+  it('a card that cannot be read, and reports waiting for the server', () => {
+    render(<TodayPage today={today({ unreadable: { drive, card: null, said: true }, waiting: 3 })} meeting={null} />);
+
+    expect(screen.getByText('This card cannot be read')).toBeInTheDocument();
+    expect(screen.getByText('Gate 1 could not read SD-014. Take it out and put it back in. If that does not help, keep it apart and tell your coordinator.')).toBeInTheDocument();
+    expect(screen.getByText('3 reports have not reached the server yet. They go when it answers.')).toBeInTheDocument();
+  });
+
+  it('a refusal to start is said in the window’s words, and can be put away', () => {
+    const state = today({ notice: { key: 1, tone: 'warning', text: 'The disk has no room for this card. 120 GB more is needed.' } });
+
+    render(<TodayPage today={state} meeting={null} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('The disk has no room for this card. 120 GB more is needed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(state.dismissNotice).toHaveBeenCalled();
+  });
+});

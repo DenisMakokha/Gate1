@@ -16,6 +16,7 @@ export const toneLabel = { success: 'Done', warning: 'Waiting', danger: 'Needs a
 /**
  * A status with an icon and a word: never colour alone.
  * tone: success | warning | danger | primary | neutral. `icon` replaces the icon; `icon={null}` leaves it out.
+ * @param {{ tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger'; icon?: import('react').ComponentType<{ className?: string }> | null; className?: string; children?: import('react').ReactNode }} props
  */
 export function StatusPill({ tone = 'neutral', icon, className, children }) {
   const { look, Icon } = tones[tone];
