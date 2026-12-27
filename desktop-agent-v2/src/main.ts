@@ -29,7 +29,7 @@ import { promisify } from 'util';
 import { store } from './core/store';
 import { getOrCreateDeviceId } from './core/deviceId';
 import { ApiClient } from './core/apiClient';
-import { clearToken, configureTokenStorage, fileSession, getToken, isTokenExpired, moveFromKeyRing, setToken } from './core/secureToken';
+import { clearToken, configureTokenStorage, fileSession, getToken, isTokenExpired, setToken } from './core/secureToken';
 import { TokenRefresher, classifyRenewalError, type TokenState } from './core/tokenRefresh';
 import { isFinalRejection, OfflineQueue } from './core/offlineQueue';
 import { AuditLogger } from './core/auditLogger';
@@ -986,16 +986,6 @@ async function initCore() {
   // The sign-in is kept with the operating system's own safe storage, in one file (core/secureToken.ts)
   const sessions = configureTokenStorage({ safe: safeStorage, file: fileSession(path.join(app.getPath('userData'), 'session')) });
 
-  // A session the older agent kept in the key ring is brought over once. Where that library is
-  // gone or fails, the person signs in again.
-  let moved: Awaited<ReturnType<typeof moveFromKeyRing>> = 'no-key-ring';
-
-  try {
-    moved = await moveFromKeyRing(sessions, (await import('keytar')).default);
-  } catch {
-    moved = 'no-key-ring';
-  }
-
   // Where the server is (core/config/serverConfig.ts): the address set before, else the cloud
   // for an install that was at work there before addresses became settings, until the first
   // run asks. Such an install is known by its sign-in or by the agent it registered as, and
@@ -1063,7 +1053,6 @@ async function initCore() {
   audit = new AuditLogger({ dir: dataDir });
   await audit.init();
 
-  if (moved === 'moved') audit.info('auth.session_moved_to_safe_storage');
   // Without a safe place the sign-in lasts this run only, and the person is asked again next time
   if (sessions.keptIn === 'memory') audit.warn('auth.session_in_memory_only');
 

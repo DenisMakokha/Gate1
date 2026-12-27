@@ -40,7 +40,6 @@
     "axios": "^1.6.2",
     "chokidar": "^3.6.0",
     "electron-store": "^8.1.0",
-    "keytar": "^7.9.0",
     "uuid": "^9.0.1"
   },
   "build": {

@@ -10,10 +10,8 @@ import {
   fileSession,
   getToken,
   isTokenExpired,
-  moveFromKeyRing,
   setToken,
   tokenStorage,
-  type KeyRing,
   type SafeStorage,
   type SavedSession,
   type SessionFile,
@@ -66,23 +64,6 @@ function memoryFile(): SessionFile & { contents: Buffer | null; writes: number; 
   return file;
 }
 
-/** A key ring that knows its service names, as a real one does. */
-function keyRingWith(entries: Record<string, string>): KeyRing & { deleted: string[] } {
-  const key = (service: string, account: string) => `${service}/${account}`;
-
-  return {
-    deleted: [],
-    async getPassword(service, account) {
-      return entries[key(service, account)] ?? null;
-    },
-    async deletePassword(service, account) {
-      this.deleted.push(account);
-      delete entries[key(service, account)];
-    },
-  };
-}
-
-const names = { service: 'gate1.test', token: 'jwt_token', expiry: 'jwt_token_expiry_iso' };
 
 beforeEach(() => {
   configureTokenStorage({ safe: makeSafeStorage(), file: memoryFile() });
@@ -163,29 +144,6 @@ describe('the session keeper', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-describe('the session the older agent kept in the key ring', () => {
-  it('is brought over once, and forgotten there', async () => {
-    const file = memoryFile();
-    const keeper = createSessionKeeper({ safe: makeSafeStorage(), file });
-    const keyRing = keyRingWith({ [`${names.service}/jwt_token`]: session.token, [`${names.service}/jwt_token_expiry_iso`]: session.expiryIso });
-
-    expect(await moveFromKeyRing(keeper, keyRing, names)).toBe('moved');
-    expect(await keeper.load()).toEqual(session);
-    expect(keyRing.deleted).toEqual(['jwt_token', 'jwt_token_expiry_iso']);
-
-    expect(await moveFromKeyRing(keeper, keyRing, names)).toBe('already-kept');
-  });
-
-  it('is left alone when there is nothing to bring, no key ring, or no safe place', async () => {
-    const keyRing = keyRingWith({ [`${names.service}/jwt_token`]: session.token, [`${names.service}/jwt_token_expiry_iso`]: session.expiryIso });
-
-    expect(await moveFromKeyRing(createSessionKeeper({ safe: makeSafeStorage(), file: memoryFile() }), keyRing, { ...names, service: 'another' })).toBe('nothing-to-move');
-    expect(await moveFromKeyRing(createSessionKeeper({ safe: makeSafeStorage(), file: memoryFile() }), null, names)).toBe('no-key-ring');
-    expect(await moveFromKeyRing(createSessionKeeper({ safe: noSafeStorage(), file: memoryFile() }), keyRing, names)).toBe('no-safe-place');
-    expect(keyRing.deleted).toEqual([]);
   });
 });
 

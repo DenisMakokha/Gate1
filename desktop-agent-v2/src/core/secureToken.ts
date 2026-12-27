@@ -1,5 +1,4 @@
 import { promises as fs } from 'fs';
-import { KEYTAR_ACCOUNT_TOKEN, KEYTAR_ACCOUNT_TOKEN_EXPIRY, KEYTAR_SERVICE } from './constants';
 
 // The agent's sign-in, and where it is kept (04, section 3): with the operating system's own
 // safe storage, through Electron's safeStorage, instead of the key ring library used before.
@@ -80,37 +79,6 @@ export function createSessionKeeper({ safe, file }: { safe: SafeStorage; file: S
       await file.remove();
     },
   };
-}
-
-export type KeyRing = {
-  getPassword(service: string, account: string): Promise<string | null>;
-  deletePassword(service: string, account: string): Promise<unknown>;
-};
-
-/**
- * Brings a session the older agent kept in the key ring into the safe storage, once, and
- * forgets it there. Nothing is touched when there is a session already, or no safe place to
- * put one, or nothing in the key ring.
- */
-export async function moveFromKeyRing(
-  keeper: SessionKeeper,
-  keyRing: KeyRing | null,
-  names: { service: string; token: string; expiry: string } = { service: KEYTAR_SERVICE, token: KEYTAR_ACCOUNT_TOKEN, expiry: KEYTAR_ACCOUNT_TOKEN_EXPIRY },
-): Promise<'moved' | 'nothing-to-move' | 'already-kept' | 'no-safe-place' | 'no-key-ring'> {
-  if (!keyRing) return 'no-key-ring';
-  if (keeper.keptIn !== 'system') return 'no-safe-place';
-  if (await keeper.load()) return 'already-kept';
-
-  const token = await keyRing.getPassword(names.service, names.token);
-  const expiryIso = await keyRing.getPassword(names.service, names.expiry);
-
-  if (!token || !expiryIso) return 'nothing-to-move';
-
-  await keeper.save({ token, expiryIso });
-  await keyRing.deletePassword(names.service, names.token);
-  await keyRing.deletePassword(names.service, names.expiry);
-
-  return 'moved';
 }
 
 // The app's one keeper. Configured once at start, before any session is read.

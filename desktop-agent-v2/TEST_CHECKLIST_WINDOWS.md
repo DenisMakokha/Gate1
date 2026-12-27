@@ -1,132 +1,45 @@
-# Gate 1 Agent — Windows Laptop Test Checklist
+# Gate 1 Agent — checking an installer by hand
 
-This checklist is meant to validate the single NSIS setup EXE end-to-end on a Windows laptop.
+CI builds the installers on every push; none has been installed on a machine by hand yet. Each
+cell of the hardware matrix is run with the checklist in `HARDWARE-MATRIX.md`. This is what that
+checklist leaves out: the install itself, and the screens that come before any card.
 
-## 0) Prep
+Write down, for each line, what was seen. A line that cannot be checked is written as such.
 
-- Confirm you have the installer EXE:
-  - `desktop-agent-v2\\release\\Gate 1 Agent-Setup-<version>-x64.exe`
-- Confirm API URL is production (should be automatic):
-  - `https://api.gate1.cloud/api`
+## 1. Install
 
-## 1) Install (NSIS)
+- [ ] The installer opens. It is unsigned: the installers page of the server says how, for this system.
+- [ ] Gate 1 is in the start menu (Windows), in Applications (macOS) or in the applications menu (Linux).
+- [ ] Gate 1 starts at sign-in (Settings shows the box ticked). Untick it, sign out and in: it does not start.
+- [ ] With Gate 1 running, starting it again brings the window forward and starts nothing second.
 
-- Run the Setup EXE.
-- Verify installer shows:
-  - branded header + sidebar images
-  - license page
-  - “Powered by Nelium Systems” captions
-- Choose install directory (default is OK).
-- Finish installation.
+## 2. The first run (a fresh install)
 
-Expected:
-- Desktop shortcut created
-- Start Menu shortcut created under `Nelium Systems\\Gate 1`
-- App launches after finish (if selected)
+- [ ] "Welcome to Gate 1", with the version.
+- [ ] *Server*: the address of the NAS. A wrong address is said so. One certified by Gate 1's own
+      authority shows its fingerprint to compare; "Trust this server" goes on.
+- [ ] *Sign in*: a wrong password is refused in the agent's own words; the right one goes on.
+- [ ] *Folder*: the folder is looked at as the screen opens; what is the matter with it is said
+      plainly; a folder that is not there can be made from the screen.
+- [ ] *This computer*: its name, and *Join*. "Waiting for an administrator" until one lets it in;
+      then Today, with the meeting's name.
+- [ ] In the server's access log, the first request from this computer is the check of the address:
+      nothing was sent before that.
 
-## 2) First launch: Login + Registration
+## 3. Signed out, and no server
 
-- App should open to the Login screen (no tabs visible yet).
-- Sign in with valid credentials.
-- Register:
-  - Editor name
-  - Optional group code
+- [ ] Settings → *Sign out*: the window says why and shows the form; there is no way around until
+      signed in again.
+- [ ] With the server stopped: the header says "Waiting for the server", and Today says so once.
+      A copy under way goes on. With the server back, what it had to hear arrives (Sync shows nothing waiting).
 
-Expected:
-- After registration, normal tabs appear.
-- Header pill shows:
-  - **Ready** (blue) when online but not yet live
+## 4. A card, end to end (the short form of the matrix checklist)
 
-## 3) Connectivity indicators
-
-### Online/offline
-- With internet ON:
-  - mascot tint should be **blue** (or **green** only if live session)
-  - header pill: **Ready** (blue) or **Live** (green)
-- Turn internet OFF:
-  - mascot tint becomes **red**
-  - header pill becomes **Offline** (red)
-  - one-time bubble: “Offline. Saving locally until internet returns.”
-
-### Back online
-- Turn internet ON again:
-  - header returns to Ready/Live
-  - one-time bubble: “Back online. Syncing now.”
-
-## 4) SD session workflow (Windows-only features)
-
-- Insert an SD card.
-
-Expected:
-- Session starts / SD recognized.
-- Today shows session status.
-
-## 5) Copy + rename prompt + report issue
-
-- Copy a few media clips into the watched folder.
-- Rename one clip.
-
-Expected:
-- Mascot bubble: “Issue with this clip?”
-- Today dropdown `Report an issue…` is available
-- Choose a preset issue:
-  - should toast success
-- Choose “Other…” and submit text:
-  - should toast success
-
-## 6) Issues tab
-
-- Open Issues tab.
-
-Expected:
-- Shows a list of issues.
-- Status shows **Open** for new items.
-- No editor form / no ack button.
-
-## 7) Backup workflow
-
-- Ensure a backup disk is connected.
-
-Expected:
-- Mascot bubble indicates backup disk is ready (when detected)
-- Today shows **Start backup** when backupReady is true
-- Start backup
-
-Expected:
-- Backup progresses.
-- Backup page shows completeness percentage and pending list.
-
-## 8) Offline queue resilience (quick sanity)
-
-- Turn internet OFF.
-- Trigger any action that would normally hit the server (e.g., heartbeat runs; issue report; SD bind if applicable).
-- Turn internet ON.
-
-Expected:
-- Queue drains eventually.
-- No crashes.
-
-## 9) Auto-start on login
-
-- Reboot Windows OR log out/in.
-
-Expected:
-- App auto-starts hidden (tray), not popping the window.
-- Tray icon is present.
-- Clicking tray shows main window.
-
-## 10) Uninstall
-
-- Use Windows “Apps & Features” or Control Panel uninstall.
-
-Expected:
-- App removed.
-- Start Menu/desktop shortcuts removed.
-- Auto-start registry entry removed.
-
-## Notes / What to report back
-
-- Screenshot of installer pages
-- Any SmartScreen prompts (unsigned vs signed)
-- Any place where a non-technical editor would get stuck
-- Any missing/incorrect branding text
+- [ ] A card nobody has named: "This card has no name yet". Name it as its label says; the camera
+      number is read from the end of the name.
+- [ ] "SD-xxx is in", with how many clips, how big, and how long. *Copy all*: how far, how fast,
+      how long is left; *Pause* and *Stop* do what they say.
+- [ ] The card taken out during the copy: "SD-xxx was taken out". Put back: the copy goes on by itself.
+- [ ] Every clip verified: "SD-xxx can go back to the camera". *Clear card* asks first; "Keep the
+      clips" changes nothing; *Clear card* again: "You can now remove SD-xxx."
+- [ ] The card, back in the camera, opens and records as before.
