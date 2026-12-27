@@ -1,5 +1,7 @@
 import Store from 'electron-store';
+import type { DeviceConfigAnswer } from './config/deviceConfig';
 import type { CertificatePin } from './config/serverConfig';
+import type { Encryption, DiskType } from './device/workingFolder';
 
 export type BoundBackupDrive = {
   drivePath: string;
@@ -17,12 +19,11 @@ export type Gate1Config = {
   certificate?: CertificatePin;
   /** Where copies land (04, section 3, the fourth screen) */
   workingRoot?: string;
+  /** What was found about that disk when the folder was chosen: said with every heartbeat (03, section 2) */
+  diskFacts?: { type: DiskType; encryption: Encryption };
   autoStart?: boolean;
   minimizeToTray?: boolean;
-  watchedFolders?: string[];
-  backupEnabled?: boolean;
-  backupDestination?: string | null;
-  backupDestinations?: string[];
+  /** Drives the earlier agent had bound for its copies: nothing binds one any more, and a bound one is never taken for a card (04, section 4) */
   boundBackupDrives?: BoundBackupDrive[];
 };
 
@@ -32,15 +33,8 @@ export type Gate1LocalState = {
   /** This computer as a device of the server, once it has joined (core/device/enrolment.ts) */
   device?: { agentId: string; state: string; joinedAtIso: string };
   config: Gate1Config;
-  agentConfig?: unknown;
-  activeSdSession?: unknown;
-  eventPolicyCipher?: string;
-  activeEventId?: number | null;
-  activeEventName?: string | null;
-  activeEventFetchedAtIso?: string | null;
-  lastKnownActiveEventId?: number | null;
-  lastKnownActiveEventAtIso?: string | null;
-  lastBackupSummary?: unknown;
+  /** The last answer of the server to this device: the meeting in progress and its settings, with their version (core/config/deviceConfig) */
+  deviceConfig?: DeviceConfigAnswer;
   /** How long a sign-in token lasts, in seconds, as the server reported it. */
   tokenLifetimeSec?: number;
   /** Why the server ended the last sign-in, until the person signs in again. */
@@ -53,10 +47,6 @@ export const store = new Store<Gate1LocalState>({
     config: {
       autoStart: true,
       minimizeToTray: true,
-      watchedFolders: [],
-      backupEnabled: false,
-      backupDestination: null,
-      backupDestinations: [],
     },
   },
 });

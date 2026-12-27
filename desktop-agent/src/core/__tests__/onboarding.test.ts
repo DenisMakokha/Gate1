@@ -167,7 +167,8 @@ describe('the fifth screen: this computer', () => {
       expect(result.enrolment).toEqual({ state: 'approved', agentId: 'EDT-042' });
       expect(result.folder).toMatchObject({ exists: true, diskType: 'unknown', encryption: 'unknown' });
       expect(applyAutoStart).toHaveBeenCalledWith(true);
-      expect(settings.get()).toMatchObject({ workingRoot: folder, autoStart: true });
+      // And what was found about the disk is kept with the folder, for every heartbeat to say
+      expect(settings.get()).toMatchObject({ workingRoot: folder, autoStart: true, diskFacts: { type: 'unknown', encryption: 'unknown' } });
       expect(api.devices).toEqual(['EDT-042']);
       expect(api.enrols[0]).toEqual({
         deviceId: 'G1-1',
@@ -240,6 +241,7 @@ describe('the folder changed from Settings', () => {
 
     expect(change).toEqual({ folder: looked(), kept: true, said: true });
     expect(settings.get().workingRoot).toBe('/Volumes/Video/Gate1');
+    expect(settings.get().diskFacts).toEqual({ type: 'hdd', encryption: 'off' });
     expect(api.enrols[0]).toMatchObject({ workingRoot: '/Volumes/Video/Gate1', diskType: 'hdd', encryptionEnabled: false, deviceName: expect.any(String) });
   });
 

@@ -34,7 +34,9 @@ import { TokenRefresher, classifyRenewalError, type TokenState } from './core/to
 import { isFinalRejection, OfflineQueue } from './core/offlineQueue';
 import { AuditLogger } from './core/auditLogger';
 import { ConnectivityMonitor } from './core/connectivityMonitor';
-import { computeDeleteAtIso, decryptPolicy, encryptPolicy, type EventPolicy } from './core/policyCache';
+import { DeviceConfig } from './core/config/deviceConfig';
+import { DeviceHeartbeat, HEARTBEAT_EVERY_MS, type HeartbeatReport } from './core/device/heartbeat';
+import { systemVersion } from './core/device/deviceInfo';
 import { IssueEngine, type Issue } from './core/issueEngine';
 
 let mainWindow: BrowserWindow | null = null;
@@ -44,7 +46,6 @@ let tray: Tray | null = null;
 let api: ApiClient;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 let queueDrainTimer: NodeJS.Timeout | null = null;
-let configRefreshTimer: NodeJS.Timeout | null = null;
 let isQuitting = false;
 
 let offlineQueue: OfflineQueue;
@@ -53,7 +54,12 @@ let tokenRefresher: TokenRefresher;
 let connectivity: ConnectivityMonitor;
 let lastQueueDrainAtIso: string | null = null;
 let lastOnline: boolean | null = null;
-let lastConfigRefreshAtIso: string | null = null;
+
+/** What the server tells this device, and the loop that says the device is there (core/config/deviceConfig, core/device/heartbeat) */
+let deviceConfig: DeviceConfig;
+let deviceHeartbeat: DeviceHeartbeat;
+/** One round of the thirty seconds at a time: rounds never overlap */
+let ticking = false;
 
 const wasAutoStarted = process.argv.includes('--autostart');
 /** The version people know the system by, where it differs from the kernel's: asked once at start */
@@ -125,8 +131,7 @@ function deviceJoined(enrolment: Enrolment): void {
   if (state !== 'approved') return;
 
   void drainQueueOnce();
-  void refreshAgentConfig();
-  void refreshActiveEventSummary();
+  void deviceConfig.refresh();
   updateMascotConnectivity();
 }
 
@@ -213,11 +218,6 @@ let uiStatePrev: CoreUiState = 'IDLE';
 let uiStateAutoRevertTimer: NodeJS.Timeout | null = null;
 let lastNotifiedCriticalIssueId: string | null = null;
 
-/** What the earlier agent's heartbeat asks for. Nothing counts copies for it now: the copy of a card is the ingest's, and the server counts from its own records. */
-function getSessionMetrics(): { clips_copied: number; clips_renamed: number; clips_backed_up: number } {
-  return { clips_copied: 0, clips_renamed: 0, clips_backed_up: 0 };
-}
-
 function getCurrentActivity(): string {
   switch (uiState) {
     case 'SD_DETECTED':
@@ -250,25 +250,6 @@ let lastMascotNet: boolean | null = null;
 let lastNetBubbleAtMs = 0;
 /** What the last bubble said, so that the one it replaces is not hidden by a later call with other words */
 let pendingBubbleReason: string | null = null;
-
-async function refreshActiveEventSummary(): Promise<void> {
-  const tokenData = await getToken();
-  if (!tokenData || isTokenExpired(tokenData.expiryIso)) return;
-
-  const ping = connectivity.getSnapshot();
-  if (!ping.online) return;
-
-  try {
-    const activeEvent = await api.getActiveEvent();
-    store.set('activeEventId', activeEvent?.id ?? null);
-    store.set('activeEventName', activeEvent?.name ?? null);
-    store.set('activeEventFetchedAtIso', new Date().toISOString());
-  } catch {
-    store.set('activeEventId', null);
-    store.set('activeEventName', null);
-    store.set('activeEventFetchedAtIso', new Date().toISOString());
-  }
-}
 
 function setMascotState(state: CoreUiState): void {
   if (!mascotWindow) return;
@@ -365,8 +346,6 @@ let clearing: Clearing | null = null;
 let clips: ClipRegistry | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
-
-let cachedEventPolicy: EventPolicy | null = null;
 
 let issueEngine: IssueEngine | null = null;
 
@@ -732,80 +711,80 @@ function hideMessageBubble(): void {
   pendingBubbleReason = null;
 }
 
-function loadCachedPolicy(deviceId: string): EventPolicy | null {
-  const cipher = store.get('eventPolicyCipher');
-  if (!cipher) return null;
-  return decryptPolicy(deviceId, cipher);
-}
+/** What the device says of itself with every heartbeat (03, section 2): its disk and its versions, and what it is doing. */
+async function heartbeatReport(): Promise<HeartbeatReport> {
+  const workingRoot = store.get('config')?.workingRoot;
+  let freeMb: number | undefined;
 
-function saveCachedPolicy(deviceId: string, policy: EventPolicy): void {
-  const cipher = encryptPolicy(deviceId, policy);
-  store.set('eventPolicyCipher', cipher);
-  cachedEventPolicy = policy;
-}
-
-async function refreshEventPolicy(eventId: number): Promise<void> {
-  const tokenData = await getToken();
-  if (!tokenData || isTokenExpired(tokenData.expiryIso)) return;
-  const ping = connectivity.getSnapshot();
-  if (!ping.online) return;
-
-  try {
-    const data: any = await api.getEvent(eventId);
-    const ev = data?.event ?? data;
-
-    const endIso = ev?.end_datetime ?? ev?.end_date ?? null;
-    const autoDeleteDateIso = ev?.auto_delete_date ?? null;
-    const autoDeleteDaysAfterEnd = ev?.auto_delete_days_after_end ?? null;
-    const autoDeleteEnabled = ev?.auto_delete_enabled ?? null;
-
-    const policy: EventPolicy = {
-      eventId,
-      name: ev?.name,
-      startAtIso: ev?.start_date ?? ev?.start_datetime ?? null,
-      endAtIso: endIso,
-      autoDeleteEnabled: autoDeleteEnabled ?? undefined,
-      autoDeleteDateIso,
-      autoDeleteDaysAfterEnd,
-      calculatedDeleteAtIso: computeDeleteAtIso({
-        endDateIso: endIso,
-        autoDeleteDateIso,
-        autoDeleteDaysAfterEnd,
-      }),
-      // backend doesn't currently expose this on event; keep nullable for now.
-      backupRequired: null,
-      cachedAtIso: new Date().toISOString(),
-    };
-
-    const deviceId = getOrCreateDeviceId();
-    saveCachedPolicy(deviceId, policy);
-    audit.info('event.policy_cached', { eventId, calculatedDeleteAtIso: policy.calculatedDeleteAtIso });
-    mainWindow?.webContents?.send('event:policy', policy);
-  } catch (e) {
-    audit.warn('event.policy_cache_failed', { reason: (e as any)?.message ?? 'unknown', eventId });
+  if (workingRoot) {
+    try {
+      const space = await fs.statfs(workingRoot);
+      freeMb = Math.floor((space.bavail * space.bsize) / 1_000_000);
+    } catch {
+      // Nothing is said of a disk that cannot be asked; the server keeps what it was told
+    }
   }
+
+  // What was found about the disk when the folder was chosen (core/device/onboarding.ts)
+  const facts = store.get('config')?.diskFacts;
+
+  return {
+    disk: { type: facts?.type, free_mb: freeMb },
+    encryption_enabled: !facts || facts.encryption === 'unknown' ? undefined : facts.encryption === 'on',
+    app_version: app.getVersion(),
+    os_version: systemVersion(process.platform, os.release(), productVersion ?? undefined),
+    latency_ms: connectivity.getSnapshot().latencyMs ?? undefined,
+    // Uploads come with the sync work (Phase 3): nothing is uploading or waiting yet
+    counts: { copying: ingest?.view()?.state === 'copying' ? 1 : 0, uploading: 0, queued_uploads: 0 },
+  };
 }
 
-async function refreshAgentConfig(): Promise<void> {
-  const agentId = store.get('agentId');
-  const tokenData = await getToken();
-
-  if (!agentId || !tokenData || isTokenExpired(tokenData.expiryIso)) return;
-
-  const ping = connectivity.getSnapshot();
-  if (!ping.online) return;
+/**
+ * What the agent does every thirty seconds while it runs (03, section 2): the sign-in is kept
+ * fresh, the mascot and the log follow the connection, and a device that is signed in, let in
+ * and online says it is there. The answer carries the version of what the server tells devices;
+ * one that differs from the answer kept asks for it again.
+ */
+async function tick(): Promise<void> {
+  if (ticking) return;
+  ticking = true;
 
   try {
-    const res = await api.request({
-      method: 'GET',
-      url: `/agent/config?agent_id=${encodeURIComponent(agentId)}`,
-      timeoutMs: 20000,
-    });
-    store.set('agentConfig', res);
-    lastConfigRefreshAtIso = new Date().toISOString();
-    audit.info('agent.config_refreshed');
+    // The sign-in token is replaced here once it is past half its life
+    await tokenRefresher.ensureFresh();
+
+    // Keep mascot connectivity state fresh even when the main window isn't open.
+    updateMascotConnectivity();
+
+    const ping = connectivity.getSnapshot();
+
+    if (lastOnline === null) {
+      lastOnline = ping.online;
+    } else if (!lastOnline && ping.online) {
+      lastOnline = true;
+      audit.info('connectivity.reconnected');
+      void drainQueueOnce();
+    } else if (lastOnline && !ping.online) {
+      lastOnline = false;
+      audit.warn('connectivity.offline');
+    }
+
+    const token = await getToken();
+    if (!ping.online || !token || isTokenExpired(token.expiryIso) || store.get('device')?.state !== 'approved') return;
+
+    await deviceHeartbeat.beat();
+
+    // Whether the person is at work, for the dashboard's list of who is online: the call of the
+    // earlier agent, kept until that list is rebuilt (Phase 5)
+    try {
+      await api.userHeartbeat({ activity: getCurrentActivity() });
+    } catch {
+      // The next round says it again
+    }
   } catch (e) {
-    audit.warn('agent.config_refresh_failed', { reason: (e as any)?.message ?? 'unknown' });
+    audit.warn('core.tick_failed', { reason: (e as { message?: string })?.message ?? 'unknown' });
+  } finally {
+    ticking = false;
   }
 }
 
@@ -996,6 +975,21 @@ async function initCore() {
 
   api = new ApiClient(settings.serverUrl ? apiUrlFor(settings.serverUrl) : null, undefined, pin ? { httpsAgent: pinnedAgent(pin.caPem) } : {});
 
+  // What the server tells this device, kept from one run to the next. Every heartbeat's answer
+  // says whether it changed; then it is asked for again (core/config/deviceConfig, core/device/heartbeat)
+  deviceConfig = new DeviceConfig({
+    fetch: () => api.deviceConfig(),
+    read: () => store.get('deviceConfig'),
+    keep: (answer) => store.set('deviceConfig', answer),
+    onFailure: (error) => audit.warn('device.config_unheard', { reason: (error as { message?: string })?.message ?? String(error) }),
+  });
+  deviceHeartbeat = new DeviceHeartbeat({
+    send: (report) => api.deviceHeartbeat(report),
+    report: heartbeatReport,
+    heard: (version) => { if (deviceConfig.stale(version)) void deviceConfig.refresh(); },
+    log: (action, detail) => audit.warn(action, detail),
+  });
+
   // The sign-in token is replaced before it runs out, and once more when the
   // server refuses it, so that a session in progress never stops syncing.
   tokenRefresher = new TokenRefresher({
@@ -1082,7 +1076,10 @@ async function initCore() {
   const deviceId = getOrCreateDeviceId();
   audit.info('core.start', { deviceId, apiUrl: currentApiUrl() });
 
-  cachedEventPolicy = loadCachedPolicy(deviceId);
+  // What the earlier agent kept, and nothing reads any more: keys of an earlier shape of the settings
+  const earlier = store as unknown as { delete(key: string): void };
+  for (const key of ['agentConfig', 'activeSdSession', 'eventPolicyCipher', 'activeEventId', 'activeEventName', 'activeEventFetchedAtIso', 'lastKnownActiveEventId', 'lastKnownActiveEventAtIso', 'lastBackupSummary']) earlier.delete(key);
+  for (const key of ['watchedFolders', 'backupEnabled', 'backupDestination', 'backupDestinations', 'updateUrl']) earlier.delete(`config.${key}`);
 
   // Until the first run has chosen a server, nothing is sent anywhere
   connectivity = new ConnectivityMonitor(() => (store.get('config').serverUrl ? api.ping() : Promise.resolve({ online: false, latencyMs: null })));
@@ -1141,7 +1138,7 @@ async function initCore() {
     registry: clips,
     workingRoot: () => store.get('config')?.workingRoot,
     // What is a clip and what travels with it is the meeting's setting (03, section 2)
-    policies: () => (store.get('agentConfig') as { policies?: { ingest?: { extensions?: string[]; sidecars?: string[] } } } | null)?.policies?.ingest ?? {},
+    policies: () => deviceConfig.policies().ingest ?? {},
     api: {
       ingestStart: (payload) => api.ingestStart(payload),
       ingestProgress: (sessionId, payload) => api.ingestProgress(sessionId, payload),
@@ -1180,7 +1177,7 @@ async function initCore() {
 
   // Clearing (04, section 6): only with the server's word and the administrator's switch
   clearing = new Clearing({
-    clearEnabled: () => Boolean((store.get('agentConfig') as { policies?: { clear_card_enabled?: boolean } } | null)?.policies?.clear_card_enabled),
+    clearEnabled: () => deviceConfig.policies().clear_card_enabled === true,
     api: { releaseCheck: (cardId) => api.cardReleaseCheck(cardId) },
     online: () => connectivity.getSnapshot().online,
     reports: ingest.reports,
@@ -1216,101 +1213,10 @@ async function initCore() {
     }
   }
 
-  // Heartbeat loop (only when authenticated and registered)
+  // Every thirty seconds (03, section 2), and once now
   if (heartbeatTimer) clearInterval(heartbeatTimer);
-  heartbeatTimer = setInterval(async () => {
-    // The sign-in token is replaced here once it is past half its life
-    await tokenRefresher.ensureFresh();
-
-    const agentId = store.get('agentId');
-    const tokenData = await getToken();
-
-    const ping = connectivity.getSnapshot();
-
-    // Keep mascot connectivity state fresh even when the main window isn't open.
-    updateMascotConnectivity();
-
-    // online transition detection (sync-on-reconnect)
-    if (lastOnline === null) {
-      lastOnline = ping.online;
-    } else if (lastOnline === false && ping.online === true) {
-      lastOnline = true;
-      audit.info('connectivity.reconnected');
-      // fire-and-forget: do not block heartbeat tick
-      void drainQueueOnce();
-      void refreshAgentConfig();
-      void refreshActiveEventSummary();
-
-      // refresh cached policy on reconnect
-      if (cachedEventPolicy?.eventId) {
-        void refreshEventPolicy(cachedEventPolicy.eventId);
-      }
-    } else if (lastOnline === true && ping.online === false) {
-      lastOnline = false;
-      audit.warn('connectivity.offline');
-    }
-
-    if (agentId && tokenData && !isTokenExpired(tokenData.expiryIso)) {
-      const metrics = getSessionMetrics();
-      try {
-        if (ping.online) {
-          await api.agentHeartbeat({
-            agent_id: agentId,
-            device_id: deviceId,
-            status: 'online',
-            latency_ms: ping.latencyMs ?? undefined,
-            watched_folders: store.get('config')?.watchedFolders ?? [],
-            metrics,
-          });
-        } else {
-          offlineQueue.enqueue({
-            endpoint: '/agent/heartbeat',
-            method: 'POST',
-            payload: {
-              agent_id: agentId,
-              device_id: deviceId,
-              status: 'offline',
-              latency_ms: ping.latencyMs ?? undefined,
-              watched_folders: store.get('config')?.watchedFolders ?? [],
-              metrics,
-            },
-          });
-        }
-      } catch {
-        offlineQueue.enqueue({
-          endpoint: '/agent/heartbeat',
-          method: 'POST',
-          payload: {
-            agent_id: agentId,
-            device_id: deviceId,
-            status: ping.online ? 'online' : 'offline',
-            latency_ms: ping.latencyMs ?? undefined,
-            watched_folders: store.get('config')?.watchedFolders ?? [],
-            metrics,
-          },
-        });
-      }
-
-      const currentActivity = getCurrentActivity();
-      try {
-        if (ping.online) {
-          await api.userHeartbeat({ activity: currentActivity });
-        } else {
-          offlineQueue.enqueue({
-            endpoint: '/users/heartbeat',
-            method: 'POST',
-            payload: { activity: currentActivity },
-          });
-        }
-      } catch {
-        offlineQueue.enqueue({
-          endpoint: '/users/heartbeat',
-          method: 'POST',
-          payload: { activity: currentActivity },
-        });
-      }
-    }
-  }, 60_000);
+  heartbeatTimer = setInterval(() => { void tick(); }, HEARTBEAT_EVERY_MS);
+  void tick();
 
   // Queue draining loop (small batches, non-blocking)
   if (queueDrainTimer) clearInterval(queueDrainTimer);
@@ -1318,16 +1224,6 @@ async function initCore() {
     await drainQueueOnce();
   }, 5_000);
 
-  // Periodic config refresh (non-blocking)
-  if (configRefreshTimer) clearInterval(configRefreshTimer);
-  configRefreshTimer = setInterval(() => {
-    void refreshAgentConfig();
-    void refreshActiveEventSummary();
-  }, 5 * 60_000);
-
-  // initial best-effort refresh (do not block startup)
-  void refreshAgentConfig();
-  void refreshActiveEventSummary();
 }
 
 function registerIpc() {
@@ -1379,13 +1275,8 @@ function registerIpc() {
       lastPingAtIso: ping.checkedAtIso,
       offlineQueueSize: offlineQueue.size(),
       lastQueueDrainAtIso,
-      lastConfigRefreshAtIso,
-      eventPolicy: cachedEventPolicy,
-      activeEvent: {
-        id: store.get('activeEventId') ?? null,
-        name: store.get('activeEventName') ?? null,
-        fetchedAtIso: store.get('activeEventFetchedAtIso') ?? null,
-      },
+      // The meeting in progress, as the server last told this device
+      activeEvent: deviceConfig.meeting(),
       minimizeToTray: cfg?.minimizeToTray !== false,
       platform: os.platform(),
     };
@@ -1536,9 +1427,6 @@ function registerIpc() {
         store.set('signedOutReason', null);
         updateMascotConnectivity();
         audit.info('auth.login_success', { userId: res.user.id, expiresAt: expiryIso });
-
-        // Fetch active event immediately after login
-        void refreshActiveEventSummary();
 
         return { user: res.user, expiresAt: expiryIso };
       } catch (err: any) {

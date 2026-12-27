@@ -39,9 +39,10 @@ The bundle is put on the server by hand: `deploy/nas/README.md`, "The installers
 
 - `src/main.ts`: the app. Its windows, the tray, the mascot, and how the modules are wired at start.
 - `src/preload.ts`: what the window may ask of the app, and what the app may tell it unprompted.
-- `src/core/`: the work. `device` (the first run, joining the server, the folder, start at login),
-  `drives`, `cards`, `ingest` (the copy in its thread, its reports, the clip registry, clearing),
-  `config`, `issues`, connectivity, the queue, the audit log.
+- `src/core/`: the work. `device` (the first run, joining the server, the folder, start at login,
+  the heartbeat every thirty seconds), `drives`, `cards`, `ingest` (the copy in its thread, its
+  reports, the clip registry, clearing), `config` (the server's address, the certificate, what the
+  server tells this device), `issues`, connectivity, the queue, the audit log.
 - `renderer/src/`: the window. `onboarding`, `today`, `pages`, `shell`, and every word it says in
   `messages/en.ts`. It is built on the dashboard's kit (`web-dashboard/src/ui`).
 

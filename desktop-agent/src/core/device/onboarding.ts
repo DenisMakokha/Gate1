@@ -176,6 +176,7 @@ function describeDevice(deps: OnboardingDeps, { name, workingFolder, folder }: {
 
 export type JoinResult = { folder: WorkingFolderReport; enrolment: Enrolment; device: DeviceDescription };
 
+
 /**
  * The fifth screen: the folder and the login item are remembered, and this computer joins the
  * server with what was found about it. The server keeps the disk's kind and encryption with
@@ -187,7 +188,7 @@ export async function joinServer(
 ): Promise<JoinResult> {
   const folder = await inspectFolder(deps, workingFolder);
 
-  deps.settings.set({ ...deps.settings.get(), workingRoot: workingFolder, autoStart: startAtLogin });
+  deps.settings.set({ ...deps.settings.get(), workingRoot: workingFolder, diskFacts: { type: folder.diskType, encryption: folder.encryption }, autoStart: startAtLogin });
   await applyAutoStart(startAtLogin);
 
   const device = describeDevice(deps, { name, workingFolder, folder });
@@ -209,7 +210,7 @@ export async function changeWorkingFolder(deps: OnboardingDeps, workingFolder: s
 
   if (!folder.ok) return { folder, kept: false, said: false };
 
-  deps.settings.set({ ...deps.settings.get(), workingRoot: workingFolder });
+  deps.settings.set({ ...deps.settings.get(), workingRoot: workingFolder, diskFacts: { type: folder.diskType, encryption: folder.encryption } });
   const enrolment = await askAgain(deps, describeDevice(deps, { name: '', workingFolder, folder }));
 
   return { folder, kept: true, said: enrolment.state === 'approved' || enrolment.state === 'pending' };

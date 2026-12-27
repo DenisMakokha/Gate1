@@ -30,6 +30,8 @@ Public ids stay strings: `media_id` (`MED-XXXXXXXX`), `agent_id` (`EDT-001`), `s
 
 The current agent keeps `/agent/register`, `/agent/config` and `/agent/heartbeat` until it is retired (1.7 and 2.8); the device flow has its own paths so that the two never share a route.
 
+**As implemented (2.8).** The agent calls none of the three any more: its settings come from `/agent/device/config`, the meeting in progress from the same answer, and it says it is there on `/agent/device/heartbeat`. The three routes stay on the server for the earlier agent until the cutover (1.7) retires it.
+
 ### `POST /agent/enrol`
 
 Request:
@@ -79,7 +81,7 @@ Returns the active meeting and the policies in one call:
 Request: `{ "disk": { "type": "ssd", "free_mb": 412000 }, "counts": { "copying": 1, "uploading": 2, "queued_uploads": 5 }, "encryption_enabled": true, "app_version": "3.0.0", "os_version": "11 23H2", "latency_ms": 12 }`. Everything is optional.
 Response: `{ "ok": true, "server_time": "…", "config_version": 1743011523 }`. A changed `config_version` tells the agent to fetch the config again.
 
-What the device reports about its disk and versions is kept with the device. The `counts` are accepted and not stored: the server counts from records, never from what devices say.
+What the device reports about its disk and versions is kept with the device. As implemented (2.8): a report that leaves a field out leaves what was kept for it, as everything in the report is optional; the first version wrote null over each field not sent, so a device reporting only its counts lost what its joining had told. The `counts` are accepted and not stored: the server counts from records, never from what devices say.
 
 ### Devices for the administrator
 `GET /agent/devices` lists devices newest first, with `owner`, `enrollment_state`, `online`, `last_seen_at`, `enrolled_at`, `approved_at`, `revoked_at` and `revoke_reason`; `?state=pending|approved|revoked` narrows it. `POST /agent/devices/{agent}/approve` lets a device in again; `POST /agent/devices/{agent}/revoke` with `{ "reason": "…" }` withdraws it. The device is named by its public id.
