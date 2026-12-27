@@ -53,11 +53,17 @@ sha256sum -c SHA256SUMS                    # everything arrived whole
 sudo ./install.sh
 ```
 
-Without questions, for a test or a scripted installation:
+Without questions, for a test or a scripted installation, the settings are
+named on the command line (sudo does not carry every environment):
 
 ```bash
-sudo -E GATE1_SITE=gate1.local GATE1_ADDRESS=192.168.1.50 \
-  GATE1_ADMIN_NAME="Name" GATE1_ADMIN_EMAIL=who@example.org GATE1_ADMIN_PASSWORD='...' ./install.sh
+sudo env GATE1_SITE=gate1.local GATE1_ADDRESS=192.168.1.50 \
+  GATE1_ADMIN_NAME="Name" GATE1_ADMIN_EMAIL=who@example.org ./install.sh
+```
+
+Leave `GATE1_ADMIN_PASSWORD` out unless the machine is thrown away
+afterwards: what is typed on a command line stays in the shell's history.
+Without it the installer makes one up and prints it once.
 ```
 
 In order, `install.sh`:

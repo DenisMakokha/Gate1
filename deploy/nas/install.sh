@@ -6,9 +6,10 @@
 # Can be run again at any time: what exists already (the settings file, the
 # certificate authority, an administrator) is kept.
 #
-# Without questions, for a test or a scripted installation:
-#   GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 \
-#   GATE1_ADMIN_NAME="..." GATE1_ADMIN_EMAIL="..." GATE1_ADMIN_PASSWORD="..." sudo -E ./install.sh
+# Without questions, for a test or a scripted installation (the settings are
+# named on the command line, because sudo does not carry every environment):
+#   sudo env GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 \
+#     GATE1_ADMIN_NAME="..." GATE1_ADMIN_EMAIL="..." GATE1_ADMIN_PASSWORD="..." ./install.sh
 #
 # docs/upgrade/06-infrastructure-security-testing.md, sections 3.5 and 4.
 

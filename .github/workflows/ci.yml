@@ -271,12 +271,15 @@ jobs:
           sudo cp -a "$RUNNER_TEMP/release/." "$STACK/"
           sudo chmod +x "$STACK"/*.sh
           cd "$STACK"
-          export GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_ADMIN_NAME="CI" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD"
-          sudo -E env "PATH=$PATH" ./install.sh
+          # The settings are named for the installer explicitly: sudo does not carry an environment on every machine
+          sudo env "PATH=$PATH" GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_ADMIN_NAME="CI" \
+            GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh
 
       - name: The server answers over HTTPS, trusted by Gate 1's own authority
         run: |
-          CA=/volume1/gate1/tls/ca.crt
+          # The authority's certificate lies where only root reads it; the checks get a copy
+          CA=$RUNNER_TEMP/gate1-ca.crt
+          sudo cp /volume1/gate1/tls/ca.crt "$CA" && sudo chmod 644 "$CA"
           curl --cacert $CA -fsS https://localhost/api/health | grep -q '"status":"healthy"'
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
           curl --cacert $CA -fsS -D - -o /dev/null https://localhost/dashboard/ | grep -qi 'content-security-policy'
@@ -290,7 +293,7 @@ jobs:
 
       - name: The first administrator can sign in
         run: |
-          CA=/volume1/gate1/tls/ca.crt
+          CA=$RUNNER_TEMP/gate1-ca.crt
           TOKEN=$(curl --cacert $CA -fsS -X POST https://localhost/api/auth/login -H 'Content-Type: application/json' \
             -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" | jq -r .authorization.token)
           test -n "$TOKEN" && test "$TOKEN" != null
@@ -309,21 +312,20 @@ jobs:
       - name: A database copy, an upgrade, and a rollback
         run: |
           cd $STACK
-          sudo -E env "PATH=$PATH" ./backup.sh
+          sudo env "PATH=$PATH" ./backup.sh
           DUMP=$(sudo ls -1t /volume1/gate1/db-backups/*.dump | head -1)
           sudo test -s "$DUMP"
-          sudo -E env "PATH=$PATH" ./upgrade.sh "$RUNNER_TEMP/release"
-          test "$(curl --cacert /volume1/gate1/tls/ca.crt -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
-          sudo -E env "PATH=$PATH" ./rollback.sh "$VERSION" --restore-dump "$DUMP"
-          curl --cacert /volume1/gate1/tls/ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
+          sudo env "PATH=$PATH" ./upgrade.sh "$RUNNER_TEMP/release"
+          test "$(curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
+          sudo env "PATH=$PATH" ./rollback.sh "$VERSION" --restore-dump "$DUMP"
+          curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
 
       - name: Installing again keeps what exists
         run: |
           cd $STACK
-          sudo -E env "PATH=$PATH" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh | grep -q 'An administrator exists already'
-          curl --cacert /volume1/gate1/tls/ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
+          sudo env "PATH=$PATH" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh | grep -q 'An administrator exists already'
+          curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS https://localhost/api/health | grep -q '"status":"healthy"'
 
-      # From here the stack belongs to root, as on a server
       - name: What is running
         if: always()
         run: cd $STACK && sudo docker compose ps || true
