@@ -285,15 +285,15 @@ class MediaController extends Controller
         }
 
         if ($request->filled('full_name')) {
-            $query->where('full_name', 'like', '%' . $request->full_name . '%');
+            $query->where('full_name', 'ilike', '%' . $request->full_name . '%');
         }
 
         if ($request->filled('condition')) {
-            $query->where('condition', 'like', '%' . $request->condition . '%');
+            $query->where('condition', 'ilike', '%' . $request->condition . '%');
         }
 
         if ($request->filled('region')) {
-            $query->where('region', 'like', '%' . $request->region . '%');
+            $query->where('region', 'ilike', '%' . $request->region . '%');
         }
 
         if ($request->filled('event_id')) {
@@ -306,7 +306,7 @@ class MediaController extends Controller
 
         if ($request->filled('sd_label')) {
             $sdLabel = $request->sd_label;
-            $query->whereHas('sdCard', fn($q) => $q->where('sd_label', 'like', "%{$sdLabel}%"));
+            $query->whereHas('sdCard', fn($q) => $q->where('sd_label', 'ilike', "%{$sdLabel}%"));
         }
 
         if ($request->filled('issue_type')) {

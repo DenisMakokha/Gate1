@@ -180,6 +180,18 @@ class Media extends Model
         return $this->hasMany(Backup::class);
     }
 
+    /** Every save of the tag form, the earliest first. */
+    public function revisions()
+    {
+        return $this->hasMany(MediaMetadataRevision::class)->orderBy('revision');
+    }
+
+    /** The values the clip carries now, as they were last saved; none for a clip never tagged. */
+    public function latestRevision()
+    {
+        return $this->hasOne(MediaMetadataRevision::class)->ofMany('revision', 'max');
+    }
+
     public function beforeHealingCase()
     {
         return $this->hasOne(HealingCase::class, 'before_media_id');

@@ -29,7 +29,7 @@ trait MakesClips
             'media_id' => 'MED-' . Str::random(8),
             'filename' => 'C0001.MP4',
             'original_filename' => 'C0001.MP4',
-            'file_path' => 'D:/Gate1/C0001.MP4',
+            'file_path' => '/Volumes/Work/Gate1/C0001.MP4',
             'size_bytes' => 1000,
             'event_id' => $event->id,
             'editor_id' => $editor->id,

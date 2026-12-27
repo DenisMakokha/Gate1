@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AgentController;
 use App\Http\Controllers\Api\Agent\DeviceController;
 use App\Http\Controllers\Api\Agent\CardController;
 use App\Http\Controllers\Api\Agent\IngestController;
+use App\Http\Controllers\Api\Agent\TaggingController;
 use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
@@ -196,6 +197,14 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/ingest-sessions/{session}/cancel', [IngestController::class, 'cancel']);
             Route::post('/ingest-sessions/{session}/finish', [IngestController::class, 'finish']);
             Route::post('/clips/{media}/copied', [IngestController::class, 'copied']);
+
+            // Tagging: the clips this computer holds, and each clip's form (03-api.md, section 5)
+            Route::get('/clips', [TaggingController::class, 'clips']);
+            Route::get('/tag-form', [TaggingController::class, 'tagForm']);
+            Route::post('/clips/{media}/tag', [TaggingController::class, 'tag']);
+            Route::post('/clips/{media}/discard', [TaggingController::class, 'discard']);
+            Route::post('/clips/{media}/undiscard', [TaggingController::class, 'undiscard']);
+            Route::post('/clips/{media}/renamed', [TaggingController::class, 'renamed']);
         });
     });
 
