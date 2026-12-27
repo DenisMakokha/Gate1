@@ -11,12 +11,17 @@ use RuntimeException;
  *
  * An upload arrives as a part file in the landing folder. Once the server has
  * checked it, the file is moved into the masters folder under its final name.
- * A file in the masters folder is never changed and never overwritten.
+ * A file in the masters folder is never changed and never overwritten; it may take
+ * another name (a clip named again after it was stored: 03, section 5), which moves
+ * nothing but the name.
  */
 class MediaStorageService
 {
     /** The longest file name that is safe on every file system in use, in bytes. */
     private const MAX_FILE_NAME_BYTES = 200;
+
+    /** How many times a taken name may have a number added before there is no free name next to it. */
+    public const MAX_NAME_COPIES = 999;
 
     public function landingPath(): string
     {
@@ -82,6 +87,92 @@ class MediaStorageService
             . '/' . $this->folderName($event->code, 'event-' . $event->id)
             . '/' . $editorId
             . '/' . $this->fileName($filename, $fallbackStem, $originalName);
+    }
+
+    /**
+     * A path inside the masters folder, as it is kept with a clip: the path without the
+     * masters folder in front of it.
+     */
+    public function relativeToMasters(string $path): string
+    {
+        return ltrim(substr($path, strlen($this->mastersPath())), '/');
+    }
+
+    /**
+     * Whether a file's name is the name a clip was given: the name itself, or that
+     * name with the next free number added (--2, --3...) because another file had it first.
+     */
+    public static function carriesName(string $current, string $wanted): bool
+    {
+        if ($current === $wanted) {
+            return true;
+        }
+
+        $wantedExtension = pathinfo($wanted, PATHINFO_EXTENSION);
+        $stem = $wantedExtension === '' ? $wanted : substr($wanted, 0, -strlen($wantedExtension) - 1);
+
+        return $stem !== '' && preg_match('/^' . preg_quote($stem, '/') . '--\d+' . ($wantedExtension === '' ? '' : '\.' . preg_quote($wantedExtension, '/')) . '$/', $current) === 1;
+    }
+
+    /**
+     * A name that is free in a folder: the name itself, or with the next free number
+     * added before its ending. A file in the masters folder is never overwritten.
+     *
+     * @throws RuntimeException when no name next to it is free
+     */
+    public function freeName(string $folder, string $name): string
+    {
+        $path = rtrim($folder, '/') . '/' . $name;
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $stem = $extension === '' ? $path : substr($path, 0, -strlen($extension) - 1);
+
+        for ($copy = 2; file_exists($path); $copy++) {
+            if ($copy > self::MAX_NAME_COPIES) {
+                throw new RuntimeException("No free name next to {$path}.");
+            }
+
+            $path = $stem . '--' . $copy . ($extension === '' ? '' : '.' . $extension);
+        }
+
+        return $path;
+    }
+
+    /**
+     * Gives a file of the masters folder another name. Both paths must be inside the
+     * masters folder, the file must be there, and the target must not exist.
+     *
+     * @throws RuntimeException
+     */
+    public function renameMaster(string $from, string $to): void
+    {
+        $masters = $this->mastersPath() . '/';
+
+        foreach ([$from, $to] as $path) {
+            if (! str_starts_with($path, $masters)) {
+                throw new RuntimeException("{$path} is not inside the masters folder.");
+            }
+        }
+
+        if (! is_file($from)) {
+            throw new RuntimeException("There is no file at {$from}.");
+        }
+
+        if (file_exists($to)) {
+            throw new RuntimeException("A file already exists at {$to}.");
+        }
+
+        $this->makeFolder(dirname($to));
+
+        if (! @rename($from, $to)) {
+            throw new RuntimeException("Could not rename {$from} to {$to}.");
+        }
+
+        // The folders' listings are written to the disk, so that the name survives a power cut
+        $this->sync(dirname($from));
+
+        if (dirname($from) !== dirname($to)) {
+            $this->sync(dirname($to));
+        }
     }
 
     /** Every part file in the landing folder, by upload id. */
@@ -202,7 +293,8 @@ class MediaStorageService
         return $part === '' ? $fallback : $part;
     }
 
-    private function fileName(string $filename, string $fallbackStem, string $originalName): string
+    /** The file name a clip is stored under: only what is safe in a path, and never empty. */
+    public function fileName(string $filename, string $fallbackStem, string $originalName): string
     {
         // Only the last part of whatever was given, whichever separator it used
         $filename = basename(str_replace('\\', '/', $filename));

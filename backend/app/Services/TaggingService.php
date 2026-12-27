@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\Media;
 use App\Models\MediaMetadataRevision;
 use App\Models\User;
+use App\Jobs\RenameStoredClip;
 use App\Support\TagForm;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -133,6 +134,13 @@ class TaggingService
 
         if ($saved === null) {
             return $this->conflict($clip->fresh());
+        }
+
+        // A clip that is on the server already: its file takes the new name, as a job, in its own time (3.3)
+        if ($saved['clip']->storage_state === Media::STORAGE_STORED
+            && $saved['clip']->storage_path !== null
+            && ! MediaStorageService::carriesName(basename((string) $saved['clip']->storage_path), $saved['filename'])) {
+            RenameStoredClip::dispatch((int) $saved['clip']->id)->onQueue('media');
         }
 
         AuditLog::log('media.tagged', $editor, 'Media', $clip->id, $before, $this->stateOf($saved['clip']), $reason);

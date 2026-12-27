@@ -37,8 +37,6 @@ class UploadService
     private const VERIFY_STALE_MINUTES = 30;
 
     /** The most copies of one name that are placed side by side before the server gives up. */
-    private const MAX_NAME_COPIES = 999;
-
     /** Seconds a device is told to wait when the server's storage is unavailable. */
     private const STORAGE_RETRY_AFTER = 120;
 
@@ -447,7 +445,7 @@ class UploadService
 
             $clip->fill([
                 'storage_state' => Media::STORAGE_STORED,
-                'storage_path' => $this->relativeToMasters($target),
+                'storage_path' => $this->storage->relativeToMasters($target),
                 'storage_sha256' => $hash,
                 'storage_bytes' => $total,
                 'storage_verified_at' => now(),
@@ -663,18 +661,7 @@ class UploadService
         // A name without an ending gets the ending of the file it came from
         $path = $this->storage->masterPath($event, (int) $clip->editor_id, $name, (string) $clip->clip_tag, (string) $clip->filename);
 
-        $extension = pathinfo($path, PATHINFO_EXTENSION);
-        $stem = $extension === '' ? $path : substr($path, 0, -strlen($extension) - 1);
-
-        for ($copy = 2; file_exists($path); $copy++) {
-            if ($copy > self::MAX_NAME_COPIES) {
-                throw new RuntimeException("No free name next to {$path}.");
-            }
-
-            $path = $stem . '--' . $copy . ($extension === '' ? '' : '.' . $extension);
-        }
-
-        return $path;
+        return $this->storage->freeName(dirname($path), basename($path));
     }
 
     private function append(string $path, int $offset, string $content): int
@@ -801,11 +788,6 @@ class UploadService
         ]);
 
         return $this->refuse(409, 'upload_not_active', 'This clip no longer exists.');
-    }
-
-    private function relativeToMasters(string $path): string
-    {
-        return ltrim(substr($path, strlen($this->storage->mastersPath())), '/');
     }
 
     private function storageUnavailable(): array
