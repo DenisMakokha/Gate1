@@ -25,6 +25,11 @@ declare global {
         register: (payload: { mountPoint: string; label: string; cameraNumber?: number | null }) => Promise<any>;
         relink: (payload: { mountPoint: string }) => Promise<any>;
         lost: (payload: { mountPoint: string; note?: string }) => Promise<any>;
+        /** Clearing (04, section 6); a ClearCheck or ClearResult as core/ingest/clear.ts says it */
+        releaseCheck: (payload: { mountPoint: string }) => Promise<any>;
+        clear: (payload: { mountPoint: string }) => Promise<any>;
+        onClearProgress: (handler: (step: any) => void) => () => void;
+        onCleared: (handler: (result: any) => void) => () => void;
         onSeen: (handler: (card: any) => void) => () => void;
         onGone: (handler: (card: any) => void) => () => void;
         onNamed: (handler: (card: any) => void) => () => void;

@@ -13,6 +13,7 @@ import { bytesOf, listCardFiles, listDeps, type CardFile, type ListDeps } from '
 import { readJson, writeJson } from './durable';
 import { finalRefusal, ReportLine, type Report } from './reports';
 import { inProcessRunner, type CopyRunner, type JobResult } from './runner';
+import type { ClipRegistry } from './registry';
 import type { Job } from './engine';
 
 export const PROGRESS_EVERY_MS = 2000;
@@ -32,7 +33,8 @@ export type ClipRecord = {
   /** The copy is on this computer and read back as the card gave it */
   localPath?: string;
   sha256?: string;
-  sidecarPaths?: string[];
+  /** The sidecars brought in, by their path on the card: the local copy of each */
+  sidecarLocal?: Record<string, string>;
   /** Why the server will be told it was not brought in */
   failure?: { reason: 'copy_failed' | 'unreadable'; error: string };
   /** Files that travel with the clip and were not brought in; the clip itself was */
@@ -104,6 +106,8 @@ export type IngestDeps = {
   send: (report: Report) => Promise<unknown>;
   /** Whether to trouble the server with progress at all; reports are tried regardless */
   online?: () => boolean;
+  /** What this computer holds (04, section 12): a clip is written to it as its copy is verified */
+  registry?: ClipRegistry;
   runner?: CopyRunner;
   list?: ListDeps;
   stat?: (at: string) => Promise<{ size: number }>;
@@ -177,7 +181,7 @@ export class Ingest extends EventEmitter {
   private done = new Map<string, number>();
   private current: Job | null = null;
   private pending = new Map<string, number>();
-  private clipOf = new Map<string, { clip: ClipRecord; main: boolean }>();
+  private clipOf = new Map<string, { clip: ClipRecord; main: boolean; sidecar?: string }>();
   private pausedMs = 0;
   private pausedAtMs: number | null = null;
   private lastSentMs = 0;
@@ -437,6 +441,11 @@ export class Ingest extends EventEmitter {
     await this.closing;
   }
 
+  /** The reports of sessions and cards, in order; clearing a card joins it (core/ingest/clear.ts). */
+  get reports(): ReportLine {
+    return this.line;
+  }
+
   /** Sends what is waiting, in order: when the server is back. */
   async flush(): Promise<void> {
     await this.line.flush();
@@ -562,7 +571,7 @@ export class Ingest extends EventEmitter {
     const found = record ? this.clipOf.get(job.target) : null;
 
     if (!record || !found) return;
-    const { clip, main } = found;
+    const { clip, main, sidecar } = found;
 
     if (main) {
       if (result.ok) {
@@ -573,8 +582,8 @@ export class Ingest extends EventEmitter {
         clip.failure ??= { reason: 'copy_failed', error: result.message };
         this.failedThisRun.add(clip);
       }
-    } else if (result.ok) (clip.sidecarPaths ??= []).push(slash(job.target));
-    else if (result.reason !== 'aborted') (clip.sidecarFailures ??= []).push({ path: job.name ?? job.target, error: result.message });
+    } else if (result.ok) (clip.sidecarLocal ??= {})[sidecar ?? job.target] = slash(job.target);
+    else if (result.reason !== 'aborted') (clip.sidecarFailures ??= []).push({ path: sidecar ?? job.target, error: result.message });
 
     const left = (this.pending.get(clip.mediaId) ?? 1) - 1;
 
@@ -598,6 +607,25 @@ export class Ingest extends EventEmitter {
       return;
     }
 
+    // Written down as held before it is said: what the computer holds does not depend on the server hearing
+    if (clip.localPath && clip.sha256) {
+      await this.deps.registry?.put({
+        mediaId: clip.mediaId,
+        cardId: record.cardId,
+        cardLabel: record.cardLabel,
+        volumeId: record.volumeId,
+        eventCode: record.eventCode,
+        path: clip.path,
+        name: clip.name,
+        size: clip.size,
+        mtime: clip.mtime,
+        localPath: clip.localPath,
+        sha256: clip.sha256,
+        sidecars: clip.sidecars.filter((sidecar) => clip.sidecarLocal?.[sidecar.path]).map((sidecar) => ({ path: sidecar.path, localPath: clip.sidecarLocal![sidecar.path] })),
+        copiedAtIso: new Date(this.now()).toISOString(),
+      });
+    }
+
     await this.persist();
     await this.line.add({ endpoint: endpoints.copied(clip.mediaId), payload: { sha256: clip.sha256, size_bytes: clip.size, local_path: clip.localPath } });
 
@@ -611,7 +639,7 @@ export class Ingest extends EventEmitter {
       path: clip.path,
       localPath: clip.localPath,
       sha256: clip.sha256,
-      sidecars: clip.sidecarPaths ?? [],
+      sidecars: Object.keys(clip.sidecarLocal ?? {}),
       sidecarFailures: clip.sidecarFailures ?? [],
       /** Whether the server took the report; if not, it waits in the line */
       said: !this.line.has((report) => report.endpoint === endpoints.copied(clip.mediaId)),
@@ -722,7 +750,7 @@ export class Ingest extends EventEmitter {
         const job: Job = { source: join(record.mountPoint, ...sidecar.path.split('/')), target: place(sidecar.path), size: sidecar.size, name: clip.path };
 
         jobs.push(job);
-        this.clipOf.set(job.target, { clip, main: false });
+        this.clipOf.set(job.target, { clip, main: false, sidecar: sidecar.path });
       }
     }
 

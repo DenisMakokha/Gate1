@@ -23,7 +23,7 @@ import {
 } from './core/device/onboarding';
 import type { DeviceDescription, Enrolment } from './core/device/enrolment';
 import { DriveWatcher, listDrives, type Drive } from './core/drives';
-import { Ingest, sweepParts, workerRunner } from './core/ingest';
+import { Clearing, ClipRegistry, Ingest, sweepParts, workerRunner } from './core/ingest';
 import { Cards, type Present as PresentCard } from './core/cards';
 import type { Run } from './core/device/workingFolder';
 import { execFile } from 'child_process';
@@ -700,6 +700,8 @@ let sdDetector: SdDetectorWin | null = null;
 let driveWatcher: DriveWatcher | null = null;
 /** The copy session under way, or the last one (core/ingest) */
 let ingest: Ingest | null = null;
+/** Clearing a card once its copies are verified here (core/ingest/clear.ts) */
+let clearing: Clearing | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
 let sdSessionEngine: SdSessionEngine | null = null;
@@ -2840,8 +2842,14 @@ async function initCore() {
     });
     // Copy sessions (core/ingest): the copy in its own thread, its reports in order, its
     // record of what is under way kept beside the audit log
+    // What this computer holds of the cards it copied (04, section 12)
+    const clips = new ClipRegistry(path.join(dataDir, 'clips.json'));
+
+    await clips.load();
+
     ingest = new Ingest({
       dataDir,
+      registry: clips,
       workingRoot: () => store.get('config')?.workingRoot,
       // What is a clip and what travels with it is the meeting's setting (03, section 2)
       policies: () => (store.get('agentConfig') as { policies?: { ingest?: { extensions?: string[]; sidecars?: string[] } } } | null)?.policies?.ingest ?? {},
@@ -2870,6 +2878,18 @@ async function initCore() {
     await ingest.restore();
 
     if (ingest.view()) audit.info('ingest.restored', { sessionId: ingest.view()!.sessionId, state: ingest.view()!.state, pausedReason: ingest.view()!.pausedReason ?? null });
+
+    // Clearing (04, section 6): only with the server's word and the administrator's switch
+    clearing = new Clearing({
+      clearEnabled: () => Boolean((store.get('agentConfig') as { policies?: { clear_card_enabled?: boolean } } | null)?.policies?.clear_card_enabled),
+      api: { releaseCheck: (cardId) => api.cardReleaseCheck(cardId) },
+      online: () => connectivity.getSnapshot().online,
+      reports: ingest.reports,
+      registry: clips,
+      log: (action, detail) => audit.info(action, detail),
+    });
+    clearing.on('progress', (step: unknown) => mainWindow?.webContents?.send('card:clear-progress', step));
+    clearing.on('cleared', (result: unknown) => mainWindow?.webContents?.send('card:cleared', result));
 
     cards.on('unsaid', (here: { card: { id: number; label: string }; type: string }) => {
       audit.warn('card.custody_unsaid', { cardId: here.card.id, label: here.card.label, type: here.type });
@@ -3957,6 +3977,24 @@ function registerIpc() {
     return drive && ingest ? ingest.resume(drive) : { ok: false, reason: 'not-paused', message: 'No copy is waiting.' };
   });
   ipcMain.handle('ingest:cancel', async () => ingest?.cancel() ?? false);
+
+  // Clearing a card (04, section 6): asked whether it may be cleared here, then told to
+  const clearable = (mountPoint: string) => {
+    const drive = driveAt(mountPoint);
+    const named = cards?.at(mountPoint)?.card;
+
+    return drive && named && clearing ? { drive, card: { id: named.id, label: named.label }, clearing } : null;
+  };
+  ipcMain.handle('card:release-check', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const found = clearable(mountPoint);
+
+    return found ? found.clearing.check(found.drive, found.card) : { ok: false, reason: 'unknown-card', message: 'The card is not in, or is not named.' };
+  });
+  ipcMain.handle('card:clear', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const found = clearable(mountPoint);
+
+    return found ? found.clearing.clear(found.drive, found.card) : { ok: false, reason: 'unknown-card', message: 'The card is not in, or is not named.' };
+  });
 
   ipcMain.handle('snapshot:get', async (_evt: IpcMainInvokeEvent, { sessionId }: { sessionId: string }) => {
     if (!snapshotEngine) return null;

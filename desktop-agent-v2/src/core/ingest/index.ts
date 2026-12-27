@@ -6,3 +6,5 @@ export * from './sweep';
 export * from './reports';
 export * from './runner';
 export * from './session';
+export * from './registry';
+export * from './clear';

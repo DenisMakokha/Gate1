@@ -1,0 +1,90 @@
+// What this computer holds of the cards it copied (04, section 12): the clip
+// registry. One file, written atomically, about two hundred bytes a clip. A
+// clip is in it from the moment its copy read back as the card gave it, and
+// stays after it is cleared from its card: the copy is the editor's to tag and
+// upload. Clearing (04, section 6) deletes from a card only what is in here.
+import { promises as fs } from 'fs';
+import { readJson, writeJson } from './durable';
+
+export type HeldSidecar = { path: string; localPath: string };
+
+export type HeldClip = {
+  mediaId: string;
+  cardId: number;
+  cardLabel: string;
+  /** The volume the copy was made from: a card is cleared only when it is that volume still */
+  volumeId: string;
+  eventCode: string;
+  /** From the root of the card, with forward slashes */
+  path: string;
+  name: string;
+  size: number;
+  mtime: number;
+  localPath: string;
+  sha256: string;
+  sidecars: HeldSidecar[];
+  copiedAtIso: string;
+  /** When the file was deleted from its card; the copy stays */
+  clearedFromCardAtIso?: string;
+};
+
+type Kept = { version: 1; clips: HeldClip[] };
+
+export class ClipRegistry {
+  private file: string;
+  private clips: HeldClip[] = [];
+  private writing: Promise<void> = Promise.resolve();
+  /** Read once, whoever asks first; a second ask waits for the same read */
+  private reading: Promise<void> | null = null;
+
+  constructor(file: string) {
+    this.file = file;
+  }
+
+  async load(): Promise<void> {
+    this.reading ??= (async () => {
+      const found = await readJson<Partial<Kept>>(this.file, { version: 1, clips: [] });
+
+      this.clips = Array.isArray(found.clips) ? found.clips.filter((clip) => typeof clip?.mediaId === 'string' && typeof clip?.localPath === 'string') : [];
+    })();
+
+    await this.reading;
+  }
+
+  all(): HeldClip[] {
+    return this.clips;
+  }
+
+  get(mediaId: string): HeldClip | undefined {
+    return this.clips.find((clip) => clip.mediaId === mediaId);
+  }
+
+  /** A clip whose copy is verified. Said once: the second time changes nothing. */
+  async put(clip: HeldClip): Promise<void> {
+    await this.load();
+
+    const at = this.clips.findIndex((held) => held.mediaId === clip.mediaId);
+
+    if (at >= 0) this.clips[at] = clip;
+    else this.clips.push(clip);
+
+    await this.persist();
+  }
+
+  /** The files were deleted from their card; the copies stay. */
+  async markCleared(mediaIds: string[], atIso: string): Promise<void> {
+    await this.load();
+
+    for (const clip of this.clips) if (mediaIds.includes(clip.mediaId)) clip.clearedFromCardAtIso = atIso;
+
+    await this.persist();
+  }
+
+  private async persist(): Promise<void> {
+    // One write at a time, each of the registry as it is when its turn comes
+    const kept: Kept = { version: 1, clips: this.clips };
+
+    this.writing = this.writing.then(() => writeJson(this.file, kept)).catch(() => undefined);
+    await this.writing;
+  }
+}

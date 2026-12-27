@@ -6,7 +6,7 @@ import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Drive } from '../drives';
 import { LARGE_FILE_BYTES } from '../ingest/engine';
-import { inProcessRunner, Ingest, ReportLine, workerRunner, type IngestDeps, type IngestView, type Job, type Report } from '../ingest';
+import { ClipRegistry, inProcessRunner, Ingest, ReportLine, workerRunner, type IngestDeps, type IngestView, type Job, type Report } from '../ingest';
 
 const MB = 1024 * 1024;
 let root = '';
@@ -152,6 +152,27 @@ const clips = async (bBytes = 20_000) => {
 };
 
 describe('a copy session', () => {
+  it('writes down what the computer holds as each clip is verified, before the server hears of it', async () => {
+    await clips();
+    const state = server();
+    const registry = new ClipRegistry(at(data, 'clips.json'));
+    // Never loaded by hand: the first clips come in together, and the file is read once
+    const { ingest } = plugged(state, { registry });
+
+    expect((await ingest.start(sd014, known)).ok).toBe(true);
+    // The server goes before it hears of any clip
+    state.offline = true;
+    await ingest.settled();
+    expect(state.calls.reports).toEqual([]);
+
+    expect(registry.all().map((clip) => [clip.mediaId, clip.path, clip.size, clip.volumeId, clip.eventCode, clip.sidecars.length, clip.clearedFromCardAtIso ?? null]).sort()).toEqual([
+      ['MED-A', A, 10_000, sd014.id, '2027-01-NAIROBI', 1, null],
+      ['MED-B', B, 20_000, sd014.id, '2027-01-NAIROBI', 0, null],
+    ]);
+    expect(registry.get('MED-A')).toMatchObject({ localPath: at(place(), 'A.MP4').replace(/\\/g, '/'), sha256: sha(Buffer.alloc(10_000, 1)), sidecars: [{ path: 'DCIM/100MEDIA/A.JPG', localPath: at(place(), 'A.JPG').replace(/\\/g, '/') }] });
+    expect(JSON.parse(await fs.readFile(at(data, 'clips.json'), 'utf8')).clips).toHaveLength(2);
+  });
+
   it('copies a card, says each clip as it is verified and the session over after all of them, keeping the card\'s layout under the meeting and the card', async () => {
     await clips();
     const state = server();

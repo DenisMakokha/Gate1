@@ -238,6 +238,13 @@ export class ApiClient {
     return res.data;
   }
 
+  /* Clearing a card (03, section 4; 04, section 6). The report of what was deleted goes
+   * through request(), by core/ingest/clear.ts. */
+  async cardReleaseCheck(cardId: number): Promise<any> {
+    const res = await this.client.get(`/agent/cards/${cardId}/release-check`);
+    return res.data;
+  }
+
   /* Ingest (03, section 4). What a session reports as it goes is sent through request(),
    * in order, by core/ingest/reports.ts: only what the agent needs an answer to is here. */
   async ingestStart(payload: Record<string, unknown>): Promise<any> {
