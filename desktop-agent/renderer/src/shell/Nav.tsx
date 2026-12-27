@@ -20,11 +20,17 @@ export function tabAsked(search: string): TabId {
   return tabs.some((tab) => tab.id === asked) ? (asked as TabId) : 'today';
 }
 
+export type SyncBadge = { /** Clips that failed and want the person */ failed: number; /** Clips going up or waiting to */ going: number };
+
 /**
  * The way around the window, always in sight: the section you are in is filled, and Issues says
- * how many wait before you look.
+ * how many wait before you look. Sync says how many clips need a look, and otherwise how many
+ * are still to go.
  */
-export function Nav({ value, onChange, issues = 0 }: { value: TabId; onChange: (tab: TabId) => void; issues?: number }) {
+export function Nav({ value, onChange, issues = 0, sync }: { value: TabId; onChange: (tab: TabId) => void; issues?: number; sync?: SyncBadge }) {
+  const syncLook = (sync?.failed ?? 0) > 0;
+  const syncGoing = !syncLook && (sync?.going ?? 0) > 0;
+
   return (
     <nav aria-label={t('shell.sections')} className="flex shrink-0 gap-1 border-b border-line bg-surface px-2 py-2">
       {tabs.map(({ id, Icon }) => {
@@ -36,7 +42,7 @@ export function Nav({ value, onChange, issues = 0 }: { value: TabId; onChange: (
             key={id}
             type="button"
             aria-current={active ? 'page' : undefined}
-            aria-label={waiting ? t('shell.nav.issuesWithCount', { n: issues }) : undefined}
+            aria-label={waiting ? t('shell.nav.issuesWithCount', { n: issues }) : id === 'sync' && syncLook ? t('shell.nav.syncWithLook', { n: sync!.failed }) : id === 'sync' && syncGoing ? t('shell.nav.syncGoing', { n: sync!.going }) : undefined}
             className={cx(
               'flex h-9 items-center gap-2 rounded-control px-3 text-body transition-colors duration-press motion-reduce:transition-none',
               active ? 'bg-primary-soft font-semibold text-primary' : 'text-ink-secondary hover:bg-canvas hover:text-ink',
@@ -47,6 +53,11 @@ export function Nav({ value, onChange, issues = 0 }: { value: TabId; onChange: (
             {t(`shell.nav.${id}`)}
             {waiting && (
               <span aria-hidden="true" className={cx('rounded-pill px-1.5 text-caption font-semibold tabular', active ? 'bg-primary text-surface' : 'bg-warning-soft text-warning')}>{issues}</span>
+            )}
+            {id === 'sync' && (syncLook || syncGoing) && (
+              <span aria-hidden="true" className={cx('rounded-pill px-1.5 text-caption font-semibold tabular', active ? 'bg-primary text-surface' : syncLook ? 'bg-danger-soft text-danger' : 'bg-primary-soft text-primary')}>
+                {syncLook ? sync!.failed : sync!.going}
+              </span>
             )}
           </button>
         );

@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from '../../AppShell';
 import type { Defaults } from '../../onboarding/types';
+import type { SyncQueueView, SyncState } from '../../sync/types';
 
 afterEach(() => {
   cleanup();
@@ -21,8 +22,22 @@ function status(over: Record<string, unknown> = {}) {
   };
 }
 
+const MB = 1024 ** 2;
+
+/** The queue of clips going to the server, with its clips counted */
+function queue(...clips: Array<{ state: SyncState; error?: string | null }>): SyncQueueView {
+  const counting = { queued: 0, uploading: 0, stored: 0, failed: 0, waiting: 0, skipped: 0 };
+  const shown = clips.map((here, at) => {
+    counting[here.state] += 1;
+
+    return { mediaId: `MED-${at}`, name: `MARY__C000${at}.mp4`, clipTag: `C000${at}.MP4`, state: here.state, offset: here.state === 'stored' ? 100 * MB : 0, totalBytes: 100 * MB, percent: here.state === 'stored' ? 100 : 0, error: here.error ?? null, position: null };
+  });
+
+  return { paused: false, counting, clips: shown, online: true, copy: { underWay: false, hardDisk: false } };
+}
+
 /** The main process as the window talks to it, remembering what it was asked */
-function bridge(answers: { status?: () => unknown; issues?: unknown[] } = {}) {
+function bridge(answers: { status?: () => unknown; issues?: unknown[]; sync?: SyncQueueView | null } = {}) {
   const asked = { statuses: 0, logins: [] as Array<{ email: string; password: string }> };
   const heard: Record<string, Array<(payload: unknown) => void>> = {};
   const on = (channel: string) => (handler: (payload: unknown) => void) => { heard[channel] = [...(heard[channel] ?? []), handler]; return () => undefined; };
@@ -40,6 +55,7 @@ function bridge(answers: { status?: () => unknown; issues?: unknown[] } = {}) {
     onboarding: { defaults: vi.fn(async () => defaults), approval: vi.fn(async () => ({ state: 'approved', agentId: 'EDT-042' })) },
     settings: { setWorkingFolder: vi.fn(async () => ({ ok: true })), setStartAtLogin: vi.fn(async () => ({ ok: true })), signOut: vi.fn(async () => ({ ok: true })) },
     cards: { list: nothing, seen: async () => null, register: async () => ({ ok: false }), relink: async () => ({ ok: false }), lost: async () => true, releaseCheck: async () => ({ ok: false }), clear: async () => ({ ok: false }), onSeen: still, onGone: still, onNamed: still, onRelinked: still, onUnreadable: still, onClearProgress: still, onCleared: still },
+    sync: { status: async () => answers.sync ?? null, retry: vi.fn(async () => true), pause: vi.fn(async () => answers.sync ?? null), resume: vi.fn(async () => answers.sync ?? null), onProgress: on('sync:progress') },
     ingest: { plan: async () => ({ files: 0, bytes: 0, unreadable: 0, skipped: [], estimateSeconds: null }), status: async () => null, diagnostics: vi.fn(async () => ({ rates: [], workingRoot: '/Users/mary/Movies/Gate1', held: 12, reportsWaiting: 0, appVersion: '3.0.0' })), start: async () => ({ ok: false }), pause: async () => true, resume: async () => ({ ok: false }), cancel: async () => true, onProgress: still, onFileVerified: still, onFileFailed: still, onPaused: still, onResumed: still, onFinished: still, onCancelled: still },
   } as any;
 
@@ -108,15 +124,22 @@ describe('the window', () => {
     expect(screen.getByText('All caught up.')).toBeInTheDocument();
   });
 
-  it('the way around changes the section: Sync says what this computer holds and owes', async () => {
-    bridge();
+  it('the way around changes the section: Sync says where the clips going to the server stand, and the tab says what needs a look', async () => {
+    const { say } = bridge({ sync: queue({ state: 'failed', error: 'hash_mismatch' }, { state: 'uploading' }, { state: 'stored' }) });
 
     render(<AppShell />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Sync' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync, 1 clip needs a look' }));
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sync');
-    expect(screen.getByText('12 clips are on this computer.')).toBeInTheDocument();
-    expect(screen.queryByText(/waiting for the server$/)).not.toBeInTheDocument();
+    expect(screen.getByText('1 of 3 clips')).toBeInTheDocument();
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+
+    // Told again as the queue moves: the last two reach the server, and nothing needs a look
+    say('sync:progress', queue({ state: 'stored' }, { state: 'stored' }, { state: 'stored' }));
+
+    expect(await screen.findByText('3 of 3 clips')).toBeInTheDocument();
+    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Settings');

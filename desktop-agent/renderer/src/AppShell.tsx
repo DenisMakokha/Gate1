@@ -4,6 +4,7 @@ import { t } from './messages';
 import OnboardingPage from './onboarding/OnboardingPage';
 import { TodayPage } from './today/TodayPage';
 import { useToday } from './today/useToday';
+import { useSync } from './sync/useSync';
 import type { Diagnostics } from './today/types';
 import { IssuesPage } from './pages/IssuesPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -40,6 +41,8 @@ export default function AppShell() {
   const [issues, setIssues] = useState(0);
   const [toasts, setToasts] = useState<ShellToast[]>([]);
   const today = useToday(api);
+  // The queue of clips going to the server, told again with every change: the tab's badge and the Sync screen
+  const sync = useSync(api?.sync);
   const tagging = useTagging(api, workspace === 'tagging');
 
   const read = useCallback(async () => {
@@ -184,7 +187,7 @@ export default function AppShell() {
       : tab === 'today'
         ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} onStartTagging={enterTagging} />
         : tab === 'sync'
-          ? <SyncPage diagnostics={diagnostics} />
+          ? <SyncPage sync={sync} diagnostics={diagnostics} />
           : tab === 'issues'
             ? <IssuesPage />
             : <SettingsPage coreStatus={status} diagnostics={diagnostics} onSaved={() => { void read(); }} />;
@@ -228,7 +231,7 @@ export default function AppShell() {
   return (
     <div className="flex h-screen flex-col bg-canvas">
       {header}
-      <Nav value={tab} onChange={setTab} issues={issues} />
+      <Nav value={tab} onChange={setTab} issues={issues} sync={{ failed: sync.view?.counting.failed ?? 0, going: sync.view ? sync.view.counting.uploading + sync.view.counting.queued + sync.view.counting.waiting : 0 }} />
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {status.online === false && (
           <div className="px-4 pt-3">

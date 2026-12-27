@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ClipRegistry, type HeldClip } from '../../ingest/registry';
 import { Uploads } from '../resume';
 import { TokenBucket } from '../throttle';
-import { UploadQueue, type ServerWord, type UploadApi, type UploadPolicy } from '../uploadQueue';
+import { UploadQueue, policyOf, type ServerWord, type UploadApi, type UploadPolicy } from '../uploadQueue';
 
 // The queue of clips going to the server (04, section 8), against a server that keeps its own
 // count of the bytes it has, as the real one does, and can be made to answer as 03, section 6,
@@ -442,6 +442,86 @@ describe('the queue of clips going to the server', () => {
     expect(calls.slice(before).filter((call) => call.mediaId === 'MED-2').map((call) => call.call)).toEqual(['init']);
   });
 
+  it('the server’s list is of the meeting in progress: a clip of another meeting is not in it, and still goes up', async () => {
+    const folder = await place(1000, 1000);
+    const { api, calls } = server();
+    const { queue } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z'), held(folder, 2, 1000, '2026-12-28T09:01:00.000Z', { eventCode: 'MOMBASA' })], api);
+
+    await queue.rebuild([queued(1)], 'NAIROBI');
+    await queue.idle();
+
+    expect(queue.view().clips.map((clip) => clip.mediaId)).toEqual(['MED-1', 'MED-2']);
+    expect(calls.filter((call) => call.call === 'complete').map((call) => call.mediaId).sort()).toEqual(['MED-1', 'MED-2']);
+
+    // In the list of its own meeting, a clip the server does not know goes for nothing
+    const other = await place(1000);
+    const second = await setup(other, [held(other, 1, 1000, '2026-12-28T09:00:00.000Z')], api);
+
+    await second.queue.rebuild([], 'NAIROBI');
+
+    expect(second.queue.view().clips).toEqual([]);
+  });
+
+  it('a sign-in that ran out has the clip wait, with no failure shown, and go on when the queue is next woken', async () => {
+    const folder = await place(1000);
+    const { api, calls, faults } = server();
+
+    faults.push({ call: 'chunk', mediaId: 'MED-1', nth: 1, answer: () => refuses(401, { error: 'token_unusable' }) });
+    const { queue } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z')], api);
+
+    await queue.rebuild([queued(1)]);
+    await queue.idle();
+
+    expect(queue.view().clips[0]).toMatchObject({ state: 'waiting', error: null });
+    expect(calls.map((call) => call.call)).toEqual(['init', 'chunk']);
+
+    queue.kick();
+    await queue.idle();
+
+    expect(queue.view().clips[0].state).toBe('stored');
+  });
+
+  it('a clip the server no longer has is not going, with that said', async () => {
+    const folder = await place(1000);
+    const { api, faults } = server();
+
+    faults.push({ call: 'init', mediaId: 'MED-1', answer: () => refuses(404, { message: 'No query results for model [Media]' }) });
+    const { queue } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z')], api);
+
+    await queue.rebuild([queued(1)]);
+    await queue.idle();
+
+    expect(queue.view().clips[0]).toMatchObject({ state: 'skipped', error: 'unknown_clip' });
+  });
+
+  it('a failure on the server’s own side: asked again after its word, as a busy server is', async () => {
+    const folder = await place(1000);
+    const { api, calls, faults } = server();
+
+    faults.push({ call: 'chunk', mediaId: 'MED-1', nth: 1, answer: () => refuses(502, { message: 'Bad gateway' }) });
+    const { queue, sleeps } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z')], api);
+
+    await queue.rebuild([queued(1)]);
+    await queue.idle();
+
+    expect(sleeps).toEqual([30_000]);
+    expect(calls.filter((call) => call.call === 'chunk')).toHaveLength(2);
+    expect(queue.view().clips[0].state).toBe('stored');
+  });
+
+  it('the view says whether the server can be reached and whether a copy is under way', async () => {
+    const folder = await place(1000);
+    const { api } = server();
+    let copy = { underWay: false, hardDisk: false };
+    const { queue } = await setup(folder, [], api, { online: () => false, copy: () => copy });
+
+    await queue.rebuild(null);
+    expect(queue.view()).toMatchObject({ online: false, copy: { underWay: false, hardDisk: false } });
+
+    copy = { underWay: true, hardDisk: true };
+    expect(queue.view().copy).toEqual({ underWay: true, hardDisk: true });
+  });
+
   it('while the server is away the queue is the registry’s word, and the server says at the first ask what it has', async () => {
     const folder = await place(1000, 1000);
     const { api, stored } = server();
@@ -532,6 +612,15 @@ describe('what is kept of the uploads', () => {
 
     await again.remove('MED-1');
     expect(await new Uploads(file).get('MED-1')).toBeNull();
+  });
+});
+
+describe('the settings as the device is told them', () => {
+  it('are read in the queue’s own numbers, with the defaults where the server said nothing; nothing until it said', () => {
+    expect(policyOf(undefined)).toBeNull();
+    expect(policyOf({})).toEqual({ chunk_bytes: 16 * 1048576, per_editor_mb_s: 60, parallel_per_editor: 2 });
+    expect(policyOf({ chunk_bytes: '8388608', per_editor_mb_s: 0, parallel_per_editor: '3' })).toEqual({ chunk_bytes: 8 * 1048576, per_editor_mb_s: 0, parallel_per_editor: 3 });
+    expect(policyOf({ chunk_bytes: 'soon', per_editor_mb_s: -5, parallel_per_editor: 0 })).toEqual({ chunk_bytes: 16 * 1048576, per_editor_mb_s: 60, parallel_per_editor: 1 });
   });
 });
 

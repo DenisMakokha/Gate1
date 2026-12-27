@@ -52,7 +52,8 @@ export type SyncView = {
 
 export type SyncCounting = Record<'queued' | 'uploading' | 'stored' | 'failed' | 'waiting' | 'skipped', number>;
 
-export type SyncQueueView = { paused: boolean; counting: SyncCounting; clips: SyncView[] };
+/** What the window shows of the queue, and what shapes it just now: the person's word, whether the server can be reached, and whether a copy is under way */
+export type SyncQueueView = { paused: boolean; counting: SyncCounting; clips: SyncView[]; online: boolean; copy: CopyFacts };
 
 /** A copy that goes up from this computer */
 type Entry = { mediaId: string; localPath: string; sha256: string; size: number; name: string; clipTag: string; renamedAt: string };
@@ -65,6 +66,7 @@ type Trouble =
   | { kind: 'later'; ms: number; position: number | null }
   | { kind: 'again' }
   | { kind: 'off' }
+  | { kind: 'skip'; error: string }
   | { kind: 'failed'; error: string };
 
 const MB = 1048576;
@@ -76,6 +78,19 @@ const DEFAULT_POLICY: UploadPolicy = { chunk_bytes: 16 * MB, per_editor_mb_s: 60
 const PATIENCE = 3;
 /** How many times one pass takes the server's smaller offset before the clip waits for the queue's next turn */
 const REWINDS = 5;
+
+/** The server's settings as the device is told them, in the queue's own numbers; null until the server said. */
+export function policyOf(told: Record<string, unknown> | null | undefined): UploadPolicy | null {
+  if (!told) return null;
+
+  const number = (value: unknown, fallback: number) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback);
+
+  return {
+    chunk_bytes: number(told.chunk_bytes, DEFAULT_POLICY.chunk_bytes),
+    per_editor_mb_s: number(told.per_editor_mb_s, DEFAULT_POLICY.per_editor_mb_s),
+    parallel_per_editor: Math.max(1, number(told.parallel_per_editor, DEFAULT_POLICY.parallel_per_editor)),
+  };
+}
 
 export class UploadQueue extends EventEmitter {
   /** What goes up, by media id; ordered when picked */
@@ -131,8 +146,12 @@ export class UploadQueue extends EventEmitter {
    * nothing, one it queues goes from here whatever this computer thought. Without it (the server
    * is away) the registry's word is taken, and the server says at the first ask whether the file
    * is there already.
+   *
+   * `ofMeeting` is the meeting whose clips the list is of (null: every meeting's). A clip of
+   * another meeting is not in that list, and still goes up: the server takes a renamed clip
+   * whatever meeting it was copied in.
    */
-  async rebuild(server: ServerWord[] | null): Promise<void> {
+  async rebuild(server: ServerWord[] | null, ofMeeting?: string | null): Promise<void> {
     await this.load();
 
     const held = (await this.deps.registry.all()).filter((here) => here.tag?.status === 'tagged' && here.tag.reported !== false && here.localPath);
@@ -157,7 +176,7 @@ export class UploadQueue extends EventEmitter {
         const undone = word.storageState === 'queued' ? ['failed', 'stored', 'skipped'] : word.storageState === 'uploading' ? ['stored', 'skipped'] : [];
 
         if (record && undone.includes(record.state)) await this.keep(here.mediaId, { state: 'queued', error: null, position: null });
-      } else if (server !== null) {
+      } else if (server !== null && (ofMeeting == null || here.eventCode === ofMeeting)) {
         // The server's list does not know this copy: it is not this computer's to send
         continue;
       }
@@ -186,7 +205,7 @@ export class UploadQueue extends EventEmitter {
         return { mediaId: entry.mediaId, name: entry.name, clipTag: entry.clipTag, state: record.state, offset: record.offset, totalBytes: entry.size, percent, error: record.error, position: record.position };
       });
 
-    return { paused: this.pausedByPerson, counting, clips };
+    return { paused: this.pausedByPerson, counting, clips, online: this.deps.online(), copy: this.deps.copy() };
   }
 
   /**
@@ -393,8 +412,13 @@ export class UploadQueue extends EventEmitter {
 
             return;
           } else if (trouble.kind === 'off') {
-            // The server was not reached: the clip waits for it, and goes on from the offset it had
+            // The server was not reached, or the sign-in ran out (it is made new on the tick): the clip waits, and goes on from the offset it had
             await this.keep(entry.mediaId, { state: 'waiting', offset });
+
+            return;
+          } else if (trouble.kind === 'skip') {
+            // The server has no such clip any more: nothing goes
+            await this.keep(entry.mediaId, { state: 'skipped', error: trouble.error });
 
             return;
           } else {
@@ -473,6 +497,20 @@ export class UploadQueue extends EventEmitter {
       const { status, body } = refused;
       const error = String(body.error ?? 'upload_refused');
 
+      if (status === 404 || status === 410) {
+        // The server has no such clip (removed there): nothing goes
+        await this.keep(entry.mediaId, { state: 'skipped', error: 'unknown_clip' });
+
+        return { kind: 'stop' };
+      }
+
+      if (status === 401) {
+        // The sign-in ran out: it is made new on the tick, and the clip goes on then
+        await this.keep(entry.mediaId, { state: 'waiting' });
+
+        return { kind: 'stop' };
+      }
+
       if (status === 409 && ['clip_not_tagged', 'clip_discarded', 'file_changed_since_copy'].includes(error)) {
         await this.keep(entry.mediaId, { state: error === 'file_changed_since_copy' ? 'failed' : 'skipped', error });
 
@@ -485,8 +523,8 @@ export class UploadQueue extends EventEmitter {
         return { kind: 'stop' };
       }
 
-      if ((status === 409 && error === 'upload_in_progress') || status === 503 || status === 429) {
-        // No room now: the server says when to ask again
+      if ((status === 409 && error === 'upload_in_progress') || status >= 500 || status === 429) {
+        // No room now, or the server cannot just then: it says when to ask again
         await this.keep(entry.mediaId, { state: 'waiting', position: body.queue_position ?? null });
         await this.rest(Math.max(1, Number(body.retry_after) || 30) * 1000);
 
@@ -589,7 +627,9 @@ export class UploadQueue extends EventEmitter {
     const error = String(body.error ?? '');
 
     if (status === 409 && error === 'offset_mismatch') return { kind: 'resume', offset: Number(body.offset) || 0 };
-    if (status === 429 || status === 503) return { kind: 'later', ms: Math.max(1, Number(body.retry_after) || 5) * 1000, position: body.queue_position ?? null };
+    if (status === 401) return { kind: 'off' };
+    if (status === 404 || status === 410) return { kind: 'skip', error: 'unknown_clip' };
+    if (status === 429 || status >= 500) return { kind: 'later', ms: Math.max(1, Number(body.retry_after) || 30) * 1000, position: body.queue_position ?? null };
     if ((status === 403 && error === 'upload_token_rejected') || (status === 409 && error === 'upload_not_active')) return { kind: 'again' };
 
     return { kind: 'failed', error: error || 'upload_refused' };

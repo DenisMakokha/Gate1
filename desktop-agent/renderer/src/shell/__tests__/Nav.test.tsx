@@ -30,6 +30,23 @@ describe('the way around the window', () => {
     expect(screen.getByRole('button', { name: 'Issues, 2 waiting' })).toHaveTextContent('Issues2');
   });
 
+  it('says how many clips need a look on Sync, and otherwise how many are still to go', () => {
+    const look = render(<Nav value="today" onChange={() => undefined} sync={{ failed: 2, going: 5 }} />);
+
+    expect(screen.getByRole('button', { name: 'Sync, 2 clips need a look' })).toHaveTextContent('Sync2');
+    look.unmount();
+
+    render(<Nav value="today" onChange={() => undefined} sync={{ failed: 0, going: 3 }} />);
+
+    expect(screen.getByRole('button', { name: 'Sync, 3 still to go' })).toHaveTextContent('Sync3');
+  });
+
+  it('says nothing of Sync when nothing goes and nothing needs a look', () => {
+    render(<Nav value="sync" onChange={() => undefined} sync={{ failed: 0, going: 0 }} />);
+
+    expect(screen.getByRole('button', { name: 'Sync' })).toHaveTextContent('Sync');
+  });
+
   it('says nothing of issues when there are none', () => {
     render(<Nav value="issues" onChange={() => undefined} issues={0} />);
 

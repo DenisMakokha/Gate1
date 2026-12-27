@@ -58,9 +58,9 @@ export class DeviceConfig {
     return this.answer?.policies ?? {};
   }
 
-  /** The meeting in progress, by its number and name; null when there is none, or nothing was heard yet. */
-  meeting(): { id: number; name: string | null } | null {
-    return this.answer?.event ? { id: this.answer.event.id, name: this.answer.event.name ?? null } : null;
+  /** The meeting in progress, by its number, code and name; null when there is none, or nothing was heard yet. */
+  meeting(): { id: number; code: string | null; name: string | null } | null {
+    return this.answer?.event ? { id: this.answer.event.id, code: this.answer.event.code ?? null, name: this.answer.event.name ?? null } : null;
   }
 
   /** Asks the server and keeps the answer; null when the server could not be asked. */

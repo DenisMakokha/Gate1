@@ -44,6 +44,8 @@ import { playbackOf } from './core/tagging/playback';
 import { readForm, extensionOf } from './core/tagging/template';
 import { fileResponse } from './core/tagging/serve';
 import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
+import { UploadQueue, policyOf } from './core/sync/uploadQueue';
+import { Uploads } from './core/sync/resume';
 import { FLOATING_FORM, floatingBounds } from './core/tagging/floating';
 
 // The clips the window plays come through a way of the agent's own (core/tagging/serve.ts): the
@@ -360,6 +362,8 @@ let clearing: Clearing | null = null;
 let clips: ClipRegistry | null = null;
 /** Tagging those clips: the list, the drafts, a save (core/tagging) */
 let tagging: Tagging | null = null;
+/** The clips going to the server (core/sync/uploadQueue.ts; 04, section 8): named copies, the oldest renamed first */
+let sync: UploadQueue | null = null;
 /** The small form beside the system's player (core/tagging/floating.ts): one at a time; the form says when it is done */
 let floatingForm: BrowserWindow | null = null;
 let floatingFormClip: string | null = null;
@@ -753,8 +757,12 @@ async function heartbeatReport(): Promise<HeartbeatReport> {
     app_version: app.getVersion(),
     os_version: systemVersion(process.platform, os.release(), productVersion ?? undefined),
     latency_ms: connectivity.getSnapshot().latencyMs ?? undefined,
-    // Uploads come with the sync work (Phase 3): nothing is uploading or waiting yet
-    counts: { copying: ingest?.view()?.state === 'copying' ? 1 : 0, uploading: 0, queued_uploads: 0 },
+    // Copies under way, clips going up, and clips waiting to (the queue's count as it stands)
+    counts: {
+      copying: ingest?.view()?.state === 'copying' ? 1 : 0,
+      uploading: sync?.view().counting.uploading ?? 0,
+      queued_uploads: (({ queued, waiting }) => queued + waiting)(sync?.view().counting ?? { queued: 0, waiting: 0 }),
+    },
   };
 }
 
@@ -794,10 +802,16 @@ async function tick(): Promise<void> {
     await deviceHeartbeat.beat();
 
     // What is still waiting for this editor, so that Today's number is never half a minute old
-    void tagging?.list();
+    const listed = await tagging?.list();
 
     // Copies named here whose telling did not arrive, or whose name is not so yet (3.3)
     void tagging?.settle();
+
+    // The queue of what goes up follows the server's list of the meeting's clips (a clip it has is
+    // stored, one it no longer queues goes for nothing), and is woken: what waits is asked for again
+    if (listed?.ok && listed.from === 'server') {
+      sync?.rebuild(listed.clips.map((clip) => ({ mediaId: clip.mediaId, status: clip.status, storageState: clip.storageState })), deviceConfig.meeting()?.code ?? null);
+    }
 
     // Whether the person is at work, for the dashboard's list of who is online: the call of the
     // earlier agent, kept until that list is rebuilt (Phase 5)
@@ -819,6 +833,9 @@ async function drainQueueOnce(): Promise<void> {
 
   // What a copy session still owes the server goes first, in its order
   void ingest?.flush();
+
+  // And what waits to go up is asked for again
+  sync?.kick();
 
   // What is left in the queue is the earlier agent's own reports (a critical issue, its heartbeat)
   const result = await offlineQueue.drain({
@@ -1260,6 +1277,40 @@ async function initCore() {
   for (const [event, channel] of [['progress', 'ingest:progress'], ['file-verified', 'ingest:file-verified'], ['file-failed', 'ingest:file-failed'], ['paused', 'ingest:paused'], ['resumed', 'ingest:resumed'], ['finished', 'ingest:finished'], ['cancelled', 'ingest:cancelled']] as const) {
     ingest.on(event, (payload: unknown) => mainWindow?.webContents?.send(channel, payload));
   }
+
+  // Clips going to the server (core/sync; 04, section 8): the named copies, the oldest renamed
+  // first, as the device is told (02, section 3), one at a time and slower while a copy is under
+  // way, and nothing while a copy is under way on a hard disk. Where each upload stands is kept
+  // beside the registry, so that after a restart it goes on from the bytes the server has.
+  sync = new UploadQueue({
+    api: {
+      init: (mediaId, payload) => api.uploadInit(mediaId, payload),
+      chunk: (mediaId, payload) => api.uploadChunk(mediaId, payload),
+      complete: (mediaId, payload) => api.uploadComplete(mediaId, payload),
+      cancel: (mediaId, payload) => api.uploadCancel(mediaId, payload),
+    },
+    registry: clips,
+    uploads: new Uploads(path.join(dataDir, 'sync-uploads.json')),
+    policy: () => policyOf(deviceConfig.policies().upload),
+    // What was found about the disk when the folder was chosen (core/device/onboarding.ts)
+    copy: () => ({ underWay: ingest?.view()?.state === 'copying', hardDisk: store.get('config')?.diskFacts?.type === 'hdd' }),
+    online: () => connectivity.getSnapshot().online,
+  });
+  sync.on('change', (view) => mainWindow?.webContents?.send('sync:progress', view));
+  sync.on('trouble', (here) => audit.warn('sync.trouble', { mediaId: here.mediaId, reason: here.message ?? 'unknown' }));
+  await sync.load();
+  // A copy starting or ending changes what the queue may do (one at a time, slower, or held): the
+  // queue is asked for its turn when that changes, not on every piece of the copy
+  let copying = ingest.view()?.state === 'copying';
+
+  ingest.on('progress', () => {
+    const now = ingest?.view()?.state === 'copying';
+
+    if (now !== copying) {
+      copying = now;
+      sync?.kick();
+    }
+  });
   // A clip that could not be copied is kept with the issues, where the window sends the editor
   // to look; the server hears of it through the session's last word, not from here
   ingest.on('file-failed', (payload: { cardId: number; sessionId: number; mediaId: string; path: string; reason: string; error: string }) => {
@@ -1321,6 +1372,10 @@ async function initCore() {
       audit.warn('auth.token_expired_cleared');
     }
   }
+
+  // The queue is made once the sign-in is back: what this computer holds of named clips goes up
+  // from here, the oldest renamed first, unless the server's list (on the tick) says otherwise
+  void sync?.rebuild(null);
 
   // Every thirty seconds (03, section 2), and once now
   if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -1405,6 +1460,13 @@ function registerIpc() {
   };
 
   ipcMain.handle('tagging:list', async () => tagging?.list() ?? noTagging);
+
+  // Sync (core/sync; 04, section 8). The queue's view comes with every change as `sync:progress`,
+  // and is asked for here when the screen opens.
+  ipcMain.handle('sync:status', async () => sync?.view() ?? null);
+  ipcMain.handle('sync:retry', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => sync?.retry(mediaId) ?? false);
+  ipcMain.handle('sync:pause', async () => { sync?.pause(); return sync?.view() ?? null; });
+  ipcMain.handle('sync:resume', async () => { sync?.resume(); return sync?.view() ?? null; });
   ipcMain.handle('tagging:get', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
     if (!tagging) return noTagging;
 
@@ -1684,6 +1746,8 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  // Nothing more goes up, and a wait for the server's word ends now, so that quitting does not hang on it
+  sync?.stop();
 });
 
 app.on('activate', () => {

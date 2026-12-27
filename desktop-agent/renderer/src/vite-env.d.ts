@@ -75,6 +75,14 @@ declare global {
         undiscard: (payload: { mediaId: string }) => Promise<import('./tagging/types').UndiscardAnswer>;
         openExternal: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
       };
+      /** Sync (core/sync): the queue of clips going to the server, and the person's word on it; the shapes are sync/types.ts */
+      sync?: {
+        status: () => Promise<import('./sync/types').SyncQueueView | null>;
+        retry: (payload: { mediaId: string }) => Promise<boolean>;
+        pause: () => Promise<import('./sync/types').SyncQueueView | null>;
+        resume: () => Promise<import('./sync/types').SyncQueueView | null>;
+        onProgress: (handler: (view: import('./sync/types').SyncQueueView) => void) => () => void;
+      };
       /** The small form beside the system's player (core/tagging/floating.ts): the window opens it, the form says when it is done */
       floating?: {
         open: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;

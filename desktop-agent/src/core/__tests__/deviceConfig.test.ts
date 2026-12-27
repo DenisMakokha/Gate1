@@ -52,7 +52,7 @@ describe('before the server was asked', () => {
 
     expect(config.get()).toEqual(FIRST);
     expect(config.policies().ingest?.extensions).toEqual(['mp4', 'mov', 'mts']);
-    expect(config.meeting()).toEqual({ id: 7, name: 'Nairobi 2027' });
+    expect(config.meeting()).toEqual({ id: 7, code: '2027-01-NAIROBI', name: 'Nairobi 2027' });
     expect(config.stale(FIRST.config_version)).toBe(false);
     expect(config.stale(FIRST.config_version + 1)).toBe(true);
   });
@@ -75,7 +75,7 @@ describe('asking the server', () => {
 
     await expect(config.refresh()).resolves.toEqual(FIRST);
     expect(deps.keep).toHaveBeenCalledWith(FIRST);
-    expect(config.meeting()).toEqual({ id: 7, name: 'Nairobi 2027' });
+    expect(config.meeting()).toEqual({ id: 7, code: '2027-01-NAIROBI', name: 'Nairobi 2027' });
     expect(config.policies().clear_card_enabled).toBe(true);
 
     await expect(config.refresh()).resolves.toEqual(LATER);

@@ -29,6 +29,13 @@ async function start() {
 
         installTaggingPreview(params);
       }
+
+      // The queue of clips going to the server on that stand-in (?preview&tab=sync&sync=…; dev/previewSync.ts)
+      if (params.has('sync') || params.get('tab') === 'sync') {
+        const { installSyncPreview } = await import('./dev/previewSync');
+
+        installSyncPreview(params);
+      }
     }
   }
 

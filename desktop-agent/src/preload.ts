@@ -27,6 +27,7 @@ const allowedEventChannels = new Set<string>([
   'ui:toast',
   'issues:updated',
   'tagging:floating',
+  'sync:progress',
 ]);
 
 const gate1 = {
@@ -103,6 +104,14 @@ const gate1 = {
     discard: (payload: { mediaId: string; reason: string; note?: string | null }) => ipcRenderer.invoke('tagging:discard', payload) as Promise<any>,
     undiscard: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:undiscard', payload) as Promise<any>,
     openExternal: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:open-external', payload) as Promise<any>,
+  },
+  // Sync (core/sync): the queue of clips going to the server, and the person's word on it
+  sync: {
+    status: () => ipcRenderer.invoke('sync:status') as Promise<any>,
+    retry: (payload: { mediaId: string }) => ipcRenderer.invoke('sync:retry', payload) as Promise<any>,
+    pause: () => ipcRenderer.invoke('sync:pause') as Promise<any>,
+    resume: () => ipcRenderer.invoke('sync:resume') as Promise<any>,
+    onProgress: (handler: (view: any) => void) => on('sync:progress', handler),
   },
   // The small form beside the system's player (core/tagging/floating.ts): the window opens it with
   // the clip in the player; the form says when it is done, and hears when the window asks for it
