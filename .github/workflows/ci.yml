@@ -247,6 +247,9 @@ jobs:
             ~/Library/Caches/electron-builder
           key: electron-builder-${{ runner.os }}-${{ hashFiles('desktop-agent-v2/package-lock.json') }}
 
+      - name: Build the app
+        run: npm run build
+
       - name: Build the installer
         run: npx electron-builder ${{ matrix.target }}
         env:
