@@ -252,8 +252,8 @@ Badge per clip: not queued (dash) · queued with position · uploading with perc
 
 Each new channel is added to the allowlist in `src/preload.ts`:
 
-`onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:seen`, `cards:register`, `cards:relink`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
-Events from main to renderer: `drive:added`, `drive:removed`, `ingest:progress`, `ingest:file-verified`, `ingest:finished`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
+`onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:list`, `cards:seen`, `cards:register`, `cards:relink`, `cards:lost`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
+Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card:gone`, `card:named`, `card:relinked`, `card:unreadable`, `ingest:progress`, `ingest:file-verified`, `ingest:finished`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
 
 ## 12. Local data
 
