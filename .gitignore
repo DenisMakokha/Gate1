@@ -27,6 +27,8 @@ mobile-app/android/
 # Build outputs
 /build
 /dist
+# The dashboard is built where it is used (the server's image, the deployment); its build output is not kept in the repository
+web-dashboard/dist/
 *.apk
 *.aab
 
