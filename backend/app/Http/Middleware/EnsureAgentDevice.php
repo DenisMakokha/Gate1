@@ -30,7 +30,7 @@ class EnsureAgentDevice
             return $this->refuse('device_not_recognised', 'This device is not registered to this account.');
         }
 
-        if ($device->enrollment_state === Agent::ENROLLMENT_REVOKED || $device->status === 'revoked') {
+        if ($device->isRevoked()) {
             return $this->refuse('device_revoked', 'This device has been withdrawn. Ask an administrator.');
         }
 

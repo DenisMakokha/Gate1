@@ -78,6 +78,12 @@ class Agent extends Model
         return $this->enrollment_state === self::ENROLLMENT_APPROVED;
     }
 
+    /** Withdrawn by an administrator, now or before devices had a state of their own. */
+    public function isRevoked(): bool
+    {
+        return $this->enrollment_state === self::ENROLLMENT_REVOKED || $this->status === 'revoked';
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

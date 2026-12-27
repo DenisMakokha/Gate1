@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\ActivityFeedController;
 use App\Http\Controllers\Api\AgentController;
+use App\Http\Controllers\Api\Agent\DeviceController;
 use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AgentStreamController;
 use App\Http\Controllers\Api\AuditLogController;
@@ -166,6 +167,26 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
         // Streaming tunnel (persistent WS) auth token
         Route::post('/stream/ws-token', [AgentStreamController::class, 'wsToken']);
+    });
+
+    // Devices of the new agent: a computer joins, is told its settings, and says
+    // it is there (docs/upgrade/03-api.md, section 2). The device check is the
+    // X-Agent-Id header; enrol is the one call made before there is a device.
+    Route::middleware("role:admin,team-lead,group-leader,editor")->prefix('agent')->group(function () {
+        Route::post('/enrol', [DeviceController::class, 'enrol']);
+
+        // Named apart from the config and heartbeat of the current agent, which stay until it is retired
+        Route::middleware('agent.device')->group(function () {
+            Route::get('/device/config', [DeviceController::class, 'config']);
+            Route::post('/device/heartbeat', [DeviceController::class, 'heartbeat']);
+        });
+    });
+
+    // Which devices may in: an administrator approves and withdraws
+    Route::middleware('role:admin')->prefix('agent/devices')->group(function () {
+        Route::get('/', [DeviceController::class, 'index']);
+        Route::post('/{agentId}/approve', [DeviceController::class, 'approve']);
+        Route::post('/{agentId}/revoke', [DeviceController::class, 'revoke']);
     });
 
     // The upload of a renamed clip, in pieces (docs/upgrade/03-api.md, section 6).

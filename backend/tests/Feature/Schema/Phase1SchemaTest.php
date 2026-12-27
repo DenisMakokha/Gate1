@@ -25,7 +25,7 @@ use Tests\ApiTestCase;
 class Phase1SchemaTest extends ApiTestCase
 {
     /** Migrations of Phase 1, counted from the end of the list; extend when one is added. */
-    private const PHASE_ONE_MIGRATIONS = 9;
+    private const PHASE_ONE_MIGRATIONS = 10;
 
     public function test_rows_that_predate_the_schema_are_set_aside(): void
     {

@@ -88,8 +88,13 @@ Each one has a test that fails when it is broken.
 - **Upload slots are counted from the upload records**, never from counters
   sent by devices, so they are right again by themselves after any restart.
   A device gets no more than its share (`upload.*` in the settings).
-- **The upload routes are called by a device.** `X-Agent-Id` must name an
-  approved device of the signed-in account, or the answer is `403`.
+- **The routes of the device flow are called by a device.** `X-Agent-Id`
+  must name an approved device of the signed-in account, or the answer is
+  `403`. A device an administrator has withdrawn is refused on every one of
+  them until an administrator lets it back.
+  `tests/Feature/Devices/DeviceEnrolmentTest.php`.
+- **The server counts from records, never from what devices say.** A device's
+  heartbeat reports its own counts for its own screen; nothing keeps them.
 - **Sign-in tokens last 60 minutes.** The agent and the dashboard each replace
   theirs once half that has passed, and once more if the server refuses it. A
   token can be replaced for two weeks from the moment of signing in; after
@@ -216,3 +221,9 @@ So that nobody is surprised:
 - **The `upload.*` settings have no screen yet.** An administrator can change
   them through `PUT /api/settings` today; the screen comes with the sync
   work of Phase 3.
+- **Devices have no screen yet.** `/agent/devices` lists them and approves or
+  withdraws them; an administrator reaches it through the API today.
+- **The current agent keeps `/agent/register`, `/agent/config` and
+  `/agent/heartbeat`.** The new agent uses `/agent/enrol`,
+  `/agent/device/config` and `/agent/device/heartbeat`; the old three go
+  when the current agent is retired.

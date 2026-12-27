@@ -23,7 +23,12 @@ Public ids stay strings: `media_id` (`MED-XXXXXXXX`), `agent_id` (`EDT-001`), `s
 | POST | `/auth/login` | public | Email is lower-cased. Refuses users who are not active and approved. Rate limited per IP and per account. |
 | POST | `/auth/refresh` | bearer | Unchanged. Clients call it before expiry. |
 | POST | `/auth/forgot-password` | public | **No longer returns the token.** Sends the email. Always answers the same message whether or not the account exists. |
-| POST | `/agent/enrol` | bearer | **New.** Registers or re-registers a device. |
+| POST | `/agent/enrol` | admin, team-lead, group-leader, editor | **New.** Registers or re-registers a device. |
+| GET | `/agent/device/config` | the same, with a device | **New.** Everything a device needs in one answer. |
+| POST | `/agent/device/heartbeat` | the same, with a device | **New.** Every 30 s. |
+| GET | `/agent/devices` · POST `/agent/devices/{agent}/approve` · POST `/agent/devices/{agent}/revoke` | admin | **New.** Which devices may in. |
+
+The current agent keeps `/agent/register`, `/agent/config` and `/agent/heartbeat` until it is retired (1.7 and 2.8); the device flow has its own paths so that the two never share a route.
 
 ### `POST /agent/enrol`
 
@@ -36,34 +41,48 @@ Request:
   "app_version": "3.0.0",
   "working_root": "D:/Gate1",
   "disk_type": "ssd",
-  "encryption_enabled": true
+  "encryption_enabled": true,
+  "device_type": "editor",
+  "pinned_ca_fp": "…"
 }
 ```
-Response `201`:
+Only `device_id` is required. `device_type` is `editor` (the default) or `backup_station`.
+
+Response `201` for a device that joins:
 ```json
 { "agent_id": "EDT-042", "enrollment_state": "approved", "server_time": "…" }
 ```
-Rules: `409 { error: "device_owned_by_other_user" }` if the device id belongs to someone else. With `devices.auto_approve` (default true) the device is approved when the caller is an active editor assigned to the meeting; otherwise `pending` until an admin approves. Revoked devices get `403 { error: "device_revoked" }` on every agent route.
+and `200` with the same shape when the device is known.
 
-### `GET /agent/config`
-Returns the active meeting, policies, upload parameters and the tag form in one call:
+Rules:
+- `409 { "error": "device_owned_by_other_user" }` if the device id belongs to someone else.
+- With `devices.auto_approve` (default true) the device is `approved` as it joins; otherwise it is `pending` until an administrator approves it with `/agent/devices/{agent}/approve`. A device that enrolled while the setting was off is approved when it enrols again after the setting is turned on.
+- `403 { "error": "device_revoked", "agent_id": "EDT-042", "enrollment_state": "revoked" }` for a device an administrator has withdrawn. Enrolling again does not undo a withdrawal; only an administrator's approve does.
+- The number follows the row and is never given twice. A device that was removed and enrols again is restored under its number.
+- Joining is audited as `agent.enrol`; approvals as `agent.approve`, withdrawals as `agent.revoke` (with the reason).
+
+### `GET /agent/device/config`
+Returns the active meeting and the policies in one call:
 ```json
 {
-  "server_time": "…", "config_version": 18,
+  "server_time": "…", "config_version": 1743011523,
+  "device": { "agent_id": "EDT-042", "device_type": "editor", "enrollment_state": "approved" },
   "event": { "id": 7, "code": "2027-01-NAIROBI", "name": "…", "status": "active", "closeout_state": "not_started", "timezone": "Africa/Nairobi" },
   "policies": { "clear_card_enabled": true, "stale_after_seconds": 90,
                 "upload": { "slots": 8, "chunk_bytes": 16777216, "per_editor_mb_s": 60, "parallel_per_editor": 2 },
-                "ingest": { "extensions": ["mp4","mov","mts","m2ts","mxf","avi"], "sidecars": ["jpg","thm","xmp","wav","nrt"] } },
-  "tag_form": { "required": { "full_name": true, "age": false, "condition": true, "region": true, "consent": true },
-                "conditions": [ { "value": "asthma", "label": "Asthma" } ],
-                "regions":     [ { "value": "nairobi", "label": "Nairobi" } ],
-                "filename_template": "{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}" }
+                "ingest": { "extensions": ["mp4","mov","mts","m2ts","mxf","avi"], "sidecars": ["jpg","thm","xmp","wav","nrt"] } }
 }
 ```
+`event` is `null` when no meeting is in progress. `config_version` is made from the content of `event` and `policies`, so it changes exactly when what the device is told changes. `tag_form` is added to this answer with the tagging work (Phase 3).
 
-### `POST /agent/heartbeat` (every 30 s)
-Request: `{ "disk": { "type": "ssd", "free_mb": 412000 }, "counts": { "copying": 1, "uploading": 2, "queued_uploads": 5 }, "encryption_enabled": true }`
-Response: `{ "ok": true, "server_time": "…", "config_version": 18 }`. A changed `config_version` tells the agent to refetch config.
+### `POST /agent/device/heartbeat` (every 30 s)
+Request: `{ "disk": { "type": "ssd", "free_mb": 412000 }, "counts": { "copying": 1, "uploading": 2, "queued_uploads": 5 }, "encryption_enabled": true, "app_version": "3.0.0", "os_version": "11 23H2", "latency_ms": 12 }`. Everything is optional.
+Response: `{ "ok": true, "server_time": "…", "config_version": 1743011523 }`. A changed `config_version` tells the agent to fetch the config again.
+
+What the device reports about its disk and versions is kept with the device. The `counts` are accepted and not stored: the server counts from records, never from what devices say.
+
+### Devices for the administrator
+`GET /agent/devices` lists devices newest first, with `owner`, `enrollment_state`, `online`, `last_seen_at`, `enrolled_at`, `approved_at`, `revoked_at` and `revoke_reason`; `?state=pending|approved|revoked` narrows it. `POST /agent/devices/{agent}/approve` lets a device in again; `POST /agent/devices/{agent}/revoke` with `{ "reason": "…" }` withdraws it. The device is named by its public id.
 
 ## 3. Cards and custody
 
@@ -291,4 +310,4 @@ Row scope is applied in the query, not filtered after: a group leader's requests
 | `/work-allocation/*` | Written against columns that do not exist; no working UI |
 | `/storage/*` | Rebuilt in Phase 6 on real data |
 | `/media-deletion/tasks`, `/media-deletion/tasks/complete`, `/media-deletion/event/{id}/trigger` | Unsafe and broken; rebuilt in Phase 6 as cleanup tasks |
-| `/agent/register` | Replaced by `/agent/enrol` (kept for one release, then removed) |
+| `/agent/register`, `/agent/config`, `/agent/heartbeat` | Replaced by `/agent/enrol`, `/agent/device/config`, `/agent/device/heartbeat` (kept until the current agent is retired) |
