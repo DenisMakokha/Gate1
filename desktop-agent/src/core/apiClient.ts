@@ -191,6 +191,39 @@ export class ApiClient {
     return res.data;
   }
 
+  /* Tagging (03, section 5): what this device holds, the form, a save with its revision, a clip set
+   * aside and taken back, and the report that a file was renamed. Each throws the server's refusal
+   * as it came, which core/tagging/queue.ts reads. */
+  async agentClips(params: { event_id?: number; status?: string } = {}): Promise<any> {
+    const res = await this.client.get('/agent/clips', { params });
+    return res.data;
+  }
+
+  async agentTagForm(): Promise<any> {
+    const res = await this.client.get('/agent/tag-form');
+    return res.data;
+  }
+
+  async agentTag(mediaId: string, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/tag`, payload);
+    return res.data;
+  }
+
+  async agentDiscard(mediaId: string, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/discard`, payload);
+    return res.data;
+  }
+
+  async agentUndiscard(mediaId: string): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/undiscard`);
+    return res.data;
+  }
+
+  async agentRenamed(mediaId: string, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/renamed`, payload);
+    return res.data;
+  }
+
   async request(params: {
     method: 'POST' | 'PUT' | 'PATCH' | 'GET';
     url: string;

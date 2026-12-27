@@ -25,6 +25,20 @@ export type HeldClip = {
   copiedAtIso: string;
   /** When the file was deleted from its card; the copy stays */
   clearedFromCardAtIso?: string;
+  /**
+   * What the person did with the copy here, as the server last said of it (core/tagging). Not
+   * there until the clip was saved or set aside from this computer.
+   */
+  tag?: HeldTag;
+}
+
+export type HeldTag = {
+  status: 'tagged' | 'discarded';
+  revision: number;
+  displayFilename?: string;
+  /** The values of the last save, as this computer sent them: what the form shows when the server is away */
+  values?: Record<string, unknown>;
+  atIso: string;
 };
 
 type Kept = { version: 1; clips: HeldClip[] };
@@ -70,6 +84,19 @@ export class ClipRegistry {
 
     if (at >= 0) this.clips[at] = clip;
     else this.clips.push(clip);
+
+    await this.persist();
+  }
+
+  /** Changes what is kept of a clip: where its copy is now that it was renamed, or what was done with it. */
+  async patch(mediaId: string, change: Partial<Omit<HeldClip, 'mediaId'>>): Promise<void> {
+    await this.load();
+
+    const held = this.clips.find((clip) => clip.mediaId === mediaId);
+
+    if (!held) return;
+
+    this.clips[this.clips.indexOf(held)] = { ...held, ...change };
 
     await this.persist();
   }
