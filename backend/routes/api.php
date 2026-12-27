@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ActivityFeedController;
 use App\Http\Controllers\Api\AgentController;
 use App\Http\Controllers\Api\Agent\DeviceController;
 use App\Http\Controllers\Api\Agent\CardController;
+use App\Http\Controllers\Api\Agent\IngestController;
 use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
@@ -184,6 +185,14 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/cards/{card}/relink', [CardController::class, 'relink']);
             Route::post('/cards/{card}/custody', [CardController::class, 'custody']);
             Route::post('/cards/{card}/quarantine', [CardController::class, 'quarantine']);
+
+            // Ingest: a card's clips brought in, one by one (03-api.md, section 4)
+            Route::post('/ingest-sessions', [IngestController::class, 'start']);
+            Route::post('/ingest-sessions/{session}/progress', [IngestController::class, 'progress']);
+            Route::post('/ingest-sessions/{session}/pause', [IngestController::class, 'pause']);
+            Route::post('/ingest-sessions/{session}/resume', [IngestController::class, 'resume']);
+            Route::post('/ingest-sessions/{session}/finish', [IngestController::class, 'finish']);
+            Route::post('/clips/{media}/copied', [IngestController::class, 'copied']);
         });
     });
 
