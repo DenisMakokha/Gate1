@@ -103,18 +103,18 @@ RUN composer dump-autoload --optimize --no-dev --no-interaction \
     && chmod -R 775 /var/www/storage /var/www/bootstrap/cache
 
 # PHP configuration
-COPY docker/php/php.ini /usr/local/etc/php/conf.d/custom.ini
-COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
+COPY backend/docker/php/php.ini /usr/local/etc/php/conf.d/custom.ini
+COPY backend/docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 
 # The pool that takes uploads, next to the default pool
-COPY docker/php-fpm/uploads.conf /usr/local/etc/php-fpm.d/uploads.conf
+COPY backend/docker/php-fpm/uploads.conf /usr/local/etc/php-fpm.d/uploads.conf
 
 # Supervisor: nginx, PHP and one queue worker
 RUN mkdir -p /var/log/supervisor
-COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY backend/docker/supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # nginx
-COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
+COPY backend/docker/nginx/default.conf /etc/nginx/http.d/default.conf
 
 EXPOSE 80
 
