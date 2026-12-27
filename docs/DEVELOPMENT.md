@@ -45,10 +45,23 @@ real database by mistake.
 cd desktop-agent-v2
 npm ci
 npm ci --prefix renderer
-npm test                                  # unit tests
-npx tsc --noEmit -p tsconfig.json         # types
+npm ci --prefix ../web-dashboard           # the kit the window is built on
+npm test                                  # the main process's tests and the window's
+npx tsc --noEmit -p tsconfig.json         # types, the main process
+npx tsc --noEmit -p renderer/tsconfig.json  # types, the window
 npm run build:renderer                    # the window's bundle
 ```
+
+The window is built on the dashboard's kit (`web-dashboard/src/ui`), read as it
+is: its components say what they take in JSDoc, and CI type-checks the window
+with the kit's dependencies installed.
+
+The first run can be seen in a browser while it is built. `npm run dev:renderer`,
+then `http://localhost:5173/?preview&step=2&folder=full&join=pending`: a stand-in
+for the main process answers (`renderer/src/dev/previewBridge.ts`), with `step`
+1 to 5, `machine=windows`, `server=public|unreachable|strange`,
+`folder=ok|hdd|missing|share|full` and `join=approved|pending|revoked|other|refused`.
+Nothing of it is in what is built.
 
 ### Dashboard
 

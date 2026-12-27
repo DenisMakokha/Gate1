@@ -83,7 +83,7 @@ export default {
       },
       warnings: {
         'hard-disk': 'This disk is a hard disk. Copies will be slower than on an SSD.',
-        'not-encrypted': 'This disk is not encrypted. Your group leader has been told.',
+        'not-encrypted': 'This disk is not encrypted. Your administrator can see that.',
       },
       createFailed: 'The folder could not be made. {message}',
     },

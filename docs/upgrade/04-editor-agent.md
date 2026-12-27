@@ -52,6 +52,15 @@ The wizard can be reopened from Settings (change server or folder). Changing the
 
 **Session.** Access token 60 minutes, refresh token 30 days, both stored with `safeStorage`. On Windows and macOS this is always available. On Linux without a keyring the agent keeps the session in memory only and asks for sign-in after each restart.
 
+**What was decided while implementing (2.1).**
+
+- *Which servers ask to be compared.* A server certified by Gate 1's own authority hands out that authority at `/gate1-ca.crt`, and is believed only if that authority issued the certificate the server presented. The screen shows the authority's fingerprint, the SHA-256 of its public key, in groups to be read against the NAS, and the server is trusted only once the person has ticked "I compared it. It matches." A server whose certificate comes from an authority the computer already trusts (the cloud today, which publishes no Gate 1 authority) asks nothing of the kind. The server is read once more as it is trusted, and refused if the authority changed in between; nothing is saved until it has answered through the pin.
+- *The sign-in* is the server's `/auth/login`, kept with `safeStorage`. A wrong email or password is said in the agent's own words under the field, and the person is brought back to it; an account waiting for approval, or switched off, is told in the server's own words.
+- *The folder* is looked at as the screen opens and said plainly. A folder that is not there can be made from the screen. The server learns the disk's kind and its encryption with the device (`/agent/enrol`), where an administrator can read them; the warning says so, until the screen for devices exists.
+- *Waiting for approval.* The screen asks again every ten seconds and goes on by itself. A computer that waits is remembered as `pending`, so that the agent knows it after a restart.
+- *Who sees it.* An install that was at work before the server's address became a setting (it has a sign-in, or had registered an agent) never sees the first run. Until a server is chosen, nothing is sent anywhere, not a health check either.
+- *Not done in 2.1.* The first run cannot be opened again from Settings (2.9), and the old Today screen does not say that this computer is waiting.
+
 ## 4. Drive and card detection
 
 | System | Command | Fields used |
@@ -231,7 +240,7 @@ Badge per clip: not queued (dash) · queued with position · uploading with perc
 
 Each new channel is added to the allowlist in `src/preload.ts`:
 
-`onboarding:check-server`, `onboarding:trust-server`, `onboarding:choose-folder`, `onboarding:enrol`, `drives:list`, `cards:seen`, `cards:register`, `cards:relink`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
+`onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:seen`, `cards:register`, `cards:relink`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
 Events from main to renderer: `drive:added`, `drive:removed`, `ingest:progress`, `ingest:file-verified`, `ingest:finished`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
 
 ## 12. Local data
