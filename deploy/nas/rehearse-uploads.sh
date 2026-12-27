@@ -243,11 +243,26 @@ upload_one() { # number|hash|size|clip|file
             tail -c +"$((offset + 1))" "$path" | head -c "$length" > "$WORK/piece-$i"
             reply=$(ask PUT "/api/agent/clips/$media_id/upload" "$TOKEN" -H "X-Agent-Id: $AGENT" -H "X-Upload-Token: $token" \
                 -H "X-Upload-Offset: $offset" -H 'Content-Type: application/octet-stream' --data-binary "@$WORK/piece-$i")
-            if [ "$(printf '%s' "$reply" | status)" != 200 ]; then
-                echo "FAIL $i $media_id piece at $offset: $(printf '%s' "$reply" | head -c 200 | tr '\n' ' ')"
-                return
-            fi
-            offset=$(printf '%s' "$reply" | body | jq -r '.offset // -1' 2> /dev/null || echo -1)
+            code=$(printf '%s' "$reply" | status)
+            case "$code" in
+                200)
+                    offset=$(printf '%s' "$reply" | body | jq -r '.offset // -1' 2> /dev/null || echo -1) ;;
+                429|503) # faster than the device's share, every slot taken, or the storage needs a moment: nothing was written
+                    waits=$((waits + 1))
+                    if [ "$waits" -gt 200 ]; then echo "FAIL $i $media_id piece at $offset: kept waiting ($code)"; return; fi
+                    wait=$(printf '%s' "$reply" | body | jq -r '.retry_after // 5' 2> /dev/null || true)
+                    case "$wait" in ''|*[!0-9]*) wait=5 ;; esac
+                    sleep "$wait" ;;
+                409) # the server's offset decides: a piece sent again, or one whose answer was lost
+                    offset=$(printf '%s' "$reply" | body | jq -r 'if .error == "offset_mismatch" then .offset else -1 end' 2> /dev/null || echo -1)
+                    if [ "$offset" = -1 ] || [ "$offset" = "-1" ]; then
+                        echo "FAIL $i $media_id piece at $offset: $(printf '%s' "$reply" | head -c 200 | tr '\n' ' ')"
+                        return
+                    fi ;;
+                *)
+                    echo "FAIL $i $media_id piece at $offset: $(printf '%s' "$reply" | head -c 200 | tr '\n' ' ')"
+                    return ;;
+            esac
         done
         break
     done
@@ -283,11 +298,11 @@ previews_in() { # state
 
 say "Waiting for the previews"
 START=$SECONDS
-DEADLINE=$((SECONDS + COUNT * 15 + 120))
+DEADLINE=$((SECONDS + BROUGHT * 15 + 120))
 while :; do
     READY=$(previews_in ready)
     FAILED=$(previews_in failed)
-    [ "$((READY + FAILED))" -ge "$COUNT" ] && break
+    [ "$((READY + FAILED))" -ge "$BROUGHT" ] && break
     [ "$SECONDS" -lt "$DEADLINE" ] || break
     sleep 5
 done
