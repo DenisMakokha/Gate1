@@ -7,7 +7,7 @@
 | Base path | `/api`, JSON bodies, HTTPS only |
 | Auth | `Authorization: Bearer <jwt>`; every request passes `EnsureAccountActive` (active and approved) |
 | Device binding | Agent routes additionally require `X-Agent-Id` matching an enrolled, non-revoked device owned by the caller |
-| Idempotency | Every agent `POST` carries `Idempotency-Key` (a UUID the agent generates once per logical action). The server stores the response for 24 h and replays it |
+| Idempotency | Every agent `POST` carries `Idempotency-Key` (a UUID the agent generates once per logical action). The server stores the response for 24 h and replays it. The upload calls (section 6) are the exception: each is safe to repeat without it |
 | Concurrency | Tag saves carry `revision`; the server answers `409` on mismatch |
 | Time | ISO 8601 UTC in JSON; the agent converts for display using the meeting timezone |
 | Errors | `{ "error": "<code>", "message": "<human text>", "details": { ... } }` |
@@ -178,24 +178,48 @@ Request: `{ "path": "…", "detected_at": "…" }`. Marks the device copy `delet
 
 ## 6. Upload (renamed clips only)
 
+Every call in this section is made by a device: besides the bearer token, the request carries `X-Agent-Id` naming a device that belongs to the signed-in account and is approved. A withdrawn device gets `403 { "error": "device_revoked" }`, one waiting for approval `403 { "error": "device_pending" }`, and a device that is unknown or someone else's `403 { "error": "device_not_recognised" }` (the same answer, so that ids cannot be probed). The clip is named by its public id.
+
 | Step | Method and path | Notes |
 |---|---|---|
-| 1 | `POST /agent/clips/{media}/upload/init` | Body `{ "size_bytes": n, "sha256": "…" }` |
-| 2 | `GET /agent/clips/{media}/upload` | Current offset (for resume) |
+| 1 | `POST /agent/clips/{media}/upload/init` | Body `{ "size_bytes": n, "sha256": "…" }` (64 hex characters) |
+| 2 | `GET /agent/clips/{media}/upload` | Where the upload stands (for resume) |
 | 3 | `PUT /agent/clips/{media}/upload` | One chunk per request |
 | 4 | `POST /agent/clips/{media}/upload/complete` | Server verifies and stores |
 | — | `POST /agent/clips/{media}/upload/cancel` | Agent gives up for now |
 
-**Init** answers `201 { "upload_id": 501, "token": "…", "offset": 0, "chunk_bytes": 16777216 }`, or `{ "duplicate_of": "MED-OTHER01", "storage_state": "stored" }` when a clip with the same SHA-256 is already stored (the agent skips the upload), or `503 { "error": "storage_unavailable", "retry_after": 120 }`. `409 { error: "clip_not_tagged" }` if the clip is not tagged.
+These calls need no `Idempotency-Key`: each is safe to repeat on its own (see each step).
+
+**Init** answers `201 { "media_id", "upload_id", "token", "offset", "chunk_bytes", "waiting" }`. The token is 48 random characters; the server keeps only its hash. `waiting` is `null` when the upload holds a slot, otherwise `{ "queue_position": 3, "retry_after": 5 }`.
+
+- Asked again by the same device for the same file, it answers `201` with the same `upload_id`, the offset reached so far and a new token (the old one stops working). A device that restarted and lost its token continues from where it was.
+- Asked again after the upload ended (given up, failed, expired), it starts a new upload from zero.
+- `200 { "media_id", "duplicate_of", "storage_state": "stored", "storage_path", "sha256", "size_bytes" }` when the clip is stored already, or when a clip with the same SHA-256 is stored (the agent skips the upload; the clip shares that file). Audited as `media.upload_skipped_duplicate`.
+- `409 { "error": "clip_not_tagged" }` for a clip that is not renamed, `409 { "error": "clip_discarded" }`, `409 { "error": "file_changed_since_copy" }` when the hash differs from the one recorded for the clip, `409 { "error": "upload_in_progress" }` when another device is uploading it, `403 { "error": "not_your_clip" }` for another editor's clip.
+- `503 { "error": "storage_unavailable", "retry_after": 120 }` when the landing folder cannot be written or has no room.
+
+**Status** answers `200 { "media_id", "upload_id", "state", "offset", "total_bytes", "chunk_bytes", "waiting" }`, `404 { "error": "no_upload" }` when the clip has no upload in progress.
 
 **Chunk** request: headers `X-Upload-Token`, `X-Upload-Offset`, `Content-Type: application/octet-stream`; body is at most `chunk_bytes`.
-- `409 { "error": "offset_mismatch", "offset": 33554432 }` tells the agent to resume from the server's offset.
-- `429 { "retry_after": 5, "queue_position": 3 }` when all upload slots are busy. The agent shows the position and retries.
-- Success: `200 { "offset": 50331648 }`.
+- `200 { "offset": 50331648 }`.
+- `409 { "error": "offset_mismatch", "offset": 33554432 }` tells the agent to resume from the server's offset. The offset is what is really in the file: if the end of the part file was lost with a power cut, the answer carries the smaller number of bytes that are there.
+- `422 { "error": "empty_chunk" | "chunk_too_large" | "chunk_exceeds_size" }`.
+- `429 { "error": "upload_busy", "reason": "no_slot", "retry_after": 5, "queue_position": 3 }` when every upload slot is taken; `429 { "error": "upload_busy", "reason": "bandwidth", "retry_after": 1 }` when the device is sending faster than its allowance. The agent shows the position and retries.
+- `403 { "error": "upload_token_rejected" }`, `409 { "error": "upload_not_active" }`.
+- `503 { "error": "storage_unavailable", "retry_after": 120 }`. A chunk refused with `503` leaves the file and the offset as they were.
+- A chunk sent again because its answer was lost is refused with `409` and the server's offset; nothing is written twice.
 
-**Complete**: the server hashes the `.part` file, compares it with the clip's `checksum` and size, moves it atomically to `masters/<meeting-code>/<editor-id>/<display_filename>`, sets `storage_state = stored`, queues probe, thumbnail and proxy. Mismatch: `422 { "error": "hash_mismatch" }` and `storage_state = failed`; the agent deletes its local `.part` state and re-queues.
+**Complete**: the server hashes the `.part` file, compares it with the clip's `checksum` and size, moves it atomically to `masters/<meeting-code>/<editor-id>/<display_filename>`, sets `storage_state = stored` with `storage_path`, `storage_sha256`, `storage_bytes` and `storage_verified_at`, and answers `200 { "media_id", "duplicate_of": null, "storage_state": "stored", "storage_path", "sha256", "size_bytes" }`. Asked again, it answers the same `200` (audited once). A file that is already at that path is never overwritten; the clip is stored next to it with `--2` in its name.
 
-Slots: a Redis semaphore of `upload.slots`. Priority: flagged clips, then oldest queued. A per-editor token bucket limits each device to `upload.per_editor_mb_s`.
+- `422 { "error": "hash_mismatch" }`: `storage_state = failed`, `storage_error = hash_mismatch`, the part file is removed, audited as `media.upload_failed`. The agent shows *Retry* and uploads again from zero.
+- `422 { "error": "upload_incomplete", "offset", "total_bytes" }` when not every byte has arrived; the upload goes on.
+- If the server stops during the check, the upload is left `verifying`; the sweeper finishes it within half an hour, or the device asks again.
+
+**Cancel** answers `200 { "media_id", "storage_state": "queued" }`: the part file is removed and the clip goes back to the queue. Asked twice, the second call gets `409 { "error": "upload_not_active" }`.
+
+Slots are counted from the upload records (`media_uploads`) under one database lock, so they are right again by themselves after any restart. Priority: flagged clips, then the oldest. An upload that holds a slot but sends nothing for two minutes gives it up. One device holds at most `upload.parallel_per_editor` slots, and its bytes are taken out of an allowance of `upload.per_editor_mb_s` (`0`: no limit) with room for two chunks, so one editor cannot take the link. Chunks are not counted against the general request limit; the other four calls are.
+
+`gate1:uploads:sweep` runs every minute: an upload that has not moved for 24 hours becomes `expired` and loses its part file (the clip goes back to `queued`, nothing is lost), one left `verifying` for half an hour is finished, and part files that belong to no upload are removed.
 
 ## 7. Oversight, notifications, playback, Broadcast
 
@@ -254,7 +278,7 @@ Row scope is applied in the query, not filtered after: a group leader's requests
 | `auth` | 10 / min, and 5 failures / 15 min | IP and account |
 | `api` (general) | 240 / min | user |
 | `agent-reports` | 600 / min | device |
-| `uploads` | by slots, not by count | device |
+| `uploads` | by slots and by the device's bandwidth share, not by count (section 6) | device |
 | `/health` | none | – |
 
 ## 10. Removed endpoints

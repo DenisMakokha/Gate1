@@ -14,6 +14,12 @@ class Kernel extends ConsoleKernel
             ->dailyAt('02:00')
             ->withoutOverlapping()
             ->runInBackground();
+
+        // Uploads that stopped, and their part files
+        $schedule->command('gate1:uploads:sweep')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground();
     }
 
     protected function commands(): void

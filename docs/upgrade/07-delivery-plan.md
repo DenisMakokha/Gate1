@@ -44,6 +44,7 @@ Everything here was re-checked against the code while writing this plan.
 | 23 | Recording that a clip was watched, or taken out, fails with a server error: the record is written with columns the audit table does not have | `MediaController.php:384-447` (before 0.5) | 0.5 |
 | 24 | The nightly deletion job cannot run on PostgreSQL (a MySQL function), writes its audit record the same wrong way as 23, and ends by calling a notification method that does not exist | `ProcessMediaDeletion.php:33`, `102-109`, `207` | Switched off 0.5; rebuilt 6.4, 6.5 |
 | 25 | A deployment kept no copy of the database and removed the server's logs on every run | `.github/workflows/deploy.yml:138-148`; `deploy/before.sh` | 0.5 |
+| 26 | Nothing scheduled ever ran: the image starts queue workers but no scheduler, so the nightly command was never started | `docker/supervisor/supervisord.conf` | 1.4 |
 
 ### What is sound and kept
 
@@ -250,3 +251,4 @@ A slice is listed here when its commit is on the branch.
 |---|---|---|
 | Phase 0, all | `phase-0-stabilize` | Section 8 |
 | 1.3 Schema | `phase-1-storage-core` | Rows that predate the schema are set aside: clips and sessions are `legacy`, devices already in use are approved, meetings that predate close-out are closed. Clips registered through the older agent's sync routes are `legacy` as well, because their files never reach the server. Hash and token columns are plain strings: PostgreSQL's `char(64)` pads a shorter value, which let a quick hash pass as a full one. |
+| 1.4 Upload protocol | `phase-1-storage-core` | Slots are counted from the upload records under one database lock instead of a Redis semaphore: nothing has to be rebuilt after a restart and the tests need no Redis. The upload calls carry no `Idempotency-Key`: each is safe to repeat by construction (asking again continues an upload with a new token, completing twice answers the same, a repeated chunk is refused with the server's offset). The device check planned for 1.6 (`X-Agent-Id`) arrived early because the upload routes need it. The server also holds each device to its bandwidth share, not only the agent. The scheduler now runs in the image (finding 26). 03-api, section 6, describes the calls as they are. |

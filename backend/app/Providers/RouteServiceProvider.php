@@ -15,8 +15,14 @@ class RouteServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // One person's agent, dashboard and phone share this budget.
+        // One person's agent, dashboard and phone share this budget. The one
+        // exception is a chunk of an upload, which is held back by upload
+        // slots and by the device's bandwidth share instead of by a count.
         RateLimiter::for('api', function (Request $request) {
+            if ($request->is('api/agent/clips/*/upload') && $request->isMethod('PUT')) {
+                return Limit::none();
+            }
+
             return Limit::perMinute(240)->by($request->user()?->id ?: $request->ip());
         });
 

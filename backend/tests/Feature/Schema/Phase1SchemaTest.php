@@ -24,6 +24,9 @@ use Tests\ApiTestCase;
  */
 class Phase1SchemaTest extends ApiTestCase
 {
+    /** Migrations of Phase 1, counted from the end of the list; extend when one is added. */
+    private const PHASE_ONE_MIGRATIONS = 9;
+
     public function test_rows_that_predate_the_schema_are_set_aside(): void
     {
         [$user, $event, $agent, $card, $session, $media] = $this->rowsAsTheyWereBefore();
@@ -183,7 +186,7 @@ class Phase1SchemaTest extends ApiTestCase
      */
     private function rowsAsTheyWereBefore(): array
     {
-        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => 8, '--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => self::PHASE_ONE_MIGRATIONS, '--force' => true]));
 
         $editor = User::factory()->create();
 

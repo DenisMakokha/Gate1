@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\ActivityFeedController;
 use App\Http\Controllers\Api\AgentController;
+use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AgentStreamController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
@@ -165,6 +166,16 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
         // Streaming tunnel (persistent WS) auth token
         Route::post('/stream/ws-token', [AgentStreamController::class, 'wsToken']);
+    });
+
+    // The upload of a renamed clip, in pieces (docs/upgrade/03-api.md, section 6).
+    // The device is named in the X-Agent-Id header and must belong to the caller.
+    Route::middleware("role:{$operational},editor", 'agent.device')->prefix('agent/clips/{mediaId}/upload')->group(function () {
+        Route::post('/init', [UploadController::class, 'initiate']);
+        Route::get('/', [UploadController::class, 'status']);
+        Route::put('/', [UploadController::class, 'chunk']);
+        Route::post('/complete', [UploadController::class, 'complete']);
+        Route::post('/cancel', [UploadController::class, 'cancel']);
     });
 
     // Camera session routes

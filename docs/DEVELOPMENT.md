@@ -81,6 +81,15 @@ Each one has a test that fails when it is broken.
   `php artisan gate1:audit-verify` checks the chain.
 - **A clip's details come from its file name**, read by
   `App\Support\ClipName`, never from what a client says about the clip.
+- **A clip is stored only after the server has hashed the file itself** and
+  found it equal to the clip's `checksum`. Otherwise the upload is `failed`
+  and nothing reaches the masters folder. A file in the masters folder is
+  never overwritten. `tests/Feature/Upload/UploadProtocolTest.php`.
+- **Upload slots are counted from the upload records**, never from counters
+  sent by devices, so they are right again by themselves after any restart.
+  A device gets no more than its share (`upload.*` in the settings).
+- **The upload routes are called by a device.** `X-Agent-Id` must name an
+  approved device of the signed-in account, or the answer is `403`.
 - **Sign-in tokens last 60 minutes.** The agent and the dashboard each replace
   theirs once half that has passed, and once more if the server refuses it. A
   token can be replaced for two weeks from the moment of signing in; after
@@ -104,6 +113,16 @@ Run them as `docker compose exec -T app php artisan <command>`. The exception is
 | `gate1:route-report --format=markdown` | Lists every route and who may call it. |
 | `gate1:media:reparse` | Reports the clips whose stored details differ from what their file name says. Changes nothing unless `--apply` is given. `--event=` limits it to one meeting. |
 | `gate1:seeded-accounts` | Finds the accounts the first setup created with a known password. `--deactivate` switches them off; it refuses to switch off the last administrator. |
+| `gate1:uploads:sweep` | Runs every minute by itself: removes the part files of uploads that stopped, finishes an upload left half-checked, and removes part files that belong to no upload. |
+
+## Scheduled work
+
+The image's supervisor runs the scheduler, which starts these commands:
+
+| When | Command | What it does |
+|---|---|---|
+| Every minute | `gate1:uploads:sweep` | Housekeeping of uploads |
+| Every night at 02:00 | `media:process-deletion` | Does nothing while removal is switched off (`MEDIA_DELETION_ENABLED=false`), which it stays until a verified copy elsewhere is confirmed for each clip |
 
 ## How work is committed
 
@@ -188,3 +207,12 @@ So that nobody is surprised:
   way once.
 - **The agent's installer installs for the whole machine**, not for the
   signed-in person.
+- **Clips arrive in `MEDIA_LANDING_PATH` and are stored under
+  `MEDIA_MASTERS_PATH`** (`.env`). Both folders are on the NAS when the
+  system moves there (Phase 1.7); the upload flow is not switched on the
+  existing server.
+- **Upload chunks have no pool of their own yet.** The proxy and PHP settings
+  for them (06-infrastructure, section 3.4) come with the NAS image.
+- **The `upload.*` settings have no screen yet.** An administrator can change
+  them through `PUT /api/settings` today; the screen comes with the sync
+  work of Phase 3.
