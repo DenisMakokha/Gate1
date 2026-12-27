@@ -313,7 +313,7 @@ jobs:
         run: |
           cd $STACK
           sudo env "PATH=$PATH" ./backup.sh
-          DUMP=$(sudo ls -1t /volume1/gate1/db-backups/*.dump | head -1)
+          DUMP=$(sudo sh -c 'ls -1t /volume1/gate1/db-backups/*.dump | head -1')
           sudo test -s "$DUMP"
           sudo env "PATH=$PATH" ./upgrade.sh "$RUNNER_TEMP/release"
           test "$(curl --cacert $RUNNER_TEMP/gate1-ca.crt -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
