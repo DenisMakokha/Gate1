@@ -298,12 +298,13 @@ jobs:
 
       - name: The records are whole, and nothing can be changed in them
         run: |
+          # The settings file belongs to root, as on a server
           cd $STACK
-          docker compose --env-file .env exec -T app php artisan gate1:audit-verify
-          if docker compose --env-file .env exec -T postgres psql -U gate1 -d gate1 -c "UPDATE audit_logs SET action = action" > /dev/null 2>&1; then
+          sudo docker compose exec -T app php artisan gate1:audit-verify
+          if sudo docker compose exec -T postgres psql -U gate1 -d gate1 -c "UPDATE audit_logs SET action = action" > /dev/null 2>&1; then
             echo "The audit log accepted a change"; exit 1
           fi
-          docker compose --env-file .env exec -T app php artisan migrate:status | grep -qi '\[1\] Pending' && { echo "A migration is pending"; exit 1; } || true
+          sudo docker compose exec -T app php artisan migrate:status | grep -qi '\[1\] Pending' && { echo "A migration is pending"; exit 1; } || true
 
       - name: A database copy, an upgrade, and a rollback
         run: |
