@@ -157,7 +157,11 @@ docker compose exec -T app php artisan migrate:status
 
 ## The server certificate
 
-`upgrade.sh` makes a new server certificate when fewer than 90 days remain.
+The server certificate lives two years. `upgrade.sh` makes a new one when
+fewer than 90 days remain, and so does `install.sh` when it is run again; the
+reverse proxy is restarted to read it. A server that runs two years without
+either needs one before the certificate ends.
+
 The authority stays. If the authority itself ever has to be replaced, every
 device must trust the new one: that is a security event, not maintenance.
 

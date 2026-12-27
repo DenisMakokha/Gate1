@@ -121,7 +121,10 @@
   }
 
   showText('fingerprint', '/fingerprint.txt', 'Ask the coordinator for the fingerprint.');
-  showText('version', '/version.txt', 'unknown');
+  // The file names the image, "gate1-app:<version>"; people need the version alone
+  showText('version', '/version.txt', 'unknown').then(function () {
+    document.getElementById('version').textContent = document.getElementById('version').textContent.replace(/^gate1-app:/, '');
+  });
 
   fetch('/api/health', { cache: 'no-store' })
     .then(function (response) { return response.ok ? response.json() : Promise.reject(); })

@@ -130,9 +130,9 @@ compose up -d --remove-orphans
 
 say "Waiting for the server to answer"
 wait_healthy app 300 || {
-    compose logs --tail 40 app > /dev/null 2>&1 || true
-    compose ps > /dev/null 2>&1 || true
-    die "The server did not become healthy in five minutes. Look at: docker compose logs app"
+    compose ps 2>&1 | sed 's/^/    /' || true
+    compose logs --tail 40 app 2>&1 | tail -40 | cut -c1-200 | sed 's/^/    /' || true
+    die "The server did not become healthy in five minutes. More is in: docker compose logs app"
 }
 
 # ---------------------------------------------------------------------------
@@ -146,19 +146,18 @@ compose exec -T app php artisan route:cache
 say "The first administrator"
 
 ADMIN_COUNT=$(compose exec -T app php artisan tinker --execute='echo \App\Models\User::whereHas("roles", fn ($q) => $q->where("slug", "admin"))->count();' 2> /dev/null | tail -1)
-if [ "${ADMIN_COUNT:-0}" = "0" ]; then
-    NAME=${GATE1_ADMIN_NAME:-Administrator}
-    EMAIL=${GATE1_ADMIN_EMAIL:-admin@gate1.local}
-    PASSWORD_ARG=""
+case "$ADMIN_COUNT" in ''|*[!0-9]*) ADMIN_COUNT=0 ;; esac   # nothing readable came back: look, do not assume
+if [ "$ADMIN_COUNT" = "0" ]; then
+    ARGS=(--name="${GATE1_ADMIN_NAME:-Administrator}" --email="${GATE1_ADMIN_EMAIL:-admin@gate1.local}")
     if [ -n "${GATE1_ADMIN_PASSWORD:-}" ]; then
-        PASSWORD_ARG="--password=$GATE1_ADMIN_PASSWORD"
+        ARGS+=(--password="$GATE1_ADMIN_PASSWORD")
     else
         warn "No password was given: one is made up and printed below, once."
     fi
 
     # The command prints a made-up password once; it is shown here and nowhere else
     set +e
-    OUTPUT=$(compose exec -T app php artisan gate1:admin:create --name="$NAME" --email="$EMAIL" $PASSWORD_ARG 2>&1)
+    OUTPUT=$(compose exec -T app php artisan gate1:admin:create "${ARGS[@]}" 2>&1)
     set -e
     printf '%s\n' "$OUTPUT" | sed 's/^/    /'
 else
