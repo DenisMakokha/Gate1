@@ -67,6 +67,11 @@ The dashboard lives at `/dashboard/` on the server. Its links and its routes
 follow that path (`npm run build -- --base=/dashboard/`, and the router reads
 the same base), so a build meant for the server uses the flag.
 
+The dashboard's look comes from `design/tokens.json`, one level above it. A
+build that has the dashboard without the rest of the repository (the image)
+gets the `design/` folder inside it instead, and the Tailwind configuration
+reads whichever of the two is there; a test builds a copy laid out that way.
+
 ### The server image
 
 Needs internet, for the base images and the packages. CI builds it on every

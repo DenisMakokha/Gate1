@@ -8,13 +8,24 @@
  * shadow-dialog; duration-press, duration-panel). Tailwind's own names stay until every page
  * has been rebuilt on the kit in src/ui; a page takes nothing from them again.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Under Vite's test runner the module's URL is not a file; the folder of this project is then the working folder
 const here = import.meta.url.startsWith('file:') ? dirname(fileURLToPath(import.meta.url)) : process.cwd();
-const tokens = JSON.parse(readFileSync(join(here, '..', 'design', 'tokens.json'), 'utf8'));
+
+// The tokens are read from wherever the build keeps them: in a checkout the dashboard is a folder
+// of the repository and they are one level up; the server's image receives the dashboard with the
+// design folder inside it (backend/Dockerfile).
+const tokenFiles = [join(here, '..', 'design', 'tokens.json'), join(here, 'design', 'tokens.json')];
+const tokensFile = tokenFiles.find((file) => existsSync(file));
+
+if (!tokensFile) {
+  throw new Error(`design/tokens.json was not found beside the dashboard or inside it. Looked in: ${tokenFiles.join(', ')}`);
+}
+
+const tokens = JSON.parse(readFileSync(tokensFile, 'utf8'));
 const color = tokens.color;
 
 const withSoft = (name) => ({ DEFAULT: color[name], soft: color[`${name}Soft`] });

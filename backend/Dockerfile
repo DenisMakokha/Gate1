@@ -23,6 +23,10 @@ RUN npm ci --no-audit --no-fund
 
 COPY web-dashboard/ ./
 
+# The dashboard's look is made from design/tokens.json, which lives at the root of the repository;
+# the build reads it inside its own folder when it is not one level up
+COPY design/ ./design/
+
 # The dashboard lives at /dashboard/ on the server, and its links know it
 RUN npm run build -- --base=/dashboard/
 

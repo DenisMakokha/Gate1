@@ -1,6 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { cssVariables, current, targets, tokens } from '../../../../design/build.mjs';
 import theme from '../../../tailwind.config.js';
+
+const dashboard = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 /** WCAG 2.1 relative luminance and contrast ratio */
 function luminance(hex) {
@@ -42,6 +49,29 @@ describe('the tokens', () => {
     expect(theme.theme.extend.colors.line.strong).toBe(color.borderStrong);
     expect(theme.theme.extend.fontSize.display[0]).toBe(`${tokens.font.styles.display.size}px`);
     expect(theme.theme.extend.boxShadow.dialog).toBe(tokens.shadow);
+  });
+
+  it('are found where the server\'s image keeps them, with nothing one level above the dashboard', () => {
+    // What backend/Dockerfile gives the build: the dashboard on its own, with the design folder inside it
+    const stage = mkdtempSync(join(tmpdir(), 'gate1-dashboard-'));
+
+    try {
+      for (const file of ['tailwind.config.js', 'package.json']) {
+        copyFileSync(join(dashboard, file), join(stage, file));
+      }
+      mkdirSync(join(stage, 'design'));
+      copyFileSync(join(dashboard, '..', 'design', 'tokens.json'), join(stage, 'design', 'tokens.json'));
+
+      const out = execFileSync(process.execPath, [
+        '--input-type=module',
+        '-e',
+        "const { default: config } = await import('./tailwind.config.js'); process.stdout.write(JSON.stringify(config.theme.extend.colors.ink))",
+      ], { cwd: stage, encoding: 'utf8' });
+
+      expect(JSON.parse(out)).toEqual({ DEFAULT: color.ink, secondary: color.inkSecondary, muted: color.inkMuted });
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
   });
 });
 
