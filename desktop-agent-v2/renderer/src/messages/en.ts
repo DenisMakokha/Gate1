@@ -31,7 +31,6 @@ export default {
       title: 'Report a problem',
       clip: 'Clip name',
       clipHelp: 'For example A001_C003_0101AB. It is filled in for you while a clip is open.',
-      detected: 'Filled in from the clip that is open',
       kind: 'What is wrong',
       kinds: {
         VIDEO_CORRUPT: 'The video is corrupt or will not play',
@@ -59,26 +58,6 @@ export default {
       reviewFailed: 'That could not be marked as reviewed. Try again.',
     },
     empty: { title: 'Nothing is waiting', text: 'Problems you report on a clip, and those Gate 1 finds while copying, are listed here.' },
-  },
-
-  attention: {
-    title: 'Gate 1 needs a decision',
-    reason: 'Reason',
-    acknowledge: 'Acknowledge',
-    dismiss: 'Dismiss',
-    reinsert: 'Put the card back',
-    confirmRemoval: 'Keep it out',
-    reinsertNote: 'The card came out while it was being read. Put it back and the copy goes on where it stopped.',
-    titles: {
-      SD_REMOVAL_PENDING: 'The card came out during a copy',
-      WRONG_DESTINATION: 'Copied to the wrong place',
-      DUPLICATE_FILE: 'A file is already here under this name',
-      FILENAME_MAJOR: 'A file name was changed',
-      SD_SESSION_OVERLAP: 'Two copies of one card at once',
-      NO_ACTIVE_EVENT: 'No meeting is open',
-      SNAPSHOT_ERROR: 'The card could not be read',
-      COPY_CHECKSUM_MISMATCH: 'A copy did not match the card',
-    },
   },
 
   today: {

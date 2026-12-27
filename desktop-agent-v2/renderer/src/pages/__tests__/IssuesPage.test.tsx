@@ -76,14 +76,13 @@ describe('Issues', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('That could not be marked as reviewed. Try again.');
   });
 
-  it('a report needs what is wrong, and words for "something else"; then it is sent with the clip and its notes', async () => {
+  it('a report needs what is wrong, and words for "something else"; then it is sent with the clip and its notes, trimmed', async () => {
     const { asked } = bridge([]);
 
-    render(<IssuesPage uiState={{ context: { currentClip: 'A001_C003_0101AB', currentClipPath: 'D:/DCIM/A001_C003_0101AB.MP4' } }} />);
+    render(<IssuesPage />);
 
     expect(await screen.findByText('Nothing is waiting')).toBeInTheDocument();
-    expect(screen.getByLabelText('Clip name')).toHaveValue('A001_C003_0101AB');
-    expect(screen.getByText('Filled in from the clip that is open')).toBeInTheDocument();
+    expect(screen.getByLabelText('Clip name')).toHaveValue('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose what is wrong with the clip.');
@@ -92,11 +91,12 @@ describe('Issues', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Say what is wrong, in a few words.');
 
+    fireEvent.change(screen.getByLabelText('Clip name'), { target: { value: ' A001_C003_0101AB ' } });
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: ' The sound drops out ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
 
     await waitFor(() => expect(asked.reports).toHaveLength(1));
-    expect(asked.reports[0]).toMatchObject({ severity: 'warning', code: 'OTHER', data: { clipName: 'A001_C003_0101AB', clipPath: 'D:/DCIM/A001_C003_0101AB.MP4', notes: 'The sound drops out' } });
+    expect(asked.reports[0]).toMatchObject({ severity: 'warning', code: 'OTHER', data: { clipName: 'A001_C003_0101AB', notes: 'The sound drops out' } });
     expect(asked.reports[0].message).toBe('Something else [Clip: A001_C003_0101AB] — The sound drops out');
     expect(asked.toasts).toEqual([{ kind: 'success', title: 'Report sent. It is kept for the quality review.' }]);
     expect(screen.getByRole('button', { name: 'Something else' })).toHaveAttribute('aria-pressed', 'false');

@@ -28,7 +28,7 @@ const isReport = (issue: Issue) => KINDS.includes(issue.code);
  * of keeping them is the main process's (core/issueEngine.ts); this reports, lists and marks as
  * reviewed.
  */
-export function IssuesPage({ uiState }: { uiState?: any }) {
+export function IssuesPage() {
   const api = window.gate1!;
   const bridge = api.issues;
   const [issues, setIssues] = useState<Issue[]>([]);
@@ -39,15 +39,6 @@ export function IssuesPage({ uiState }: { uiState?: any }) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [notReviewed, setNotReviewed] = useState<string | null>(null);
-
-  // The clip that is open, when the main process says of one: the report starts from it
-  const context = uiState?.context ?? null;
-  const openClip = context?.issuePrompt?.clipName || context?.currentClip || '';
-  const openClipPath = context?.issuePrompt?.clipPath || context?.currentClipPath || '';
-
-  useEffect(() => {
-    if (!clipName) setClipName(openClip);
-  }, [openClip, clipName]);
 
   const read = async () => {
     if (!bridge) return;
@@ -92,7 +83,7 @@ export function IssuesPage({ uiState }: { uiState?: any }) {
         severity: 'warning',
         code: kind,
         message: [label, clip ? `[Clip: ${clip}]` : '', notes.trim() ? `— ${notes.trim()}` : ''].filter(Boolean).join(' '),
-        data: { clipName: clip || undefined, clipPath: openClipPath || undefined, notes: notes.trim() || undefined },
+        data: { clipName: clip || undefined, notes: notes.trim() || undefined },
       });
       await api.ui?.toast?.({ kind: 'success', title: t('issues.report.sent') });
       setClipName('');
@@ -134,7 +125,7 @@ export function IssuesPage({ uiState }: { uiState?: any }) {
         <form onSubmit={(event) => { void submit(event); }} noValidate aria-busy={sending} className="flex flex-col gap-3 rounded-control border border-line bg-surface p-4">
           <h2 className="text-body font-semibold text-ink">{t('issues.report.title')}</h2>
 
-          <Field id="issue-clip" label={t('issues.report.clip')} help={clipName && clipName === openClip ? t('issues.report.detected') : t('issues.report.clipHelp')}>
+          <Field id="issue-clip" label={t('issues.report.clip')} help={t('issues.report.clipHelp')}>
             {(input) => <TextInput {...input} value={clipName} onChange={(event) => setClipName(event.target.value)} placeholder="A001_C003_0101AB" autoComplete="off" spellCheck={false} />}
           </Field>
 

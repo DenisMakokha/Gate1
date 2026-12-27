@@ -92,7 +92,6 @@ export function installTodayPreview(params: URLSearchParams) {
     core: { getStatus: async () => status() },
     auth: { login: async () => ({ user: { id: 1, name: 'Mary' } }), me: async () => ({ id: 1, name: 'Mary' }), logout: async () => ({ ok: true }) },
     events: { on: (channel: string, call: (payload: unknown) => void) => { listeners.set(channel, [...(listeners.get(channel) ?? []), call]); return () => { listeners.set(channel, (listeners.get(channel) ?? []).filter((other) => other !== call)); }; } },
-    attention: { decision: async () => ({ ok: true }), dismiss: async () => ({ ok: true }) },
     issues: {
       list: async () => ISSUE_LIST,
       onUpdated: () => () => undefined,

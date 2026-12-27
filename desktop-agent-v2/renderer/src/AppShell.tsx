@@ -9,7 +9,6 @@ import { IssuesPage } from './pages/IssuesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SyncPage } from './pages/SyncPage';
 import SignedOutPage from './pages/SignedOutPage';
-import { AttentionDialog, type AttentionPayload } from './shell/AttentionDialog';
 import { Nav, tabAsked, type TabId } from './shell/Nav';
 import { Toasts, type ShellToast } from './shell/Toasts';
 
@@ -30,10 +29,8 @@ export default function AppShell() {
   const [status, setStatus] = useState<any>(null);
   const [couldNotRead, setCouldNotRead] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
-  const [uiState, setUiState] = useState<any>(null);
   const [issues, setIssues] = useState(0);
   const [toasts, setToasts] = useState<ShellToast[]>([]);
-  const [attention, setAttention] = useState<AttentionPayload | null>(null);
   const today = useToday(api);
 
   const read = useCallback(async () => {
@@ -90,8 +87,6 @@ export default function AppShell() {
     };
 
     unsubs.push(api.events.on('ui:toast', (payload: { kind?: string; title?: string; message?: string }) => say(payload?.kind, [payload?.title, payload?.message].filter(Boolean).join(' — '))));
-    unsubs.push(api.events.on('ui:state', (payload: any) => setUiState(payload)));
-    unsubs.push(api.events.on('attention:required', (payload: any) => setAttention({ reason: String(payload?.reason ?? 'UNKNOWN'), data: payload?.data ?? null })));
     unsubs.push(api.events.on('issues:updated', (list: any) => setIssues(Array.isArray(list) ? list.filter((issue: any) => !issue?.acknowledged).length : 0)));
 
     return () => { for (const unsub of unsubs) unsub(); };
@@ -112,12 +107,7 @@ export default function AppShell() {
   }
 
   const toastDone = (id: number) => setToasts((shown) => shown.filter((here) => here.id !== id));
-  const over = (
-    <>
-      <Toasts items={toasts} onDone={toastDone} />
-      <AttentionDialog payload={attention} onClose={() => setAttention(null)} />
-    </>
-  );
+  const over = <Toasts items={toasts} onDone={toastDone} />;
 
   // Until this install has said anything about itself, nothing is shown: a screen that is
   // replaced at once looks like a fault
@@ -166,7 +156,7 @@ export default function AppShell() {
         : tab === 'sync'
           ? <SyncPage diagnostics={diagnostics} />
           : tab === 'issues'
-            ? <IssuesPage uiState={uiState} />
+            ? <IssuesPage />
             : <SettingsPage coreStatus={status} diagnostics={diagnostics} onSaved={() => { void read(); }} />;
 
   const header = (

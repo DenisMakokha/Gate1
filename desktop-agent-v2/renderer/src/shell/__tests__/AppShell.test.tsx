@@ -21,9 +21,9 @@ function status(over: Record<string, unknown> = {}) {
   };
 }
 
-/** The main process as the window talks to it, remembering what it was asked and able to say things */
+/** The main process as the window talks to it, remembering what it was asked */
 function bridge(answers: { status?: () => unknown; issues?: unknown[] } = {}) {
-  const asked = { statuses: 0, logins: [] as Array<{ email: string; password: string }>, decisions: [] as Array<{ reason: string; decision: string }> };
+  const asked = { statuses: 0, logins: [] as Array<{ email: string; password: string }> };
   const heard: Record<string, Array<(payload: unknown) => void>> = {};
   const on = (channel: string) => (handler: (payload: unknown) => void) => { heard[channel] = [...(heard[channel] ?? []), handler]; return () => undefined; };
   const say = (channel: string, payload: unknown) => { for (const handler of heard[channel] ?? []) handler(payload); };
@@ -35,7 +35,6 @@ function bridge(answers: { status?: () => unknown; issues?: unknown[] } = {}) {
     core: { getStatus: vi.fn(async () => { asked.statuses += 1; return answers.status ? answers.status() : status(); }) },
     auth: { login: vi.fn(async (payload: { email: string; password: string }) => { asked.logins.push(payload); return { user: { id: 1, name: 'Mary' } }; }), me: vi.fn(async () => ({})), logout: vi.fn(async () => ({ ok: true })) },
     events: { on: (channel: string, handler: (payload: unknown) => void) => on(channel)(handler) },
-    attention: { decision: vi.fn(async (payload: { reason: string; decision: string }) => { asked.decisions.push(payload); return { ok: true }; }), dismiss: vi.fn(async () => ({ ok: true })) },
     issues: { list: vi.fn(async () => answers.issues ?? []), onUpdated: on('issues:updated'), ack: vi.fn(async () => true), clear: vi.fn(async () => ({ ok: true })), report: vi.fn(async () => ({ ok: true })) },
     ui: { toast: vi.fn(async () => ({ ok: true })) },
     onboarding: { defaults: vi.fn(async () => defaults), approval: vi.fn(async () => ({ state: 'approved', agentId: 'EDT-042' })) },
@@ -139,34 +138,6 @@ describe('the window', () => {
     await act(async () => { vi.advanceTimersByTime(5000); });
     expect(screen.queryByText('Issue recorded — Saved for QA review.')).not.toBeInTheDocument();
     vi.useRealTimers();
-  });
-
-  it('a decision the main process stopped for is asked, and the answer is taken down', async () => {
-    const { asked, say } = bridge();
-
-    render(<AppShell />);
-    await screen.findByText('All caught up.');
-
-    await act(async () => { say('attention:required', { reason: 'NO_ACTIVE_EVENT', data: { card: 'SD-014' } }); });
-
-    const asking = await screen.findByRole('dialog', { name: 'No meeting is open' });
-
-    expect(asking).toHaveTextContent('NO_ACTIVE_EVENT');
-    fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
-
-    await waitFor(() => expect(asked.decisions).toEqual([{ reason: 'NO_ACTIVE_EVENT', decision: 'acknowledged' }]));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('a reason the window has no words for is still asked, by its name', async () => {
-    const { say } = bridge();
-
-    render(<AppShell />);
-    await screen.findByText('All caught up.');
-
-    await act(async () => { say('attention:required', { reason: 'SOMETHING_NEW' }); });
-
-    expect(await screen.findByRole('dialog', { name: 'Gate 1 needs a decision' })).toHaveTextContent('SOMETHING_NEW');
   });
 
   it('this computer’s state could not be read: said so, and reading is tried again', async () => {

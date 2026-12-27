@@ -3,7 +3,6 @@
 // clip is in it from the moment its copy read back as the card gave it, and
 // stays after it is cleared from its card: the copy is the editor's to tag and
 // upload. Clearing (04, section 6) deletes from a card only what is in here.
-import { promises as fs } from 'fs';
 import { readJson, writeJson } from './durable';
 
 export type HeldSidecar = { path: string; localPath: string };
