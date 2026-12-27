@@ -204,12 +204,19 @@ jobs:
           - name: Windows
             os: windows-latest
             target: --win nsis
+            files: |
+              release/*.exe
           - name: macOS
             os: macos-latest
             target: --mac dmg zip
+            files: |
+              release/*.dmg
+              release/*.zip
           - name: Linux
             os: ubuntu-latest
             target: --linux AppImage
+            files: |
+              release/*.AppImage
     defaults:
       run:
         working-directory: desktop-agent-v2
@@ -263,11 +270,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: |
-            release/*.exe
-            release/*.dmg
-            release/*.zip
-            release/*.AppImage
-            release/*.deb
+            ${{ matrix.files }}
             release/latest*.yml
 
   # ==========================================
