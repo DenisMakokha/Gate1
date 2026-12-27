@@ -38,6 +38,11 @@ export function getConnection() {
   return { ...state };
 }
 
+/** Forgets everything learned, as far as anyone listening is told nothing. For tests, between cases. */
+export function resetConnection() {
+  Object.assign(state, { reachable: null, lastAnswerAt: null, maintenance: false });
+}
+
 /** Tells the listener when what is known changes. Returns a function that stops it. */
 export function onConnectionChange(listener) {
   listeners.add(listener);

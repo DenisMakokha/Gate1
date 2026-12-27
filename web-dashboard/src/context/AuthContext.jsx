@@ -137,6 +137,7 @@ export function AuthProvider({ children }) {
       login,
       logout,
       refreshActiveEvent,
+      getRoleNames,
       hasRole,
       hasAnyRole,
       isAdmin,

@@ -59,6 +59,10 @@ npm test
 npx vite build --outDir /tmp/gate1-dashboard --emptyOutDir
 ```
 
+For a look at a page while signed in, point the development server at a
+Gate 1 that is running: `GATE1_DEV_API=https://localhost npm run dev` sends
+`/api` there (the rehearsal stack on this machine, for example).
+
 Build somewhere other than the default folder. `web-dashboard/dist` is kept in
 the repository, so a build there changes tracked files, and the server does not
 use it anyway: the image builds the dashboard fresh.
