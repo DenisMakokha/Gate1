@@ -171,6 +171,7 @@ has the same name and the same states, and has a rendering test.
 | **Skeleton** | The shape of the content while it loads. Never a spinner on a whole page. |
 | **Timestamp** | Relative while fresh ("4 s ago"), absolute in a tooltip. |
 | **InlineNotice** | For a row-level problem with its fix next to it. |
+| **RadioGroup** | For one answer among two or three, where one is always picked: yes or no. The question names the group; the arrow keys move between answers. Added with the tagging form (3.2). |
 
 ## 6. Voice
 

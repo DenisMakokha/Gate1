@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, Palette } from 'lucide-react';
 import {
   Banner, Board, BoardCard, Button, Checkbox, Count, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Progress,
-  Select, Skeleton, StatusPill, Stepper, TextArea, TextInput, Timestamp, ToastProvider, useToast, kit,
+  RadioGroup, Select, Skeleton, StatusPill, Stepper, TextArea, TextInput, Timestamp, ToastProvider, useToast, kit,
 } from '../ui';
 
 // For developers only, and only outside a production build: every component of the kit in every state,
@@ -20,6 +20,12 @@ function ToastExample() {
       <Button onClick={() => toast.show('This card could not be checked.', { tone: 'warning' })}>A warning</Button>
     </div>
   );
+}
+
+function RadioGroupExample({ answer }) {
+  const [chosen, setChosen] = useState(answer);
+
+  return <RadioGroup label="Did the person consent?" options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} value={chosen} onChange={setChosen} />;
 }
 
 function DialogExample() {
@@ -185,6 +191,15 @@ export const gallerySections = [
       Chosen: <Checkbox label="Start Gate 1 at login" defaultChecked />,
       'Not chosen': <Checkbox label="I compared it. It matches." />,
       'Switched off': <Checkbox label="Copy sidecar files" defaultChecked disabled />,
+    },
+  },
+  {
+    name: 'RadioGroup',
+    states: ['Answered yes', 'Answered no', 'Switched off'],
+    examples: {
+      'Answered yes': <RadioGroupExample answer="yes" />,
+      'Answered no': <RadioGroupExample answer="no" />,
+      'Switched off': <RadioGroup label="Did the person consent?" options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} value="no" disabled />,
     },
   },
   {
