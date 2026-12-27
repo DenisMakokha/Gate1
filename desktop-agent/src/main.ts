@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, type IpcMainInvokeEvent, dialog, screen, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, protocol, shell, type IpcMainInvokeEvent, dialog, screen, safeStorage } from 'electron';
 import os from 'os';
 import path from 'path';
 import { existsSync, promises as fs } from 'fs';
@@ -38,6 +38,19 @@ import { DeviceConfig } from './core/config/deviceConfig';
 import { DeviceHeartbeat, HEARTBEAT_EVERY_MS, type HeartbeatReport } from './core/device/heartbeat';
 import { systemVersion } from './core/device/deviceInfo';
 import { IssueEngine, type Issue } from './core/issueEngine';
+import { Drafts } from './core/tagging/drafts';
+import { Tagging, type ClipView } from './core/tagging/queue';
+import { playbackOf } from './core/tagging/playback';
+import { readForm, extensionOf } from './core/tagging/template';
+import { fileResponse } from './core/tagging/serve';
+import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
+
+// The clips the window plays come through a way of the agent's own (core/tagging/serve.ts): the
+// window asks for a clip by its id and never reads the disk itself. Said before the app is ready,
+// as a way has to be.
+protocol.registerSchemesAsPrivileged([{ scheme: 'gate1-clip', privileges: { standard: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+// A clip starts playing when the tagging screen opens it (04, section 7.2), without a click first
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let mainWindow: BrowserWindow | null = null;
 let mascotWindow: BrowserWindow | null = null;
@@ -344,6 +357,8 @@ let ingest: Ingest | null = null;
 let clearing: Clearing | null = null;
 /** The clip registry (04, section 12): what this computer holds */
 let clips: ClipRegistry | null = null;
+/** Tagging those clips: the list, the drafts, a save (core/tagging) */
+let tagging: Tagging | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
 
@@ -774,6 +789,9 @@ async function tick(): Promise<void> {
 
     await deviceHeartbeat.beat();
 
+    // What is still waiting for this editor, so that Today's number is never half a minute old
+    void tagging?.list();
+
     // Whether the person is at work, for the dashboard's list of who is online: the call of the
     // earlier agent, kept until that list is rebuilt (Phase 5)
     try {
@@ -815,10 +833,23 @@ async function drainQueueOnce(): Promise<void> {
   }
 }
 
+/** The window's size for what it shows (core/tagging/window.ts): small beside the work, or room for a player and a form. */
+function setWorkspace(workspace: Workspace): void {
+  if (!mainWindow) return;
+
+  const made = WORKSPACES[workspace];
+  const workArea = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+
+  // Resizable first, since some systems keep a fixed window's size fixed
+  mainWindow.setResizable(true);
+  mainWindow.setMinimumSize(made.minWidth, made.minHeight);
+  mainWindow.setBounds(workspaceBounds(workspace, mainWindow.getBounds(), workArea), true);
+  mainWindow.setResizable(made.resizable);
+}
+
 function createMainWindow() {
   mainWindow = new BrowserWindow({
-    width: 460,
-    height: 680,
+    ...WORKSPACES.today,
     resizable: false,
     show: process.platform !== 'win32',
     webPreferences: {
@@ -1133,6 +1164,21 @@ async function initCore() {
 
   await clips.load();
 
+  tagging = new Tagging({
+    registry: clips,
+    drafts: new Drafts(path.join(dataDir, 'tagging-drafts.json')),
+    api: {
+      clips: (params) => api.agentClips(params),
+      tag: (mediaId, payload) => api.agentTag(mediaId, payload),
+      discard: (mediaId, payload) => api.agentDiscard(mediaId, payload),
+      undiscard: (mediaId) => api.agentUndiscard(mediaId),
+      renamed: (mediaId, payload) => api.agentRenamed(mediaId, payload),
+    },
+    // The form is part of what the server tells this device (02, section 3), so a change reaches here within half a minute
+    form: () => readForm(deviceConfig.get()?.tag_form),
+    eventId: () => deviceConfig.meeting()?.id ?? null,
+  });
+
   ingest = new Ingest({
     dataDir,
     registry: clips,
@@ -1277,9 +1323,71 @@ function registerIpc() {
       lastQueueDrainAtIso,
       // The meeting in progress, as the server last told this device
       activeEvent: deviceConfig.meeting(),
+      // The clips still waiting for this editor to tag, as last known, and by whom
+      undecided: tagging?.undecided() ?? 0,
+      undecidedKnownBy: tagging?.knownBy() ?? null,
+      undecidedKnownAtIso: tagging?.knownSince() ?? null,
       minimizeToTray: cfg?.minimizeToTray !== false,
       platform: os.platform(),
     };
+  });
+
+  // Tagging (core/tagging; 04, section 7). Each answers the work's own answer, or says that the
+  // work is not there.
+  const noTagging = { ok: false as const, reason: 'unreachable' as const, message: 'Tagging is not ready. Try again in a moment.' };
+  const clipHere = async (mediaId: string): Promise<ClipView | null> => {
+    const listed = await tagging?.list();
+
+    return listed?.ok ? listed.clips.find((clip) => clip.mediaId === mediaId) ?? null : null;
+  };
+
+  ipcMain.handle('tagging:list', async () => tagging?.list() ?? noTagging);
+  ipcMain.handle('tagging:get', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
+    if (!tagging) return noTagging;
+
+    const opened = await tagging.open(mediaId);
+
+    if (!opened.ok) return opened;
+
+    // Whether the window's own player can play the copy, and where the player asks for its bytes
+    const playback = opened.clip.localPath ? await playbackOf(opened.clip.localPath, extensionOf(opened.clip.localPath)) : { how: 'system' as const, container: null, video: null, audio: null, reason: 'unreadable' as const };
+
+    return { ...opened, playback, src: `gate1-clip://clip/${encodeURIComponent(mediaId)}` };
+  });
+  ipcMain.handle('tagging:draft', async (_evt: IpcMainInvokeEvent, { mediaId, values }: { mediaId: string; values: Record<string, unknown> }) => {
+    if (!tagging) return noTagging;
+
+    await tagging.keepDraft(mediaId, values);
+
+    return { ok: true as const };
+  });
+  ipcMain.handle('tagging:drop-draft', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
+    if (!tagging) return noTagging;
+
+    await tagging.dropDraft(mediaId);
+
+    return { ok: true as const };
+  });
+  ipcMain.handle('tagging:save', async (_evt: IpcMainInvokeEvent, { mediaId, values, revision }: { mediaId: string; values: Record<string, unknown>; revision: number }) => (
+    tagging?.save(mediaId, values, revision) ?? noTagging
+  ));
+  ipcMain.handle('tagging:discard', async (_evt: IpcMainInvokeEvent, { mediaId, reason, note }: { mediaId: string; reason: string; note?: string | null }) => (
+    tagging?.discard(mediaId, reason, note ?? null) ?? noTagging
+  ));
+  ipcMain.handle('tagging:undiscard', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => tagging?.undiscard(mediaId) ?? noTagging);
+  ipcMain.handle('tagging:open-external', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
+    const clip = await clipHere(mediaId);
+
+    if (!clip?.localPath) return { ok: false, reason: 'missing', message: 'The file is not on this computer any more.' };
+
+    const complaint = await shell.openPath(clip.localPath);
+
+    return complaint ? { ok: false, reason: 'failed', message: complaint } : { ok: true };
+  });
+  ipcMain.handle('ui:set-workspace', async (_evt: IpcMainInvokeEvent, { workspace }: { workspace: Workspace }) => {
+    setWorkspace(workspace);
+
+    return { ok: true as const };
   });
 
   ipcMain.handle('issues:list', async () => {
@@ -1460,6 +1568,17 @@ app.whenReady().then(async () => {
   if (!isTheOne) return;
 
   await initCore();
+
+  // The window's player asks for a clip by its id; only a clip this computer holds is found
+  protocol.handle('gate1-clip', async (request) => {
+    const mediaId = decodeURIComponent(new URL(request.url).pathname.replace(/^\//, ''));
+    const held = clips?.get(mediaId);
+
+    if (!held?.localPath) return new Response(null, { status: 404 });
+
+    return fileResponse(held.localPath, { range: request.headers.get('range'), method: request.method });
+  });
+
   registerIpc();
   registerOnboardingIpc();
   createMainWindow();

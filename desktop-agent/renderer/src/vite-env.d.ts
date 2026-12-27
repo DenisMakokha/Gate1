@@ -64,9 +64,22 @@ declare global {
         onFinished: (handler: (view: any) => void) => () => void;
         onCancelled: (handler: (view: any) => void) => () => void;
       };
+      /** Tagging (core/tagging); the shapes are tagging/types.ts */
+      tagging?: {
+        list: () => Promise<import('./tagging/types').ListAnswer>;
+        get: (payload: { mediaId: string }) => Promise<import('./tagging/types').ClipAnswer>;
+        draft: (payload: { mediaId: string; values: import('./tagging/types').TagValues }) => Promise<{ ok: true }>;
+        dropDraft: (payload: { mediaId: string }) => Promise<{ ok: true }>;
+        save: (payload: { mediaId: string; values: import('./tagging/types').TagValues; revision: number }) => Promise<import('./tagging/types').SaveAnswer>;
+        discard: (payload: { mediaId: string; reason: string; note?: string | null }) => Promise<import('./tagging/types').DiscardAnswer>;
+        undiscard: (payload: { mediaId: string }) => Promise<import('./tagging/types').UndiscardAnswer>;
+        openExternal: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
+      };
       ui?: {
         pickFolder: () => Promise<{ ok: boolean; canceled: boolean; path: string | null }>;
         toast?: (payload: { kind: string; title: string; message?: string }) => Promise<any>;
+        /** The window's size for what it shows (core/tagging/window.ts) */
+        setWorkspace?: (payload: { workspace: 'today' | 'tagging' }) => Promise<{ ok: true }>;
       };
       events?: {
         on: (channel: string, handler: (...args: any[]) => void) => () => void;

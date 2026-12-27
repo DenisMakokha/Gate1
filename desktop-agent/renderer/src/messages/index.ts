@@ -21,10 +21,10 @@ function closing(text: string, open: number): number {
   return -1;
 }
 
-/** `one {…} other {…}`: the forms of an English plural, by name */
+/** `one {…} other {…}`, and `=0 {…}` for one number said its own way: the forms of an English plural, by name */
 function forms(text: string): Record<string, string> {
   const found: Record<string, string> = {};
-  const pattern = /\s*(\w+)\s*\{/g;
+  const pattern = /\s*(\w+|=\d+)\s*\{/g;
   let match: RegExpExecArray | null;
 
   while ((match = pattern.exec(text)) !== null) {
@@ -55,7 +55,10 @@ function fill(text: string, params: Record<string, string | number>): string {
 
     if (pluralAt > 0) {
       const name = inner.slice(0, pluralAt).trim();
-      const chosen = forms(inner.slice(pluralAt + 9))[Number(params[name]) === 1 ? 'one' : 'other'] ?? '';
+      const number = Number(params[name]);
+      const found = forms(inner.slice(pluralAt + 9));
+      // A number with its own words (`=0 {none}`) comes first, then the one English has for one
+      const chosen = found[`=${number}`] ?? (number === 1 ? found.one : found.other) ?? '';
 
       out += fill(chosen.replace(/#/g, String(params[name] ?? '#')), params);
     } else {

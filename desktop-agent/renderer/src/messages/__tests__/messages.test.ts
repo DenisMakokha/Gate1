@@ -26,6 +26,10 @@ describe('the agent\'s words', () => {
     // A number nothing was given for is the plural, and a name inside the chosen form is filled
     expect(t('today.card.clearedText', { n: 0 })).toBe('0 clips cleared from the card. It can go back to the camera.');
     expect(t('today.card.cleared', { label: 'SD-014' })).toBe('You can now remove SD-014.');
+    // A number can have words of its own
+    expect(t('tagging.left', { n: 0 })).toBe('none left');
+    expect(t('tagging.left', { n: 1 })).toBe('1 left');
+    expect(t('tagging.left', { n: 8 })).toBe('8 left');
   });
 
   it('list what was written as a list, in that order', () => {
@@ -43,6 +47,9 @@ describe('the agent\'s words', () => {
     for (const reason of ['credentials', 'unreachable', 'identity', 'server']) expect(said).toContain(`onboarding.signIn.${reason}`);
     for (const reason of ['not-signed-in', 'unreachable', 'identity', 'server']) expect(said).toContain(`onboarding.computer.refused.${reason}`);
     for (const state of ['revoked', 'owned-by-another']) expect(said).toContain(`onboarding.computer.${state}`);
+    // What the tagging screen is answered with (core/tagging)
+    for (const reason of ['not-copied', 'not-yours', 'unreachable', 'unknown']) expect(said).toContain(`tagging.refused.${reason}`);
+    for (const reason of ['video', 'audio', 'container', 'unreadable']) expect(said).toContain(`tagging.player.why.${reason}`);
   });
 
   it('are tidy: no stray space at either end, none doubled, and an apostrophe inside a word is the typographic one', () => {

@@ -92,8 +92,21 @@ const gate1 = {
     onFinished: (handler: (view: any) => void) => on('ingest:finished', handler),
     onCancelled: (handler: (view: any) => void) => on('ingest:cancelled', handler),
   },
+  // Tagging (core/tagging): the clips waiting here, one of them with its draft, and what is done with it
+  tagging: {
+    list: () => ipcRenderer.invoke('tagging:list') as Promise<any>,
+    get: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:get', payload) as Promise<any>,
+    draft: (payload: { mediaId: string; values: Record<string, unknown> }) => ipcRenderer.invoke('tagging:draft', payload) as Promise<any>,
+    dropDraft: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:drop-draft', payload) as Promise<any>,
+    save: (payload: { mediaId: string; values: Record<string, unknown>; revision: number }) => ipcRenderer.invoke('tagging:save', payload) as Promise<any>,
+    discard: (payload: { mediaId: string; reason: string; note?: string | null }) => ipcRenderer.invoke('tagging:discard', payload) as Promise<any>,
+    undiscard: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:undiscard', payload) as Promise<any>,
+    openExternal: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:open-external', payload) as Promise<any>,
+  },
   ui: {
     pickFolder: () => ipcRenderer.invoke('ui:pick-folder') as Promise<any>,
+    // The window's size for what it shows: small beside the work, or room for tagging
+    setWorkspace: (payload: { workspace: 'today' | 'tagging' }) => ipcRenderer.invoke('ui:set-workspace', payload) as Promise<any>,
     // The mascot and its bubble open the window when they are clicked
     toggleMainWindow: () => ipcRenderer.invoke('ui:toggle-main-window') as Promise<any>,
     toast: (payload: { kind: string; title: string; message?: string }) => ipcRenderer.invoke('ui:toast', payload) as Promise<any>,

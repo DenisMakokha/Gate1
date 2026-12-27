@@ -112,6 +112,7 @@ export class Tagging {
   /** The clips as they were last known, the whole list of them */
   private held: ClipView[] = [];
   private knownAt: string | null = null;
+  private knownFrom: 'server' | 'this-computer' = 'server';
   private listing: Promise<ListAnswer> | null = null;
   private now: () => string;
 
@@ -127,6 +128,16 @@ export class Tagging {
   /** The clips still waiting for this editor, as they were last known; 0 before anything was known */
   undecided(): number {
     return this.held.filter((clip) => clip.status === 'undecided').length;
+  }
+
+  /** When the list was last known */
+  knownSince(): string | null {
+    return this.knownAt;
+  }
+
+  /** Who knows the list as it stands: the server, or this computer because the server is away */
+  knownBy(): 'server' | 'this-computer' {
+    return this.knownFrom;
   }
 
   /** Asks again for the list; a second ask while one is under way waits for that one. */
@@ -145,6 +156,7 @@ export class Tagging {
 
       this.held = (Array.isArray(told) ? told : []).map((clip) => this.viewOf(clip, drafts));
       this.knownAt = this.now();
+      this.knownFrom = 'server';
 
       return { ok: true, clips: this.held.map((clip) => ({ ...clip })), from: 'server', atIso: this.knownAt };
     } catch {
@@ -153,6 +165,7 @@ export class Tagging {
 
       this.held = kept.map((held) => this.viewOfHeld(held, drafts));
       this.knownAt = this.now();
+      this.knownFrom = 'this-computer';
 
       return { ok: true, clips: this.held.map((clip) => ({ ...clip })), from: 'this-computer', atIso: this.knownAt };
     }
@@ -196,8 +209,12 @@ export class Tagging {
     }
   }
 
-  /** Saves the values with the revision they were made against. The copy here then takes the name the server made for it. */
-  async save(mediaId: string, values: TagValues, revision: number): Promise<SaveAnswer> {
+  /**
+   * Saves the values with the revision they were made against, and why if the person said so
+   * (a correction, or saving over what someone else saved). The copy here then takes the name
+   * the server made for it.
+   */
+  async save(mediaId: string, values: TagValues, revision: number, reason: string | null = null): Promise<SaveAnswer> {
     const errors = validate(this.form(), values);
 
     if (Object.keys(errors).length > 0) return { ok: false, reason: 'invalid', errors };
@@ -205,7 +222,7 @@ export class Tagging {
     let answer: { revision: number; display_filename: string };
 
     try {
-      answer = await this.deps.api.tag(mediaId, { revision, values });
+      answer = await this.deps.api.tag(mediaId, { revision, values, ...(reason ? { reason } : {}) });
     } catch (error) {
       const refused = refusal(error);
 

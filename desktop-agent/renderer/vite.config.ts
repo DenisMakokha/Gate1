@@ -27,7 +27,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // The kit lives outside this folder; the development server may hand it out
-    fs: { allow: [here, kit] },
+    // The kit lives outside this folder, and so do the tag form's rules the window reads (src/core/tagging);
+  // the development server may hand both out
+    fs: { allow: [here, kit, path.resolve(here, '../src')] },
   },
 });

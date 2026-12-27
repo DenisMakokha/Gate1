@@ -18,6 +18,8 @@ export type DeviceConfigAnswer = {
   /** Null when no meeting is in progress */
   event: { id: number; code?: string; name?: string; status?: string; closeout_state?: string; timezone?: string } | null;
   policies: DevicePolicies;
+  /** The form an editor fills in for a clip (02, section 3): which fields are required, the lists, the name's template */
+  tag_form?: unknown;
 };
 
 export type DeviceConfigDeps = {
