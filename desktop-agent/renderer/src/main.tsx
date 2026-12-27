@@ -19,6 +19,13 @@ async function start() {
       const { installTodayPreview } = await import('./dev/previewToday');
 
       installTodayPreview(params);
+
+      // The tagging screen, on Today's stand-in: ?preview&tagging=… (dev/previewTagging.ts)
+      if (params.has('tagging')) {
+        const { installTaggingPreview } = await import('./dev/previewTagging');
+
+        installTaggingPreview(params);
+      }
     }
   }
 

@@ -11,27 +11,36 @@ import { SyncPage } from './pages/SyncPage';
 import SignedOutPage from './pages/SignedOutPage';
 import { Nav, tabAsked, type TabId } from './shell/Nav';
 import { Toasts, type ShellToast } from './shell/Toasts';
+import { TaggingPage } from './tagging/TaggingPage';
+import { useTagging } from './tagging/useTagging';
 
 /** How often this computer's state is read again: the server, the sign-in, the meeting */
 const REFRESH_MS = 5000;
 /** The kit's toast's four seconds, and the time its leaving takes */
 const TOAST_MS = 4000;
 
+/** What the window is for now: Today and its sections, or the tagging screen, which takes the whole window */
+type Workspace = 'today' | 'tagging';
+
 /**
  * The window (docs/upgrade/04-editor-agent.md, section 10; 08, section 8.2): the mark and the
  * server, the way around, and one section at a time. What is shown is decided by what the main
  * process says of this computer: a fresh install sees the first run, one whose sign-in ran out
- * sees why, and the rest see Today.
+ * sees why, and the rest see Today. From Today the tagging screen opens (04, section 7), and
+ * the window grows to hold a clip and its form.
  */
 export default function AppShell() {
   const api = window.gate1;
   const [tab, setTab] = useState<TabId>(() => (import.meta.env.DEV ? tabAsked(window.location.search) : 'today'));
+  // While the window is built, the tagging screen can be opened directly: ?tagging
+  const [workspace, setWorkspace] = useState<Workspace>(() => (import.meta.env.DEV && new URLSearchParams(window.location.search).has('tagging') ? 'tagging' : 'today'));
   const [status, setStatus] = useState<any>(null);
   const [couldNotRead, setCouldNotRead] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [issues, setIssues] = useState(0);
   const [toasts, setToasts] = useState<ShellToast[]>([]);
   const today = useToday(api);
+  const tagging = useTagging(api, workspace === 'tagging');
 
   const read = useCallback(async () => {
     if (!api?.core?.getStatus) return undefined;
@@ -96,6 +105,27 @@ export default function AppShell() {
     api?.issues?.list?.().then((list: any) => setIssues(Array.isArray(list) ? list.filter((issue: any) => !issue?.acknowledged).length : 0)).catch(() => undefined);
   }, [api]);
 
+  const { open: openTagging, flush: flushTagging } = tagging;
+
+  // Entering the tagging screen, from Today or straight from the address while the window is built:
+  // the window grows for it, and the clips waiting for a name are listed
+  useEffect(() => {
+    if (workspace !== 'tagging') return undefined;
+
+    void api?.ui?.setWorkspace?.({ workspace: 'tagging' }).catch(() => undefined);
+    void openTagging();
+
+    return undefined;
+  }, [workspace, api, openTagging]);
+
+  const enterTagging = () => setWorkspace('tagging');
+  const leaveTagging = () => {
+    // What was typed for the clip on screen is written as its draft before the screen goes
+    void flushTagging();
+    setWorkspace('today');
+    void api?.ui?.setWorkspace?.({ workspace: 'today' }).catch(() => undefined);
+  };
+
   if (!api) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
@@ -152,7 +182,7 @@ export default function AppShell() {
     : notLetIn
       ? <OnboardingPage onDone={() => { void read(); }} startAt={4} />
       : tab === 'today'
-        ? <TodayPage today={today} meeting={meeting} />
+        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} onStartTagging={enterTagging} />
         : tab === 'sync'
           ? <SyncPage diagnostics={diagnostics} />
           : tab === 'issues'
@@ -180,6 +210,16 @@ export default function AppShell() {
       <div className="flex h-screen flex-col bg-canvas">
         {header}
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{page}</main>
+        {over}
+      </div>
+    );
+  }
+
+  // The tagging screen has the whole window: no sections around it, just the clips
+  if (workspace === 'tagging') {
+    return (
+      <div className="flex h-screen flex-col bg-canvas">
+        <TaggingPage tagging={tagging} platform={String(status.platform ?? '')} onLeave={leaveTagging} />
         {over}
       </div>
     );

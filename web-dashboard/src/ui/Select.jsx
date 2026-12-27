@@ -6,6 +6,14 @@ import { inputClass } from './Field';
 /**
  * A choice among a few options (up to about twelve; above that a searchable list).
  * options: [{ value, label }]
+ *
+ * @param {{
+ *   options: { value: string; label?: import('react').ReactNode }[];
+ *   placeholder?: import('react').ReactNode;
+ *   invalid?: boolean;
+ *   className?: string;
+ *   id?: string;
+ * } & import('react').SelectHTMLAttributes<HTMLSelectElement>} props
  */
 export function Select({ options, placeholder, invalid, className, id, ...rest }) {
   return (

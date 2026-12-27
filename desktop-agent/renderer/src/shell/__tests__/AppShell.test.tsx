@@ -161,3 +161,71 @@ describe('the window', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 });
+
+describe('the tagging screen', () => {
+  const form = {
+    required: { full_name: true, age: false, condition: true, region: true, consent: true }, conditions: [{ value: 'stable', label: 'Stable' }], regions: [{ value: 'kisumu', label: 'Kisumu' }],
+    discard_reasons: [], filename_template: '{FULLNAME}_{CONDITION}_{REGION}__{CLIPTAG}',
+  };
+  const clips = [1, 2].map((at) => ({ mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false }));
+  /** Today's stand-in, with the tagging work and the window's sizes added */
+  function withTagging() {
+    const { asked } = bridge({ status: () => status({ undecided: 2, undecidedKnownBy: 'server', platform: 'darwin' }) });
+    const api = window.gate1 as any;
+
+    api.ui.setWorkspace = vi.fn(async () => ({ ok: true }));
+    api.tagging = {
+      list: vi.fn(async () => ({ ok: true, clips, from: 'server', atIso: '2026-12-28T10:00:00.000Z' })),
+      get: vi.fn(async ({ mediaId }: { mediaId: string }) => ({ ok: true, clip: clips.find((here) => here.mediaId === mediaId), form, draft: null, playback: { how: 'window', container: 'mp4', video: 'avc1', audio: 'mp4a' }, src: `gate1-clip://clip/${mediaId}` })),
+      draft: vi.fn(async () => ({ ok: true })), dropDraft: vi.fn(async () => ({ ok: true })), save: vi.fn(async () => ({ ok: false, reason: 'unreachable', message: '' })),
+      discard: vi.fn(async () => ({ ok: true, clip: clips[0] })), undiscard: vi.fn(async () => ({ ok: true, clip: clips[0] })), openExternal: vi.fn(async () => ({ ok: true })),
+    };
+
+    return { asked, api };
+  }
+
+  it('Start tagging: the window grows for it, the clips are listed, and no sections are around it', async () => {
+    const { api } = withTagging();
+
+    render(<AppShell />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tagging' }));
+
+    expect(api.ui.setWorkspace).toHaveBeenCalledWith({ workspace: 'tagging' });
+    expect(await screen.findByText('SD-014 · Clip 1 of 2')).toBeInTheDocument();
+    expect(api.tagging.list).toHaveBeenCalledTimes(1);
+    expect(api.tagging.get).toHaveBeenCalledWith({ mediaId: 'MED-1' });
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save and next/ })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveFocus();
+  });
+
+  it('Back to Today: what was typed is written as the clip’s draft, and the window is small again', async () => {
+    const { api } = withTagging();
+
+    render(<AppShell />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tagging' }));
+    await screen.findByRole('textbox', { name: 'Full name' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), { target: { value: 'Amina' } });
+    fireEvent.click(screen.getByRole('button', { name: '← Back to Today' }));
+
+    await waitFor(() => expect(api.tagging.draft).toHaveBeenCalledWith({ mediaId: 'MED-1', values: { full_name: 'Amina' } }));
+    expect(api.ui.setWorkspace).toHaveBeenLastCalledWith({ workspace: 'today' });
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Today');
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(document.querySelector('video')).toBeNull();
+  });
+
+  it('while the window is built, the tagging screen opens straight from the address', async () => {
+    window.history.replaceState(null, '', '/?preview&tagging=ready');
+    const { api } = withTagging();
+
+    try {
+      render(<AppShell />);
+
+      expect(await screen.findByText('SD-014 · Clip 1 of 2')).toBeInTheDocument();
+      expect(api.tagging.list).toHaveBeenCalledTimes(1);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+});

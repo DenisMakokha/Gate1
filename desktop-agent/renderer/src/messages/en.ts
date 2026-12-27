@@ -194,6 +194,13 @@ export default {
   tagging: {
     title: 'Tagging',
     back: 'Back to Today',
+    dismiss: 'Dismiss',
+    saving: 'Saving…',
+    settingAside: 'Setting aside…',
+    takingBack: 'Taking back…',
+    opening: 'Opening…',
+    previous: 'Previous',
+    next: 'Next clip',
     position: '{card} · Clip {n} of {m}',
     positionNoCard: 'Clip {n} of {m}',
     left: '{n, plural, =0 {none left} one {1 left} other {# left}}',
@@ -215,6 +222,7 @@ export default {
     takeBackDone: 'Taken back. The clip waits for a name again.',
     stored: 'This clip is on the server already, so it cannot be set aside from here.',
     form: {
+      title: 'Name this clip', label: 'The clip’s details',
       fullName: 'Full name', age: 'Age', condition: 'Condition', region: 'Region',
       consent: 'Consent', consentHelp: 'Whether the person agreed to be filmed.', consentYes: 'Yes', consentNo: 'No',
       consentNote: 'Consent note', notes: 'Notes', choose: 'Choose…',
@@ -238,13 +246,15 @@ export default {
       body: 'It was saved from another computer while you were typing. Their values are on the server now.',
       reload: 'Use their values', overwrite: 'Save mine anyway',
       note: 'Why your values should stand (kept with the clip)', notePlaceholder: 'The name was misspelt',
+      noteRequired: 'Say why your values should stand, in a few words.',
     },
     player: {
+      label: 'Player',
       system: 'This clip plays in your video player, not in this window.',
       why: {
         video: 'It is filmed in {format}, which this window cannot play.',
         audio: 'Its sound is {format}, which this window cannot play.',
-        container: 'It is a {format} file, which this window cannot play.',
+        container: 'The file is {format}, which this window cannot play.',
         unreadable: 'This window could not read the file.',
       },
       unknownFormat: 'a format',
@@ -260,7 +270,7 @@ export default {
     skipped: { title: '{n, plural, one {1 clip was} other {# clips were}} left undecided.', text: 'They are on your leader’s list until they are named.', action: 'Go to them' },
     failedToList: 'The clips on this computer could not be read. Try again.',
     couldNotOpen: 'This clip could not be opened.',
-    shortcuts: 'Space play · ← → seek 5 s · Shift + ← → other clips · {mod} + Enter save · {mod} + D set aside',
+    shortcuts: 'Enter in a field or {mod} + Enter saves · Space plays · ← → seeks 5 s · Shift + ← → other clips · {mod} + D sets aside',
   },
 
   sync: {

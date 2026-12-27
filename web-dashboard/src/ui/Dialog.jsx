@@ -16,7 +16,7 @@ const focusable = 'button:not([disabled]), [href], input:not([disabled]), select
  *   open?: boolean;
  *   title?: import('react').ReactNode;
  *   children?: import('react').ReactNode;
- *   actions?: Array<{ label: import('react').ReactNode; variant?: 'primary' | 'secondary' | 'quiet' | 'danger'; busy?: boolean; busyLabel?: string; onClick?: () => void }>;
+ *   actions?: Array<{ label: import('react').ReactNode; variant?: 'primary' | 'secondary' | 'quiet' | 'danger'; busy?: boolean; busyLabel?: string; disabled?: boolean; onClick?: () => void }>;
  *   onClose?: () => void;
  *   className?: string;
  *   width?: string;
@@ -117,6 +117,7 @@ export function Dialog({ open, title, children, actions = [], onClose, className
                 variant={action.variant || 'secondary'}
                 busy={action.busy}
                 busyLabel={action.busyLabel}
+                disabled={action.disabled}
                 onClick={action.onClick}
               >
                 {action.label}

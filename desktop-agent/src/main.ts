@@ -1368,8 +1368,8 @@ function registerIpc() {
 
     return { ok: true as const };
   });
-  ipcMain.handle('tagging:save', async (_evt: IpcMainInvokeEvent, { mediaId, values, revision }: { mediaId: string; values: Record<string, unknown>; revision: number }) => (
-    tagging?.save(mediaId, values, revision) ?? noTagging
+  ipcMain.handle('tagging:save', async (_evt: IpcMainInvokeEvent, { mediaId, values, revision, reason }: { mediaId: string; values: Record<string, unknown>; revision: number; reason?: string | null }) => (
+    tagging?.save(mediaId, values, revision, reason ?? null) ?? noTagging
   ));
   ipcMain.handle('tagging:discard', async (_evt: IpcMainInvokeEvent, { mediaId, reason, note }: { mediaId: string; reason: string; note?: string | null }) => (
     tagging?.discard(mediaId, reason, note ?? null) ?? noTagging

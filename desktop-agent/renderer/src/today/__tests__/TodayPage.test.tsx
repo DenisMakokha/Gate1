@@ -3,7 +3,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ClearedPanel, TodayPage } from '../TodayPage';
+import { cardWorkDue, ClearedPanel, TodayPage } from '../TodayPage';
 import type { useToday } from '../useToday';
 import type { Card, ClearCheck, ClearResult, IngestView, Plan, Seen } from '../types';
 
@@ -266,5 +266,59 @@ describe('Today', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The disk has no room for this card. 120 GB more is needed.');
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(state.dismissNotice).toHaveBeenCalled();
+  });
+});
+
+describe('clips waiting for a name', () => {
+  it('how many wait, and Start tagging is the one thing to do when no card asks for anything', () => {
+    const onStartTagging = vi.fn();
+
+    render(<TodayPage today={today()} meeting={null} undecided={3} onStartTagging={onStartTagging} />);
+
+    expect(screen.getByText('3 clips are waiting for a name')).toBeInTheDocument();
+    expect(screen.getByText('Name them and they are ready for the server.')).toBeInTheDocument();
+    expect(screen.queryByText('All caught up.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Counted by this computer; the server will be asked again.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start tagging' }).className).toContain('bg-primary');
+    fireEvent.click(screen.getByRole('button', { name: 'Start tagging' }));
+    expect(onStartTagging).toHaveBeenCalledTimes(1);
+  });
+
+  it('one clip waiting is said as one; counted by this computer while the server is away, that is said too', () => {
+    render(<TodayPage today={today()} meeting={null} undecided={1} undecidedKnownBy="this-computer" onStartTagging={vi.fn()} />);
+
+    expect(screen.getByText('1 clip is waiting for a name')).toBeInTheDocument();
+    expect(screen.getByText('Counted by this computer; the server will be asked again.')).toBeInTheDocument();
+  });
+
+  it('nothing waits: no panel, and the day is caught up', () => {
+    render(<TodayPage today={today()} meeting={null} undecided={0} onStartTagging={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Start tagging' })).not.toBeInTheDocument();
+    expect(screen.getByText('All caught up.')).toBeInTheDocument();
+  });
+
+  it('a card in the computer comes first: naming is the second thing to do, below what the card asks', () => {
+    render(<TodayPage today={today({ cards: [seen()], plans: { [MOUNT]: plan } })} meeting={null} undecided={2} onStartTagging={vi.fn} />);
+
+    const start = screen.getByRole('button', { name: 'Start tagging' });
+    const copy = screen.getByRole('button', { name: 'Copy all' });
+
+    expect(start.className).not.toContain('bg-primary');
+    expect(copy.className).toContain('bg-primary');
+    expect(copy.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('what a card asks for: its name, its copy, its way back to the camera; a card with nothing on it asks for nothing', () => {
+    const blank: Plan = { ...plan, files: 0, bytes: 0 };
+
+    expect(cardWorkDue(today({ ingest: view('copying') }))).toBe(true);
+    expect(cardWorkDue(today({ cards: [seen()], plans: { [MOUNT]: plan } }))).toBe(true);
+    expect(cardWorkDue(today({ cards: [{ ...seen(), card: null, answer: { status: 'unknown', card: null, relink_candidate: null, open_session: null } }] }))).toBe(true);
+    expect(cardWorkDue(clearable())).toBe(true);
+    expect(cardWorkDue(today({ cards: [seen()], plans: { [MOUNT]: blank } }))).toBe(false);
+    expect(cardWorkDue(today({ cards: [seen('cleared')], plans: { [MOUNT]: blank } }))).toBe(false);
+    expect(cardWorkDue(today({ cards: [seen()], plans: { [MOUNT]: 'reading' } }))).toBe(false);
+    expect(cardWorkDue(today())).toBe(false);
   });
 });

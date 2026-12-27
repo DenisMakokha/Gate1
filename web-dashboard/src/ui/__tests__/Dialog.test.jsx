@@ -62,4 +62,16 @@ describe('Dialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('an action can wait until it may be chosen', () => {
+    const onClick = vi.fn();
+    render(
+      <Dialog open title="Set this clip aside?" actions={[{ label: 'Keep working' }, { label: 'Set aside', variant: 'primary', disabled: true, onClick }]}>
+        The reason is kept with the clip.
+      </Dialog>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Set aside' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep working' })).toBeEnabled();
+  });
 });

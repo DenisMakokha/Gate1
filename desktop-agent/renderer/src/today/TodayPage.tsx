@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, MemoryStick } from 'lucide-react';
+import { Check, Clapperboard, MemoryStick } from 'lucide-react';
 import { Button, Count, Dialog, EmptyState, InlineNotice, Progress, Skeleton, StatusPill, TextInput, cx } from '@gate1/ui';
 import { t } from '../messages';
 import { fileName, formatBytes, formatDuration, formatRate, timeLeft } from './format';
@@ -13,9 +13,17 @@ import { blockedText, useToday } from './useToday';
  */
 type Today = ReturnType<typeof useToday>;
 
-type Props = { today: Today; meeting: string | null };
+type Props = {
+  today: Today;
+  meeting: string | null;
+  /** The clips on this computer still waiting for a name, as last known */
+  undecided?: number;
+  /** Who counted them: the server, or this computer because the server is away */
+  undecidedKnownBy?: string | null;
+  onStartTagging?: () => void;
+};
 
-export function TodayPage({ today, meeting }: Props) {
+export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = null, onStartTagging }: Props) {
   const live = today.ingest && today.ingest.state !== 'done' ? today.ingest : null;
   const session = today.ingest?.state === 'done' ? today.ingest : null;
   const sessionCard = today.cards.find((here) => here.drive.mountPoint === session?.mountPoint)?.card ?? null;
@@ -27,9 +35,11 @@ export function TodayPage({ today, meeting }: Props) {
   const shown = live?.mountPoint ?? finished?.mountPoint ?? null;
   const others = today.cards.filter((here) => here.drive.mountPoint !== shown);
   const unreadable = today.unreadable && !others.some((here) => here.drive.mountPoint === today.unreadable!.drive.mountPoint) ? today.unreadable : null;
-  const anything = live || finished || over || others.length > 0 || unreadable || today.cleared;
   const verified = today.ingest?.outcome?.kind === 'finished' ? today.ingest.outcome.verified : today.ingest?.filesVerified ?? 0;
   const failed = today.ingest?.outcome?.kind === 'finished' ? today.ingest.outcome.failed.length : today.ingest?.filesFailed ?? 0;
+  // The card in the computer comes first: its copy, its name, its way back to the camera. Naming clips is the next thing to do when none of that waits
+  const taggingDue = onStartTagging !== undefined && undecided > 0;
+  const anything = live || finished || over || others.length > 0 || unreadable || today.cleared;
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -92,12 +102,45 @@ export function TodayPage({ today, meeting }: Props) {
         </Panel>
       )}
 
-      {!anything && (
+      {taggingDue && <TaggingPanel n={undecided} knownBy={undecidedKnownBy} cardFirst={cardWorkDue(today)} onStart={onStartTagging} />}
+
+      {!anything && !taggingDue && (
         <EmptyState icon={MemoryStick} title={t('today.caughtUp.title')} className="rounded-control border border-line bg-surface">
           {t('today.caughtUp.text')}
         </EmptyState>
       )}
     </div>
+  );
+}
+
+/** Whether a card asks for something now: its name, its copy started or gone on, or its way back to the camera */
+export function cardWorkDue(today: Today): boolean {
+  if (today.ingest && today.ingest.state !== 'done') return true;
+
+  return today.cards.some((here) => {
+    if (here.answer.status === 'unknown' || here.answer.status === 'relink_suggested') return true;
+    if (here.answer.status !== 'known') return false;
+
+    const plan = today.plans[here.drive.mountPoint];
+
+    // A copied card asks to be cleared when the server allows it; one with clips asks for the copy
+    return here.answer.card.card_status === 'copied'
+      ? today.clear[here.drive.mountPoint]?.ok === true
+      : plan !== null && plan !== undefined && plan !== 'reading' && plan.files > 0;
+  });
+}
+
+/** Clips copied and verified, waiting for their names: the way into the tagging screen (04, section 7). */
+export function TaggingPanel({ n, knownBy, cardFirst, onStart }: { n: number; knownBy: string | null; cardFirst: boolean; onStart: () => void }) {
+  return (
+    <Panel
+      title={t('today.tagging.title', { n })}
+      aside={<span className="rounded-pill bg-primary-soft px-2 py-0.5 text-caption font-semibold tabular text-primary" aria-hidden="true">{n}</span>}
+    >
+      <p className="text-caption text-ink-secondary">{t('today.tagging.text')}</p>
+      {knownBy === 'this-computer' && <p className="text-caption text-ink-secondary">{t('today.tagging.fromThisComputer')}</p>}
+      <div><Button variant={cardFirst ? 'secondary' : 'primary'} icon={Clapperboard} onClick={onStart}>{t('today.tagging.action')}</Button></div>
+    </Panel>
   );
 }
 

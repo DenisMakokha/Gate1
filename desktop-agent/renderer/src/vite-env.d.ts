@@ -70,7 +70,7 @@ declare global {
         get: (payload: { mediaId: string }) => Promise<import('./tagging/types').ClipAnswer>;
         draft: (payload: { mediaId: string; values: import('./tagging/types').TagValues }) => Promise<{ ok: true }>;
         dropDraft: (payload: { mediaId: string }) => Promise<{ ok: true }>;
-        save: (payload: { mediaId: string; values: import('./tagging/types').TagValues; revision: number }) => Promise<import('./tagging/types').SaveAnswer>;
+        save: (payload: { mediaId: string; values: import('./tagging/types').TagValues; revision: number; reason?: string }) => Promise<import('./tagging/types').SaveAnswer>;
         discard: (payload: { mediaId: string; reason: string; note?: string | null }) => Promise<import('./tagging/types').DiscardAnswer>;
         undiscard: (payload: { mediaId: string }) => Promise<import('./tagging/types').UndiscardAnswer>;
         openExternal: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
