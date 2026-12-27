@@ -166,7 +166,7 @@ has the same name and the same states, and has a rendering test.
 | **EmptyState** | Says what this place is for and shows the action that fills it: "No cards yet. Insert a card to begin." |
 | **Table / List** | 50 rows a page; sticky header; a row's primary action appears at the end; the row is not clickable as a whole. |
 | **Board** | Cards in a grid, one per group or per editor: name, the counts that matter, one progress bar, the most urgent status. Sorted by "needs help" first, alphabetical within the same status. |
-| **Dialog** | For a decision that must be made now. Title says the decision; body says what happens; buttons name the outcome ("Clear card", "Keep clips"). |
+| **Dialog** | For a decision that must be made now. Title says the decision; body says what happens; buttons name the outcome ("Clear card", "Keep clips"). An action can wait until it may be chosen (`disabled`), as *Set aside* does until a reason is picked (3.2). |
 | **Stepper** | For the agent's first run and close-out. Shows the five steps, the current one, and what has been checked. |
 | **Skeleton** | The shape of the content while it loads. Never a spinner on a whole page. |
 | **Timestamp** | Relative while fresh ("4 s ago"), absolute in a tooltip. |
@@ -252,6 +252,20 @@ Page templates, so that a new screen is assembled rather than invented:
 
 The mascot bubble follows rule 9 above.
 
+As implemented (3.2). The tagging screen keeps rule 1 with a vengeance: the whole
+window is one clip and one button, *Save and next*, and the same words are its
+shortcuts (Enter in a field saves as the button does). Where the person is, is
+said in the header (the card, *Clip n of m*, how many are left); the cursor
+waits in the first field of each clip; the name the clip will be given is made
+as the person types and stays in view under the form, so that the result of the
+work is seen before it is saved; what is wrong is said in red only once Save was
+tried, and the cursor is put where the mistake is. Two short fields share a row
+so that the form fits a clip's height. A clip the window cannot play is opened
+in the system's player, and a small form that stays above it carries the same
+fields and shortcuts (04 section 7.3): the person never leaves the clip to name
+it. Today's *Start tagging* is the one filled button when no card asks for
+anything, and the second thing when a card does.
+
 ### 8.3 Shared
 
 Sign-in, sign-out notice, forbidden, not found, server unreachable, maintenance.
@@ -323,6 +337,15 @@ A screen is not finished until all of these exist for it.
   the name it makes for an example clip. Pages built on the kit confirm with the
   kit's toast, and its provider is mounted beside the toast of the pages built
   before the kit, which keep theirs until they are rebuilt.
+- The agent's **tagging** screen and its **small form** (3.2) are built on the kit
+  from the first line: `Field`, `TextInput`, `Select`, `RadioGroup`, `Dialog`,
+  `InlineNotice`, `EmptyState`, `Skeleton` and `Button` in its busy state. The
+  window imports the form's rules from the main process's own file
+  (`src/core/tagging/template.ts`), so that the name shown is made by the code
+  that names the file. A 24 KB clip made by ffmpeg and a stand-in for the main
+  process's work (`renderer/src/dev/previewTagging.ts`) show the screen, its
+  questions and the small form in a browser while they are built; neither is in
+  what is built.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
