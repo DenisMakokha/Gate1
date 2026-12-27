@@ -59,7 +59,7 @@ The wizard can be reopened from Settings (change server or folder). Changing the
 - *The folder* is looked at as the screen opens and said plainly. A folder that is not there can be made from the screen. The server learns the disk's kind and its encryption with the device (`/agent/enrol`), where an administrator can read them; the warning says so, until the screen for devices exists.
 - *Waiting for approval.* The screen asks again every ten seconds and goes on by itself. A computer that waits is remembered as `pending`, so that the agent knows it after a restart.
 - *Who sees it.* An install that was at work before the server's address became a setting (it has a sign-in, or had registered an agent) never sees the first run. Until a server is chosen, nothing is sent anywhere, not a health check either.
-- *Not done in 2.1.* The first run cannot be opened again from Settings (2.9), and the old Today screen does not say that this computer is waiting.
+- *Not done in 2.1.* The first run cannot be opened again from Settings (2.9), and the old Today screen does not say that this computer is waiting. The agent's loops that predate the device flow (heartbeat, config) still call the routes of the earlier agent after the first run; they move to the device's routes as the slices that rebuild them come.
 
 ## 4. Drive and card detection
 
@@ -76,6 +76,16 @@ The wizard can be reopened from Settings (change server or folder). Changing the
 **Is it a camera card?** Removable or on a USB/SD bus, FAT32 or exFAT, and containing a camera folder (`DCIM`, `PRIVATE`, `AVCHD`, `MPROOT`, `VIDEO`). Anything else is ignored unless the editor opens the popup and chooses **Copy anyway**. Drives registered for backup are never treated as cards.
 
 **Media files.** Video files with extensions in `ingest.extensions` (default `mp4, mov, mts, m2ts, mxf, avi`). Sidecar files with the same base name (`jpg`, `thm`, `xmp`, `wav`, `nrt`) are copied next to their clip and cleared together with it. Every other file on the card is left alone.
+
+**What was decided while implementing (2.2).**
+
+- *One reader a system, each in two parts:* a pure reading of the system's output, tried on fixtures, and the command that produces it (`core/drives`). The room on a volume is asked of the volume itself (`statfs`) on every system, because lsblk does not say it and a card's room changes while it is copied from.
+- *macOS.* `diskutil` answers in a property list; the Mac's own `plutil` turns it into JSON, so no parser for property lists is written. `diskutil list -plist external physical` names every external device and, on each partition, where it is mounted and its UUID; the bus, whether it can be taken out, and the room are asked of each mounted volume (`diskutil info -plist`). A recording corrected two assumptions: the protocol is `BusProtocol` in the property list (the text says `Protocol`), and `VolumesFromDisks` holds names, not dictionaries. Whatever is not inside the computer counts as removable.
+- *Windows.* One call to PowerShell answers with JSON: `Win32_LogicalDisk` for the volumes and their serials, `Get-Partition` to find a volume's disk, `Get-Disk` for its bus. A USB disk is fixed to Windows (`DriveType` 3) and still leaves the computer, so the bus is kept beside the flag.
+- *Linux.* `lsblk -J -b` once; a volume has the medium it is on under whatever lies between (LUKS, LVM); a card in the computer's own slot is on `mmc`, counted as SD. A share (`cifs`, `nfs`) is not a drive of the computer.
+- *The watcher* looks every two seconds on every system and says `drive:added` and `drive:removed`; the same volume turning up at another place is said to have left the one and come to the other. Where a system can tell at once (WMI events, `udevadm monitor`), that is added on top of this in 2.7.
+- *The fixtures.* What this Mac wrote for an internal disk, and for a FAT32 volume on a throwaway disk image, is recorded. No card was at hand: a card in a reader, and all of Windows and Linux, are written from the documented shapes and marked `$recorded: false` in `__tests__/fixtures`; 2.7 replaces them with recordings.
+- *wmic* is gone from the old card detector as well, which asks the new reader; where PowerShell does not answer, nothing is a card (the old fallback took every letter from E to P that answered, which on a Windows 11 without wmic was every look).
 
 ## 5. Copy engine
 
