@@ -28,6 +28,57 @@ if (!tokensFile) {
 const tokens = JSON.parse(readFileSync(tokensFile, 'utf8'));
 const color = tokens.color;
 
+// The pages built before the kit name Tailwind's own colours (gray, blue, green, red, amber...).
+// Those names are kept and filled from the tokens, each a scale of ten steps around a token
+// colour, so that every page takes on the new look without being rewritten, and nothing shows
+// a colour the design does not have. The steps are mixed in sRGB: 50 to 500 the colour into
+// white, 600 the colour itself, 700 to 900 the colour into ink. A test holds every step that is
+// used for words to at least the contrast Tailwind's own step had, and 600 and above to 4.5:1.
+const toRgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+const toHex = (rgb) => `#${rgb.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const mix = (from, to, amount) => toHex(toRgb(from).map((value, at) => value + (toRgb(to)[at] - value) * amount));
+
+const scale = (base, soft, hover) => ({
+  50: soft || mix(base, color.surface, 0.94),
+  100: mix(base, color.surface, 0.9),
+  200: mix(base, color.surface, 0.78),
+  300: mix(base, color.surface, 0.6),
+  400: mix(base, color.surface, 0.3),
+  500: mix(base, color.surface, 0.12),
+  600: base,
+  700: hover || mix(base, color.ink, 0.25),
+  800: mix(base, color.ink, 0.48),
+  900: mix(base, color.ink, 0.7),
+});
+
+// The neutrals are the tokens themselves, each step one of them or between two
+const neutral = {
+  50: color.canvas,
+  100: mix(color.canvas, color.border, 0.5),
+  200: color.border,
+  300: mix(color.border, color.inkMuted, 0.5),
+  400: color.inkMuted,
+  500: mix(color.inkMuted, color.inkSecondary, 0.55),
+  600: color.inkSecondary,
+  700: mix(color.inkSecondary, color.ink, 0.45),
+  800: mix(color.inkSecondary, color.ink, 0.8),
+  900: color.ink,
+};
+
+const legacyScales = {
+  gray: neutral,
+  slate: neutral,
+  blue: scale(color.primary, color.primarySoft, color.primaryHover),
+  indigo: scale(color.primary, color.primarySoft, color.primaryHover),
+  green: scale(color.success, color.successSoft),
+  emerald: scale(color.success, color.successSoft),
+  red: scale(color.danger, color.dangerSoft),
+  rose: scale(color.danger, color.dangerSoft),
+  amber: scale(color.warning, color.warningSoft),
+  orange: scale(mix(color.danger, color.warning, 0.5)),
+  yellow: scale(tokens.legacy.yellow),
+};
+
 const withSoft = (name) => ({ DEFAULT: color[name], soft: color[`${name}Soft`] });
 const type = (name) => {
   const style = tokens.font.styles[name];
@@ -52,6 +103,7 @@ export default {
         warning: withSoft('warning'),
         danger: withSoft('danger'),
         highlight: color.highlight,
+        ...legacyScales,
       },
       fontFamily: {
         sans: tokens.font.family,

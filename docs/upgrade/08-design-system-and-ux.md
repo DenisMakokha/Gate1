@@ -294,6 +294,12 @@ A screen is not finished until all of these exist for it.
   contrast test and, from Phase 4, a Playwright screenshot comparison of the
   five most used screens.
 - Copy in message files (`en`), never inside components.
+- The pages built before the kit keep the colour names they were written
+  with (gray, blue, green, red, amber and their kin). Each name is filled from
+  a scale made of the tokens, so a page takes on the new look before it is
+  rebuilt on the kit, and shows no colour the design does not have. The kit
+  itself names only tokens; a test holds both, and every step used for words
+  to at least the contrast Tailwind's own step had.
 - A developer-only **Gallery** page on the dashboard shows every component in
   every state, so a change is seen before it reaches a screen.
 

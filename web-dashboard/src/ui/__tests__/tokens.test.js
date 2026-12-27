@@ -3,7 +3,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
+import tailwindColors from 'tailwindcss/colors.js';
 import { cssVariables, current, targets, tokens } from '../../../../design/build.mjs';
 import theme from '../../../tailwind.config.js';
 
@@ -101,5 +103,69 @@ describe('contrast (WCAG 2.1 AA, as 08 section 4.1 promises)', () => {
 
   it.each(['canvas', 'surface'])('gives a field an outline that meets 3 : 1 on %s (WCAG 1.4.11)', (background) => {
     expect(contrast(color.borderStrong, color[background])).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('the colour names the pages built before the kit still use', () => {
+  const steps = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900'];
+  const chromatic = ['blue', 'indigo', 'green', 'emerald', 'red', 'rose', 'amber', 'orange', 'yellow'];
+  const ours = theme.theme.extend.colors;
+
+  it.each([...chromatic, 'gray', 'slate'])('%s is ten steps made from the tokens, none missing', (hue) => {
+    expect(Object.keys(ours[hue])).toEqual(steps);
+
+    for (const step of steps) expect(ours[hue][step], `${hue}-${step}`).toMatch(/^#[0-9A-F]{6}$/);
+  });
+
+  // The steps that are a token (the 600 of a colour, the neutrals from 600 up) are held to the
+  // design's own floor in the next test; every other step must be at least as readable as Tailwind's.
+  it.each(chromatic)('%s gives every mixed step at least the contrast Tailwind had', (hue) => {
+    for (const step of ['400', '500', '700', '800', '900']) {
+      expect(contrast(ours[hue][step], '#FFFFFF'), `${hue}-${step}`).toBeGreaterThanOrEqual(contrast(tailwindColors[hue][step], '#FFFFFF'));
+    }
+  });
+
+  it.each(['gray', 'slate'])('%s gives its mixed steps at least the contrast Tailwind had', (hue) => {
+    for (const step of ['400', '500']) {
+      expect(contrast(ours[hue][step], '#FFFFFF'), `${hue}-${step}`).toBeGreaterThanOrEqual(contrast(tailwindColors[hue][step], '#FFFFFF'));
+    }
+  });
+
+  it('gives every step from 600 up 4.5 : 1 on white, and the neutrals 7 : 1', () => {
+    for (const hue of [...chromatic, 'gray', 'slate']) {
+      for (const step of ['600', '700', '800', '900']) {
+        expect(contrast(ours[hue][step], '#FFFFFF'), `${hue}-${step}`).toBeGreaterThanOrEqual(hue === 'gray' || hue === 'slate' ? 7 : 4.5);
+      }
+    }
+  });
+
+  it('keeps the light steps light enough to read the usual pairing on: 600 and 700 on 100 reach 4.5 : 1', () => {
+    for (const hue of chromatic) {
+      expect(contrast(ours[hue]['600'], ours[hue]['100']), `${hue}-600 on ${hue}-100`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ours[hue]['700'], ours[hue]['100']), `${hue}-700 on ${hue}-100`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('means by them what the design means: blue is primary, green success, red danger, amber warning, gray the ink', () => {
+    expect(ours.blue['600']).toBe(color.primary);
+    expect(ours.blue['50']).toBe(color.primarySoft);
+    expect(ours.green['600']).toBe(color.success);
+    expect(ours.red['600']).toBe(color.danger);
+    expect(ours.amber['600']).toBe(color.warning);
+    expect(ours.gray['900']).toBe(color.ink);
+    expect(ours.gray['50']).toBe(color.canvas);
+    expect(ours.slate['900']).toBe(color.ink);
+  });
+
+  it('are not used by the kit itself: a component names the token, never the old name', () => {
+    const old = /\b(?:[a-z-]+:)*(?:bg|text|border|ring|from|to|via|divide|placeholder)-(?:gray|slate|zinc|neutral|stone|blue|indigo|purple|violet|green|emerald|teal|red|rose|orange|amber|yellow|lime|cyan|sky|pink|fuchsia)-\d{2,3}\b/;
+    const here = join(dashboard, 'src', 'ui');
+    const files = readdirSync(here).filter((file) => file.endsWith('.jsx'));
+
+    expect(files.length).toBeGreaterThan(10);
+
+    for (const file of files) {
+      expect(old.test(readFileSync(join(here, file), 'utf8')), file).toBe(false);
+    }
   });
 });

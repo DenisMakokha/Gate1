@@ -63,6 +63,10 @@ For a look at a page while signed in, point the development server at a
 Gate 1 that is running: `GATE1_DEV_API=https://localhost npm run dev` sends
 `/api` there (the rehearsal stack on this machine, for example).
 
+After a change to `tailwind.config.js`, start the development server again:
+it went on serving the colours it had loaded, and a page looked unchanged
+while the build was already right.
+
 Build somewhere other than the default folder. `web-dashboard/dist` is kept in
 the repository, so a build there changes tracked files, and the server does not
 use it anyway: the image builds the dashboard fresh.
