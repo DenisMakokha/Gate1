@@ -238,6 +238,18 @@ export class ApiClient {
     return res.data;
   }
 
+  /* Ingest (03, section 4). What a session reports as it goes is sent through request(),
+   * in order, by core/ingest/reports.ts: only what the agent needs an answer to is here. */
+  async ingestStart(payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post('/agent/ingest-sessions', payload);
+    return res.data;
+  }
+
+  async ingestProgress(sessionId: number, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/ingest-sessions/${sessionId}/progress`, payload);
+    return res.data;
+  }
+
   async request(params: {
     method: 'POST' | 'PUT' | 'PATCH' | 'GET';
     url: string;

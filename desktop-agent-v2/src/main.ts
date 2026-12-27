@@ -23,6 +23,7 @@ import {
 } from './core/device/onboarding';
 import type { DeviceDescription, Enrolment } from './core/device/enrolment';
 import { DriveWatcher, listDrives, type Drive } from './core/drives';
+import { Ingest, sweepParts, workerRunner } from './core/ingest';
 import { Cards, type Present as PresentCard } from './core/cards';
 import type { Run } from './core/device/workingFolder';
 import { execFile } from 'child_process';
@@ -697,6 +698,8 @@ async function checkWritableDir(dirPath: string): Promise<{ exists: boolean; wri
 let sdDetector: SdDetectorWin | null = null;
 /** What is plugged in, on every system (core/drives) */
 let driveWatcher: DriveWatcher | null = null;
+/** The copy session under way, or the last one (core/ingest) */
+let ingest: Ingest | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
 let sdSessionEngine: SdSessionEngine | null = null;
@@ -2145,6 +2148,9 @@ async function drainQueueOnce(): Promise<void> {
   const ping = connectivity.getSnapshot();
   if (!ping.online) return;
 
+  // What a copy session still owes the server goes first, in its order
+  void ingest?.flush();
+
   const result = await offlineQueue.drain({
     isOnline: () => true,
     maxProcessed: 20,
@@ -2805,10 +2811,14 @@ async function initCore() {
     driveWatcher.on('added', (drive: Drive) => {
       audit.info('drive.added', { id: drive.id, label: drive.label, mountPoint: drive.mountPoint, bus: drive.bus, fileSystem: drive.fileSystem });
       mainWindow?.webContents?.send('drive:added', drive);
+      // A copy that waited for this card goes on
+      void ingest?.cardArrived(drive);
     });
     driveWatcher.on('removed', (drive: Drive) => {
       audit.info('drive.removed', { id: drive.id, label: drive.label, mountPoint: drive.mountPoint });
       mainWindow?.webContents?.send('drive:removed', drive);
+      // A copy in hand waits for the card
+      void ingest?.cardLeft(drive);
     });
     driveWatcher.start();
 
@@ -2828,6 +2838,39 @@ async function initCore() {
       audit.warn('card.unreadable', { cardId: here.card.id, label: here.card.label, mountPoint: here.drive.mountPoint, said: here.said });
       mainWindow?.webContents?.send('card:unreadable', here);
     });
+    // Copy sessions (core/ingest): the copy in its own thread, its reports in order, its
+    // record of what is under way kept beside the audit log
+    ingest = new Ingest({
+      dataDir,
+      workingRoot: () => store.get('config')?.workingRoot,
+      // What is a clip and what travels with it is the meeting's setting (03, section 2)
+      policies: () => (store.get('agentConfig') as { policies?: { ingest?: { extensions?: string[]; sidecars?: string[] } } } | null)?.policies?.ingest ?? {},
+      api: {
+        ingestStart: (payload) => api.ingestStart(payload),
+        ingestProgress: (sessionId, payload) => api.ingestProgress(sessionId, payload),
+      },
+      send: (report) => api.request({ method: 'POST', url: report.endpoint, data: report.payload, timeoutMs: 8000 }),
+      online: () => connectivity.getSnapshot().online,
+      runner: workerRunner(path.join(__dirname, 'core', 'ingest', 'worker.js')),
+      log: (action, detail) => audit.info(action, detail),
+    });
+    for (const [event, channel] of [['progress', 'ingest:progress'], ['file-verified', 'ingest:file-verified'], ['file-failed', 'ingest:file-failed'], ['paused', 'ingest:paused'], ['resumed', 'ingest:resumed'], ['finished', 'ingest:finished'], ['cancelled', 'ingest:cancelled']] as const) {
+      ingest.on(event, (payload: unknown) => mainWindow?.webContents?.send(channel, payload));
+    }
+
+    // What an interrupted copy left is swept before anything else is copied (04, section 5.3)
+    const workingRoot = store.get('config')?.workingRoot;
+
+    if (workingRoot) {
+      const swept = await sweepParts([workingRoot]);
+
+      if (swept.length > 0) audit.info('ingest.swept_parts', { count: swept.length });
+    }
+
+    await ingest.restore();
+
+    if (ingest.view()) audit.info('ingest.restored', { sessionId: ingest.view()!.sessionId, state: ingest.view()!.state, pausedReason: ingest.view()!.pausedReason ?? null });
+
     cards.on('unsaid', (here: { card: { id: number; label: string }; type: string }) => {
       audit.warn('card.custody_unsaid', { cardId: here.card.id, label: here.card.label, type: here.type });
     });
@@ -3888,6 +3931,32 @@ function registerIpc() {
   ipcMain.handle('cards:register', async (_evt: IpcMainInvokeEvent, { mountPoint, label, cameraNumber }: { mountPoint: string; label: string; cameraNumber?: number | null }) => cards?.name(mountPoint, label, cameraNumber) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });
   ipcMain.handle('cards:relink', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => cards?.relink(mountPoint) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });
   ipcMain.handle('cards:lost', async (_evt: IpcMainInvokeEvent, { mountPoint, note }: { mountPoint: string; note?: string }) => cards?.lost(mountPoint, note) ?? false);
+
+  // Ingest (core/ingest): what copying a card would be; starting, waiting, going on, stopping
+  const driveAt = (mountPoint: string) => driveWatcher?.mounted().find((at) => at.mountPoint === mountPoint) ?? null;
+  ipcMain.handle('ingest:plan', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const drive = driveAt(mountPoint);
+
+    return drive && ingest ? ingest.plan(drive) : null;
+  });
+  ipcMain.handle('ingest:status', () => ingest?.view() ?? null);
+  ipcMain.handle('ingest:start', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const drive = driveAt(mountPoint);
+    const named = cards?.at(mountPoint)?.card;
+
+    if (!drive || !ingest) return { ok: false, reason: 'refused', message: 'The card is not in.' };
+    // Only a card the server knows by name has clips the server can record
+    if (!named) return { ok: false, reason: 'unknown-card', message: 'Name this card first.' };
+
+    return ingest.start(drive, { id: named.id, label: named.label });
+  });
+  ipcMain.handle('ingest:pause', async () => ingest?.pauseByPerson() ?? false);
+  ipcMain.handle('ingest:resume', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const drive = driveAt(mountPoint);
+
+    return drive && ingest ? ingest.resume(drive) : { ok: false, reason: 'not-paused', message: 'No copy is waiting.' };
+  });
+  ipcMain.handle('ingest:cancel', async () => ingest?.cancel() ?? false);
 
   ipcMain.handle('snapshot:get', async (_evt: IpcMainInvokeEvent, { sessionId }: { sessionId: string }) => {
     if (!snapshotEngine) return null;

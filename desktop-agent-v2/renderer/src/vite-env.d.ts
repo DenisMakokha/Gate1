@@ -31,6 +31,22 @@ declare global {
         onRelinked: (handler: (card: any) => void) => () => void;
         onUnreadable: (handler: (card: any) => void) => () => void;
       };
+      /** Copy sessions (core/ingest); an IngestView as session.ts there says it */
+      ingest?: {
+        plan: (payload: { mountPoint: string }) => Promise<{ files: number; bytes: number; unreadable: number; skipped: string[]; estimateSeconds: number | null }>;
+        status: () => Promise<any>;
+        start: (payload: { mountPoint: string }) => Promise<any>;
+        pause: () => Promise<boolean>;
+        resume: (payload: { mountPoint: string }) => Promise<any>;
+        cancel: () => Promise<boolean>;
+        onProgress: (handler: (view: any) => void) => () => void;
+        onFileVerified: (handler: (clip: any) => void) => () => void;
+        onFileFailed: (handler: (clip: any) => void) => () => void;
+        onPaused: (handler: (view: any) => void) => () => void;
+        onResumed: (handler: (view: any) => void) => () => void;
+        onFinished: (handler: (view: any) => void) => () => void;
+        onCancelled: (handler: (view: any) => void) => () => void;
+      };
       /** The first run (core/device/onboarding.ts); the shapes are the module's own */
       onboarding?: {
         defaults: () => Promise<import('./onboarding/types').Defaults>;
