@@ -5,8 +5,11 @@ import { existsSync, promises as fs } from 'fs';
 import fsSync from 'fs';
 import crypto from 'crypto';
 import WebSocket from 'ws';
-import { APP_NAME } from './core/constants';
-import { DEFAULT_API_URL } from './core/constants';
+import { APP_NAME, DEFAULT_API_URL } from './core/constants';
+import { LEGACY_SERVER_URL, apiUrlFor, settleServerUrl } from './core/config/serverConfig';
+import { pinnedAgent } from './core/config/certificatePin';
+import { applyStartAtLogin } from './core/device/autoStart';
+import { claimSingleInstance } from './core/device/singleInstance';
 import { store } from './core/store';
 import { getOrCreateDeviceId } from './core/deviceId';
 import { ApiClient } from './core/apiClient';
@@ -59,6 +62,21 @@ let lastOnline: boolean | null = null;
 let lastConfigRefreshAtIso: string | null = null;
 
 const wasAutoStarted = process.argv.includes('--autostart');
+
+// One running instance (core/device/singleInstance.ts): a later launch quits after this one
+// is brought forward. Claimed as early as possible, as Electron asks.
+const isTheOne = claimSingleInstance(app, () => {
+  if (mainWindow?.isMinimized()) mainWindow.restore();
+  mainWindow?.show();
+  mainWindow?.focus();
+});
+
+/** The server's API as this install has it: the address set, else the cloud as before. */
+function currentApiUrl(): string {
+  const set = store.get('config')?.serverUrl;
+
+  return set ? apiUrlFor(set) : DEFAULT_API_URL;
+}
 let lastTrayStatusLabel: string | null = null;
 
 type CoreUiState =
@@ -2225,9 +2243,14 @@ async function initCore() {
     moved = 'no-key-ring';
   }
 
-  // Locked to production API.
-  // We keep config storage for future staging/dev, but v2 Windows-first is pinned to production.
-  api = new ApiClient(DEFAULT_API_URL);
+  // Where the server is (core/config/serverConfig.ts): the address set before, else the cloud
+  // for an install that was at work there before addresses became settings, until the first
+  // run asks. Every connection believes the authority the person trusted, and no other.
+  store.set('config', settleServerUrl(store.get('config'), Boolean(await getToken())));
+  const settings = store.get('config');
+  const pin = settings.certificate;
+
+  api = new ApiClient(apiUrlFor(settings.serverUrl ?? LEGACY_SERVER_URL), undefined, pin ? { httpsAgent: pinnedAgent(pin.caPem) } : {});
 
   // The sign-in token is replaced before it runs out, and once more when the
   // server refuses it, so that a session in progress never stops syncing.
@@ -2262,26 +2285,17 @@ async function initCore() {
   });
   api.renewToken = () => tokenRefresher.afterUnauthorized();
 
-  // Force persisted config apiUrl back to production if it drifted.
-  const cfg = store.get('config');
-  if (cfg?.apiUrl !== DEFAULT_API_URL) {
-    store.set('config', { ...cfg, apiUrl: DEFAULT_API_URL });
-  }
-
-  // Windows auto-start (login item). This is a no-op on non-win32.
-  if (process.platform === 'win32' && cfg?.autoStart !== false) {
-    try {
-      app.setLoginItemSettings({
-        openAtLogin: true,
-        openAsHidden: true,
-        path: process.execPath,
-        args: ['--autostart'],
-      });
-      audit?.info('runtime.autostart_enabled');
-    } catch (e) {
-      audit?.warn('runtime.autostart_failed', { reason: (e as any)?.message ?? 'unknown' });
-    }
-  }
+  // Start at login, on by default, on every system (core/device/autoStart.ts). Only once the
+  // agent is packaged: a developer's Electron must not be made a login item.
+  const autoStart = app.isPackaged
+    ? await applyStartAtLogin({
+      app,
+      platform: process.platform,
+      enabled: settings.autoStart !== false,
+      appName: APP_NAME,
+      execPath: process.execPath,
+    })
+    : { ok: true as const };
 
   const dataDir = path.join(app.getPath('userData'), 'data');
   audit = new AuditLogger({ dir: dataDir });
@@ -2290,6 +2304,10 @@ async function initCore() {
   if (moved === 'moved') audit.info('auth.session_moved_to_safe_storage');
   // Without a safe place the sign-in lasts this run only, and the person is asked again next time
   if (sessions.keptIn === 'memory') audit.warn('auth.session_in_memory_only');
+
+  if (settings.autoStart === false) audit.info('runtime.autostart_off');
+  else if (autoStart.ok) audit.info('runtime.autostart_enabled');
+  else audit.warn('runtime.autostart_failed', { reason: autoStart.reason });
   offlineQueue = new OfflineQueue({ dir: dataDir, isFinalRejection });
   await offlineQueue.init();
 
@@ -2400,7 +2418,7 @@ async function initCore() {
   await mediaMetadata.init();
 
   const deviceId = getOrCreateDeviceId();
-  audit.info('core.start', { deviceId, apiUrl: DEFAULT_API_URL });
+  audit.info('core.start', { deviceId, apiUrl: currentApiUrl() });
 
   cachedEventPolicy = loadCachedPolicy(deviceId);
 
@@ -2977,7 +2995,7 @@ function registerIpc() {
     const activeSession = sdSessionEngine?.getActive?.() ?? null;
 
     return {
-      apiUrl: DEFAULT_API_URL,
+      apiUrl: currentApiUrl(),
       updateUrl: cfg?.updateUrl || cfg?.apiUrl || DEFAULT_API_URL,
       deviceId,
       agentId: store.get('agentId') || null,
@@ -3874,14 +3892,16 @@ function registerIpc() {
 }
 
 app.whenReady().then(async () => {
+  if (!isTheOne) return;
+
   await initCore();
   registerIpc();
   createMainWindow();
   ensureMascotWindow();
   ensureTray();
 
-  // Start hidden ONLY if actually launched at login
-  if (process.platform === 'win32' && wasAutoStarted) {
+  // Started at login: the agent is at work in the background, and shows itself when called for
+  if (wasAutoStarted) {
     mainWindow?.hide();
   }
 });

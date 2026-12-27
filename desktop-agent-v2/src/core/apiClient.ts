@@ -1,4 +1,5 @@
 import axios, { AxiosAdapter, AxiosInstance } from 'axios';
+import type { Agent } from 'https';
 
 export type LoginResponse = {
   status: 'success';
@@ -25,12 +26,14 @@ export class ApiClient {
    */
   renewToken: (() => Promise<boolean>) | null = null;
 
-  constructor(private baseUrl: string, adapter?: AxiosAdapter) {
+  constructor(private baseUrl: string, adapter?: AxiosAdapter, options: { httpsAgent?: Agent } = {}) {
     this.client = axios.create({
       baseURL: baseUrl,
       timeout: 30000,
       headers: { 'Content-Type': 'application/json' },
       ...(adapter ? { adapter } : {}),
+      // Believes the authority the person trusted, and no other (core/config/certificatePin.ts)
+      ...(options.httpsAgent ? { httpsAgent: options.httpsAgent } : {}),
     });
 
     this.client.interceptors.response.use(undefined, (error) => this.retryWithRenewedToken(error));
@@ -166,6 +169,36 @@ export class ApiClient {
     } else {
       delete this.client.defaults.headers.common.Authorization;
     }
+  }
+
+  /** Names this device to the server on every call of the device flow (03, section 2). */
+  setDevice(agentId: string | null) {
+    if (agentId) {
+      this.client.defaults.headers.common['X-Agent-Id'] = agentId;
+    } else {
+      delete this.client.defaults.headers.common['X-Agent-Id'];
+    }
+  }
+
+  /**
+   * Registers this device, or finds it again. Throws the server's refusal
+   * (409 for a device that is someone else's, 403 for one withdrawn), which
+   * core/device/enrolment.ts reads.
+   */
+  async enrolDevice(payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post('/agent/enrol', payload);
+    return res.data;
+  }
+
+  /** Everything a device needs in one answer: the meeting and the policies. */
+  async deviceConfig(): Promise<any> {
+    const res = await this.client.get('/agent/device/config');
+    return res.data;
+  }
+
+  async deviceHeartbeat(payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post('/agent/device/heartbeat', payload);
+    return res.data;
   }
 
   async request(params: {

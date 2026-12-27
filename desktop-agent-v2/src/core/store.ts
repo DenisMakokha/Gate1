@@ -1,5 +1,6 @@
 import Store from 'electron-store';
 import { DEFAULT_API_URL } from './constants';
+import type { CertificatePin } from './config/serverConfig';
 
 export type BoundBackupDrive = {
   drivePath: string;
@@ -10,6 +11,12 @@ export type BoundBackupDrive = {
 
 export type Gate1Config = {
   apiUrl: string;
+  /** The server's address, once it became a setting (core/config/serverConfig.ts) */
+  serverUrl?: string;
+  /** The authority the person trusted for that server */
+  certificate?: CertificatePin;
+  /** Where copies land (04, section 3, the fourth screen) */
+  workingRoot?: string;
   updateUrl?: string;
   autoStart?: boolean;
   minimizeToTray?: boolean;
