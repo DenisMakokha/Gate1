@@ -87,6 +87,8 @@ The wizard can be reopened from Settings (change server or folder). Changing the
 - *The fixtures.* What this Mac wrote for an internal disk, and for a FAT32 volume on a throwaway disk image, is recorded. No card was at hand: a card in a reader, and all of Windows and Linux, are written from the documented shapes and marked `$recorded: false` in `__tests__/fixtures`; 2.7 replaces them with recordings.
 - *wmic* is gone from the old card detector as well, which asks the new reader; where PowerShell does not answer, nothing is a card (the old fallback took every letter from E to P that answered, which on a Windows 11 without wmic was every look).
 
+**Cards (2.3).** `core/cards` listens to the watcher. A camera card is a volume that can leave the computer, FAT32 or exFAT, with one of the folders a camera makes at its root, in any case; a drive registered for backup is never one, whatever it holds. As one comes, the server is asked (`POST /agent/cards/seen`) and the window is told (`card:seen`) with the answer: known, a label the server knows on another volume (the card was formatted again; `cards:relink` joins them on the person's word), unknown (`cards:register` names it), or not answered at all, which is said as such and never as "unknown". A person can ask about any volume (`cards:seen`), which is the "Copy anyway" above. As a card goes, the server is told it was taken out, and the window is told when that could not be written down. A volume that is mounted and cannot be read is asked about too, and kept apart (quarantine) with what was seen when the server knows it.
+
 ## 5. Copy engine
 
 ### 5.1 What bounds the speed

@@ -109,6 +109,10 @@ Response:
 
 Side effects on the server for a known card: `sd_cards.last_seen_at`, `last_agent_id`, `last_editor_id`, `current_event_id` are updated, and a `received` custody event is written when the card had no open session. An unknown card is **not** registered by this call; the agent asks the editor to confirm the label and then calls `POST /agent/cards`.
 
+**As implemented (2.3).** The `volume_id` a computer sends is `<UUID or serial>:<capacity in bytes>` (04, section 4). A card is described everywhere as `{ id, label, card_status, camera_number, volume_id, capacity_bytes, last_seen_at, last_editor: { id, name } | null, current_event_id }`. `POST /agent/cards` takes `volume_id` as optional, since a card that cannot be read has none, and `camera_number` as optional: it is read from the end of the label when not given (`SD-014` is camera 14's), and 0 when there is none. Its refusals are `409 label_taken`, `409 volume_taken`. `relink` answers `{ card, changed }` (`changed: false` when the card already has that volume) and refuses `409 volume_taken` or `409 card_in_use` when a copy is under way on the card. `custody` takes `type` (`received`, `removed`, `lost`; anything else is 422, since the server writes the other moves itself) with an optional `note` and `mount`. `quarantine` takes `symptoms` (required), `error_code` and `mount`.
+
+A `received` event is written when a known card is seen with no open session on it and its latest event is not already `received`; the card's status becomes `received` only from `registered`, `relinked`, `removed`, `cleared`, `lost` or `quarantined`. A card whose copies are made (`copied`, `clear_ready`) keeps that status when it is seen again, since nothing on it has changed. An open session is one `active` or `paused_card_removed`, and is returned as `open_session: { id, session_id, state, started_at }`.
+
 ## 4. Ingest
 
 | Method | Path | Purpose |
