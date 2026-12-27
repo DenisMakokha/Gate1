@@ -352,7 +352,11 @@ jobs:
 
       - name: What is running
         if: always()
-        run: cd $STACK && sudo docker compose ps || true
+        # And what holds the ports of the stack, should Caddy not get them (it happened once on a
+        # fresh machine: nothing of ours had started, and the port was taken)
+        run: |
+          sudo ss -ltnp | grep -E ':(80|443)[[:space:]]' || echo "Nothing listens on 80 or 443"
+          cd $STACK && sudo docker compose ps || true
 
       - name: Put the stack away
         if: always()
