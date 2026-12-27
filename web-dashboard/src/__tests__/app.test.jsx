@@ -1,8 +1,9 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { AuthProvider } from '../context/AuthContext';
+import { ToastProvider } from '../ui';
 import { AppRoutes } from '../App';
 import { api } from '../services/api';
 import { noteUnreachable, resetConnection } from '../services/connection';
@@ -18,7 +19,10 @@ function open(at) {
   return render(
     <MemoryRouter initialEntries={[at]}>
       <AuthProvider>
-        <AppRoutes />
+        {/* As the app is put together (App.jsx): a page built on the kit confirms what it did with the kit's toast */}
+        <ToastProvider>
+          <AppRoutes />
+        </ToastProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -47,6 +51,25 @@ describe('where an address leads', () => {
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('the Tag form is an administrator\'s page, in their menu; a team lead is told whose it is', async () => {
+    signedInAs(mary(['admin']));
+
+    open('/tag-form');
+
+    expect(await screen.findByRole('heading', { name: 'Tag form' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Tag form' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('heading', { name: 'File name' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+
+    cleanup();
+    signedInAs(mary(['team-lead']));
+
+    open('/tag-form');
+
+    expect(await screen.findByRole('heading', { name: 'This page is for administrators.' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Tag form' })).not.toBeInTheDocument();
   });
 
   it('an address that is no page says so, with the menu still there', async () => {

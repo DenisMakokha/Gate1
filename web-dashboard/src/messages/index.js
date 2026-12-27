@@ -1,12 +1,22 @@
 import en from './en';
 
-/** A message by its path, with {names} replaced: t('kit.page', { page: 2, pages: 5 }) */
-export function t(path, params = {}) {
-  const text = path.split('.').reduce((node, part) => (node == null ? node : node[part]), en);
+/** A message of a dictionary by its path, with {names} replaced. */
+function find(dictionary, path, params) {
+  const text = path.split('.').reduce((node, part) => (node == null ? node : node[part]), dictionary);
 
   if (typeof text !== 'string') return path;
 
   return text.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match));
+}
+
+/** A message by its path, with {names} replaced: t('kit.page', { page: 2, pages: 5 }) */
+export function t(path, params = {}) {
+  return find(en, path, params);
+}
+
+/** The words of a page's own dictionary, found and filled the same way: const say = words(tagForm); say('title', { name }) */
+export function words(dictionary) {
+  return (path, params = {}) => find(dictionary, path, params);
 }
 
 /** "group leaders and team leads": the roles named in words, as a sentence lists them */

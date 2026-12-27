@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { ToastProvider as KitToastProvider } from './ui';
 import Layout, { PageSkeleton } from './components/Layout';
 import Toasts from './components/Toasts';
 import { NotAllowed, NotFound } from './components/StatusPage';
@@ -65,11 +66,14 @@ export function AppRoutes() {
 function App() {
   return (
     <AuthProvider>
+      {/* The toasts of the pages built before the kit, and the kit's own for the pages built on it */}
       <ToastProvider>
-        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <AppRoutes />
-          <Toasts />
-        </BrowserRouter>
+        <KitToastProvider>
+          <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <AppRoutes />
+            <Toasts />
+          </BrowserRouter>
+        </KitToastProvider>
       </ToastProvider>
     </AuthProvider>
   );

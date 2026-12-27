@@ -237,6 +237,9 @@ export const settingsService = {
   testSmtp: (email) => api.post('/settings/smtp/test', { email }),
   getGeneral: () => api.get('/settings/general'),
   updateGeneral: (data) => api.put('/settings/general', data),
+  // The form an editor fills for a clip (docs/upgrade/02-data-model.md, section 3): five settings, saved together
+  getTagForm: () => api.get('/settings', { params: { group: 'tag_form' } }),
+  saveTagForm: (settings) => api.put('/settings', { settings }),
 };
 
 export const analyticsService = {

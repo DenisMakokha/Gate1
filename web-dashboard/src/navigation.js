@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, BarChart3, Calendar, Camera, CheckCircle2, Clock, FileText, Film, Gauge, HardDrive, Heart,
-  HelpCircle, Home, Radio, ScrollText, Search, Settings, Shield, TrendingUp, UserCheck, UserCog, Users,
+  HelpCircle, Home, Radio, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import Events from './pages/Events';
@@ -21,6 +21,7 @@ import UsersPage from './pages/Users';
 import Approvals from './pages/Approvals';
 import AuditLogs from './pages/AuditLogs';
 import SettingsPage from './pages/Settings';
+import TagFormPage from './pages/TagForm';
 import Profile from './pages/Profile';
 import Notifications from './pages/Notifications';
 import Reports from './pages/Reports';
@@ -101,6 +102,7 @@ export const navigation = [
       { name: 'Reports', path: '/reports', icon: FileText, roles: meeting, page: Reports },
       { name: 'Activity', path: '/activity-feed', icon: Activity, roles: meeting, page: ActivityFeed },
       { name: 'Audit', path: '/audit-logs', icon: ScrollText, roles: ['admin'], page: AuditLogs },
+      { name: 'Tag form', path: '/tag-form', icon: Tag, roles: ['admin'], page: TagFormPage },
       { name: 'Settings', path: '/settings', icon: Settings, roles: ['admin'], page: SettingsPage },
     ],
   },
