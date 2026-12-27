@@ -73,11 +73,7 @@ export type ServerSettings = {
  * the one already set; else the cloud, for an install that has a sign-in and so was at work
  * before addresses became settings; else none, and the first run asks for it.
  */
-export function settleServerUrl(
-  settings: ServerSettings,
-  hasSignIn: boolean,
-  nowIso: string = new Date().toISOString(),
-): ServerSettings {
+export function settleServerUrl(settings: ServerSettings, hasSignIn: boolean): ServerSettings {
   if (settings.serverUrl) return settings;
 
   const wasAtCloud = settings.apiUrl === `${LEGACY_SERVER_URL}/api`;

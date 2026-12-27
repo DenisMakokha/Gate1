@@ -136,7 +136,7 @@ export class Cards extends EventEmitter {
   }
 
   /** Asks again about a card the person asked about */
-  ask(mountPoint: string, drive: Drive): Promise<Present | null> {
+  ask(drive: Drive): Promise<Present | null> {
     return this.arrived(drive, { asked: true });
   }
 

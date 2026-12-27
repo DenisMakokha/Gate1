@@ -1329,7 +1329,7 @@ function registerIpc() {
   ipcMain.handle('cards:list', () => cards?.all() ?? []);
   ipcMain.handle('cards:seen', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
     const drive = driveWatcher?.mounted().find((at) => at.mountPoint === mountPoint);
-    return drive && cards ? cards.ask(mountPoint, drive) : null;
+    return drive && cards ? cards.ask(drive) : null;
   });
   ipcMain.handle('cards:register', async (_evt: IpcMainInvokeEvent, { mountPoint, label, cameraNumber }: { mountPoint: string; label: string; cameraNumber?: number | null }) => cards?.name(mountPoint, label, cameraNumber) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });
   ipcMain.handle('cards:relink', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => cards?.relink(mountPoint) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });

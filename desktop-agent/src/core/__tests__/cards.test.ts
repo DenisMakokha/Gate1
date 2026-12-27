@@ -172,7 +172,7 @@ describe('cards on this computer', () => {
     expect(events).toEqual([]);
 
     // "Copy anyway": asked about as it is
-    await cards.ask('E:\\', sd014);
+    await cards.ask(sd014);
 
     expect(calls.seen).toEqual([describeDrive(sd014)]);
     expect(events).toEqual([['seen', expect.objectContaining({ card: null, answer: { status: 'unknown' } })]]);
