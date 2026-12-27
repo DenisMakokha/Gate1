@@ -1,68 +1,65 @@
-/* The agent's window on the kit. The cascade layers are named here, in this order, once. The
-   agent's own stylesheet sits in `legacy`, so that the kit wins wherever both have something
-   to say, and the older screens are left exactly as they were. The utilities come out above
-   every layer, whether this Tailwind wraps them in one or writes them bare. */
-@layer base, legacy, kit, utilities;
+/* The agent's window on the kit. The cascade layers are named here, in this order, once, since
+   the kit's utilities are imported below before Tailwind writes its own: named first, a layer
+   would be the lowest, and the page's base would win over a utility. The utilities come out
+   above every layer, whether this Tailwind wraps them in one or writes them bare. */
+@layer base, components, utilities;
 
 /* The utilities the kit's components name (tabular, visually-hidden), the same file the dashboard
    imports: written once, in web-dashboard/src/ui/utilities.css */
 @import '../../../web-dashboard/src/ui/utilities.css';
 
+/* Tailwind's reset, as the dashboard has it: every screen is on the kit (2.9), so it touches
+   nothing it should not */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* What the kit expects of the page around it, only where the kit is used. The dashboard gets
-   this from Tailwind's reset, which is left out here so that it touches nothing else. This is
-   a layer of its own, not `components`: Tailwind keeps a components class only once some
-   screen uses it, and the first screen is being written now. */
-@layer kit {
-  .gate1-kit,
-  .gate1-kit *,
-  .gate1-kit ::before,
-  .gate1-kit ::after {
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
-    border-color: var(--color-border);
-  }
-
-  /* The page's type and ink, as the dashboard's base gives them (web-dashboard/src/index.css) */
-  .gate1-kit {
+/* The base of every page, as the dashboard's base gives it (web-dashboard/src/index.css): the
+   tokens' font and colours, and a focus ring nobody can miss. It is the page's, not a screen's,
+   because the kit renders some things into the page itself, outside any screen: its dialog. The
+   window is of one height, and the page takes it. */
+@layer base {
+  html {
     font-family: var(--font-family);
-    font-size: var(--text-body-size);
-    line-height: var(--text-body-line);
     color: var(--color-ink);
+    background-color: var(--color-canvas);
     -webkit-font-smoothing: antialiased;
   }
 
-  /* A focus ring nobody can miss, unless the control draws its own */
-  .gate1-kit :focus-visible {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-family);
+    font-size: var(--text-body-size);
+    line-height: var(--text-body-line);
+  }
+
+  :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
-  .gate1-kit :is(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, dl, dd) {
-    margin: 0;
+  /* A thin scrollbar in the window's colours: the window is narrow, and a wide one takes its room */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
   }
 
-  .gate1-kit :is(ul, ol) {
-    list-style: none;
-    padding: 0;
+  ::-webkit-scrollbar-track {
+    background: transparent;
   }
 
-  .gate1-kit :is(button, input, optgroup, select, textarea) {
-    font: inherit;
-    color: inherit;
-    margin: 0;
-    padding: 0;
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 4px;
   }
 
-  .gate1-kit :is(button, [type='button']) {
-    background-color: transparent;
-  }
-
-  .gate1-kit table {
-    border-collapse: collapse;
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-border-strong);
   }
 }

@@ -32,7 +32,7 @@ export function TodayPage({ today, meeting }: Props) {
   const failed = today.ingest?.outcome?.kind === 'finished' ? today.ingest.outcome.failed.length : today.ingest?.filesFailed ?? 0;
 
   return (
-    <div className="gate1-kit flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-4">
       <header className="flex flex-col gap-0.5">
         <h1 className="text-title text-ink">{t('today.title')}</h1>
         {meeting && <span className="text-caption text-ink-secondary">{t('today.meeting', { name: meeting })}</span>}

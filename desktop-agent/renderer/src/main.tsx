@@ -1,10 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
-// The look: the tokens both surfaces share, the kit, then the agent's own stylesheet
+// The look: the tokens both surfaces share, then the page's base on the kit
 import './ui/tokens.css';
 import './kit.css';
-import './styles.css';
 
 async function start() {
   // The first run, seen in a browser while it is built: a stand-in for the main process, let in

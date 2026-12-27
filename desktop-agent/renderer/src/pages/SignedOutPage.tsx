@@ -41,7 +41,7 @@ export default function SignedOutPage({ reason, onDone }: Props) {
   };
 
   return (
-    <div className="gate1-kit flex flex-1 flex-col items-center justify-center gap-6 p-6">
+    <div className="flex flex-1 flex-col items-center justify-center gap-6 p-6">
       <div className="flex w-full max-w-xs flex-col gap-4 rounded-control border border-line bg-surface p-5">
         <header className="flex flex-col gap-1">
           <h1 className="text-title text-ink">{t('signedOut.title')}</h1>

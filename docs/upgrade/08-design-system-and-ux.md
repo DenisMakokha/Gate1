@@ -288,8 +288,11 @@ A screen is not finished until all of these exist for it.
 
 **Built**
 
-- `web-dashboard/tailwind.config.js` reads the tokens; `desktop-agent/renderer/src/styles.css`
-  uses the same values as CSS variables. One source: `design/tokens.json`.
+- `web-dashboard/tailwind.config.js` reads the tokens; `desktop-agent/renderer/src/ui/tokens.css`
+  uses the same values as CSS variables. One source: `design/tokens.json`. The agent's window has
+  one stylesheet beside them, `kit.css`: Tailwind's reset and the page's base, as the dashboard's
+  `index.css` gives them, so that what the kit renders outside a screen (its dialog) is the kit's
+  too (2.9).
 - Components in `src/ui` on each surface, one rendering test each, plus a
   contrast test and, from Phase 4, a Playwright screenshot comparison of the
   five most used screens.

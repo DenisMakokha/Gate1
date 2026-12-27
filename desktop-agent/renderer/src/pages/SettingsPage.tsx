@@ -66,7 +66,7 @@ export function SettingsPage({ coreStatus, diagnostics, onSaved }: Props) {
     : null;
 
   return (
-    <div className="gate1-kit flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-4">
       <header className="flex flex-col gap-0.5">
         <h1 className="text-title text-ink">{t('settings.title')}</h1>
         {saved && <span role="status" className="text-caption text-success">{t(saved)}</span>}

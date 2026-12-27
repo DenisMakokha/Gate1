@@ -854,9 +854,9 @@ function getTrayStatusLabel(): string {
   const latency = snap?.latencyMs;
   const q = offlineQueue?.size?.() ?? 0;
 
-  if (!online) return `Gate 1 Agent v2 — Offline — Queue: ${q}`;
-  if (latency == null) return `Gate 1 Agent v2 — Online — Queue: ${q}`;
-  return `Gate 1 Agent v2 — Online (${latency}ms) — Queue: ${q}`;
+  if (!online) return `${APP_NAME} — Offline — Queue: ${q}`;
+  if (latency == null) return `${APP_NAME} — Online — Queue: ${q}`;
+  return `${APP_NAME} — Online (${latency}ms) — Queue: ${q}`;
 }
 
 function updateTrayMenu(): void {

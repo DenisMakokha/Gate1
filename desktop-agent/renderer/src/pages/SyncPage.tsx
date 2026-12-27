@@ -11,7 +11,7 @@ import type { Diagnostics } from '../today/types';
  */
 export function SyncPage({ diagnostics }: { diagnostics: Diagnostics | null }) {
   return (
-    <div className="gate1-kit flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-4">
       <header className="flex flex-col gap-0.5">
         <h1 className="text-title text-ink">{t('sync.title')}</h1>
         <p className="text-caption text-ink-secondary">{t('sync.intro')}</p>

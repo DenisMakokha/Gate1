@@ -98,7 +98,7 @@ export default function AppShell() {
 
   if (!api) {
     return (
-      <div className="gate1-kit flex h-screen flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
         <span className="flex h-10 w-10 items-center justify-center rounded-control bg-primary text-label text-surface" aria-hidden="true">G1</span>
         <h1 className="text-title text-ink">{t('shell.noBridge.title')}</h1>
         <p className="max-w-xs text-body text-ink-secondary">{t('shell.noBridge.body')}</p>
@@ -111,11 +111,11 @@ export default function AppShell() {
 
   // Until this install has said anything about itself, nothing is shown: a screen that is
   // replaced at once looks like a fault
-  if (!status && !couldNotRead) return <div className="gate1-kit h-screen bg-canvas" aria-busy="true" />;
+  if (!status && !couldNotRead) return <div className="h-screen bg-canvas" aria-busy="true" />;
 
   if (!status) {
     return (
-      <div className="gate1-kit flex h-screen flex-col bg-canvas">
+      <div className="flex h-screen flex-col bg-canvas">
         <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
           <h1 className="text-title text-ink">{t('shell.couldNotRead.title')}</h1>
           <p className="max-w-xs text-body text-ink-secondary">{t('shell.couldNotRead.body')}</p>
@@ -132,9 +132,9 @@ export default function AppShell() {
     const asked = import.meta.env.DEV ? Number(new URLSearchParams(window.location.search).get('step')) : NaN;
 
     return (
-      <div className="gate1-kit">
+      <div>
         <OnboardingPage onDone={() => { void read(); }} startAt={asked >= 1 && asked <= 5 ? asked - 1 : 0} />
-        <div className="gate1-kit">{over}</div>
+        <div>{over}</div>
       </div>
     );
   }
@@ -177,7 +177,7 @@ export default function AppShell() {
 
   if (signedOut || notLetIn) {
     return (
-      <div className="gate1-kit flex h-screen flex-col bg-canvas">
+      <div className="flex h-screen flex-col bg-canvas">
         {header}
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{page}</main>
         {over}
@@ -186,7 +186,7 @@ export default function AppShell() {
   }
 
   return (
-    <div className="gate1-kit flex h-screen flex-col bg-canvas">
+    <div className="flex h-screen flex-col bg-canvas">
       {header}
       <Nav value={tab} onChange={setTab} issues={issues} />
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">

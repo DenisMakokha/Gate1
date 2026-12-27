@@ -44,7 +44,8 @@ The bundle is put on the server by hand: `deploy/nas/README.md`, "The installers
   reports, the clip registry, clearing), `config` (the server's address, the certificate, what the
   server tells this device), `issues`, connectivity, the queue, the audit log.
 - `renderer/src/`: the window. `onboarding`, `today`, `pages`, `shell`, and every word it says in
-  `messages/en.ts`. It is built on the dashboard's kit (`web-dashboard/src/ui`).
+  `messages/en.ts`. It is built on the dashboard's kit (`web-dashboard/src/ui`), and has one
+  stylesheet, `kit.css`: the reset and the page's base as the dashboard has them.
 
 A fresh install has no server: the first run asks for the address, and nothing is sent anywhere
 until one is chosen. The sign-in is kept with the operating system's own safe storage.

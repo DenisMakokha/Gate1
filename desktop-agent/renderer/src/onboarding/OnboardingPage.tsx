@@ -49,7 +49,7 @@ export default function OnboardingPage({ onDone, startAt = 0 }: Props) {
   const frame = { steps, step, onBack: step > 0 ? () => go(step - 1) : null };
 
   return (
-    <div className="gate1-kit flex h-screen flex-col bg-canvas">
+    <div className="flex h-screen flex-col bg-canvas">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-surface px-4">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-primary text-label text-surface" aria-hidden="true">G1</span>
