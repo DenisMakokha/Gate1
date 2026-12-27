@@ -2,7 +2,8 @@
 # Runs on every push and on every pull request. Pull requests cannot merge
 # while this workflow is red. The deploy workflow calls it as a gate.
 #
-# Jobs: backend (PHP 8.3 + PostgreSQL 15 + Redis 7), agent (Electron), web (dashboard).
+# Jobs: backend (PHP 8.3 + PostgreSQL 15 + Redis 7), agent (Electron), web
+# (dashboard), image (the server image, built and looked into).
 
 name: CI
 
@@ -170,6 +171,57 @@ jobs:
 
       - name: Build the renderer
         run: npm run build:renderer
+
+  # ==========================================
+  # Server image: built from the repository root, then looked into
+  # ==========================================
+  image:
+    name: Server image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build the server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          tags: gate1-app:${{ github.sha }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: The image has what the server needs
+        run: |
+          docker run --rm --entrypoint sh gate1-app:${{ github.sha }} -c '
+            set -e
+            ffmpeg -version | head -1
+            php -v | head -1
+            php -m | grep -qi redis
+            test -f /var/www/public/dashboard/index.html
+            test -d /var/www/vendor
+            test ! -e /var/www/.env
+            test ! -d /var/www/tests
+            test -f /usr/local/etc/php-fpm.d/uploads.conf
+            nginx -t
+            php-fpm -t
+            grep -o "/dashboard/assets/[^"]*" /var/www/public/dashboard/index.html | head -2
+          '
+
+      - name: The server starts and answers
+        run: |
+          docker run -d --name gate1-smoke gate1-app:${{ github.sha }} > /dev/null
+          for i in $(seq 1 20); do
+            if docker exec gate1-smoke curl -fsS http://localhost/dashboard/ > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec gate1-smoke curl -fsS http://localhost/dashboard/ | grep -q '<div id="root">'
+          docker exec gate1-smoke sh -c 'curl -s -o /dev/null -w "%{http_code}\n" http://localhost/dashboard/some/page | grep -q 200'
+          docker exec gate1-smoke sh -c 'curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://localhost/api/agent/clips/MED-TEST/upload | grep -q "40[13]"'
+          docker logs gate1-smoke 2>&1 | grep -i "error" | grep -v "Connection refused\|Redis\|database" || true
+          docker rm -f gate1-smoke > /dev/null
 
   # ==========================================
   # Web dashboard: install and build

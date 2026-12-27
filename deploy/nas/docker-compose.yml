@@ -1,0 +1,162 @@
+# Gate 1 on its own server (docs/upgrade/06-infrastructure-security-testing.md, section 3.1).
+#
+#   docker compose up -d
+#
+# One image (backend/Dockerfile) is every Gate 1 service. Only the reverse
+# proxy publishes ports: PostgreSQL, Redis and the application speak to each
+# other inside this network and nowhere else. The paths and the secrets are
+# in .env next to this file; install.sh writes them (section 3.5).
+
+name: gate1
+
+# What every copy of the image needs to be told and to find
+x-gate1: &gate1
+  image: gate1-app:${GATE1_VERSION:?Set GATE1_VERSION in .env}
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  environment: &gate1-environment
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+    APP_URL: https://${GATE1_SITE:?Set GATE1_SITE in .env}
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_DATABASE: ${POSTGRES_DB:-gate1}
+    DB_USERNAME: ${POSTGRES_USER:-gate1}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    CACHE_DRIVER: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: array
+    BROADCAST_DRIVER: log
+    MAIL_MAILER: log
+    LOG_CHANNEL: stderr
+    FILESYSTEM_DISK: local
+
+    # The folders are fixed inside the container; the mounts below bring the server's folders there
+    MEDIA_MASTERS_PATH: /srv/gate1/masters
+    MEDIA_LANDING_PATH: /srv/gate1/landing
+    MEDIA_PROXIES_PATH: /srv/gate1/proxies
+    MEDIA_THUMBS_PATH: /srv/gate1/thumbs
+    MEDIA_X_ACCEL_PREFIX: /gate1-files
+
+    # The reverse proxy is the only way in, so its word about who asked is trusted
+    TRUSTED_PROXIES: "*"
+    MEDIA_DELETION_ENABLED: "false"
+  volumes: &gate1-media
+    - ${GATE1_MASTERS_PATH:?Set GATE1_MASTERS_PATH in .env}:/srv/gate1/masters
+    - ${GATE1_LANDING_PATH:?Set GATE1_LANDING_PATH in .env}:/srv/gate1/landing
+    - ${GATE1_PROXIES_PATH:?Set GATE1_PROXIES_PATH in .env}:/srv/gate1/proxies
+    - ${GATE1_THUMBS_PATH:?Set GATE1_THUMBS_PATH in .env}:/srv/gate1/thumbs
+  networks:
+    - gate1
+
+services:
+  # The way in: TLS from Gate 1's own authority, the welcome page, and the API
+  # and dashboard passed on to the app
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      GATE1_SITE: ${GATE1_SITE:?Set GATE1_SITE in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${GATE1_TLS_PATH:?Set GATE1_TLS_PATH in .env}:/srv/gate1/tls:ro
+      - ${GATE1_WWW_PATH:?Set GATE1_WWW_PATH in .env}:/srv/gate1/www:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - gate1
+
+  # nginx, PHP and one queue worker (the image's supervisor)
+  app:
+    <<: *gate1
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/api/health > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  # Notifications, renames, database tasks
+  worker:
+    <<: *gate1
+    command: php artisan queue:work redis --queue=default --sleep=3 --tries=3 --max-time=3600
+    deploy:
+      replicas: 2
+
+  # Previews: long, and hard on the processor, so apart from everything else
+  worker-media:
+    <<: *gate1
+    command: php artisan queue:work redis --queue=media --sleep=5 --tries=3 --max-time=7200 --timeout=7200
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "${GATE1_MEDIA_CPUS:-1.5}"
+
+  # The commands with a time to run
+  scheduler:
+    <<: *gate1
+    command: php artisan schedule:work
+    volumes:
+      - ${GATE1_MASTERS_PATH:?Set GATE1_MASTERS_PATH in .env}:/srv/gate1/masters
+      - ${GATE1_LANDING_PATH:?Set GATE1_LANDING_PATH in .env}:/srv/gate1/landing
+      - ${GATE1_PROXIES_PATH:?Set GATE1_PROXIES_PATH in .env}:/srv/gate1/proxies
+      - ${GATE1_THUMBS_PATH:?Set GATE1_THUMBS_PATH in .env}:/srv/gate1/thumbs
+      - ${GATE1_DB_BACKUPS_PATH:?Set GATE1_DB_BACKUPS_PATH in .env}:/srv/gate1/db-backups
+
+  postgres:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gate1}
+      POSTGRES_USER: ${POSTGRES_USER:-gate1}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ${GATE1_POSTGRES_PATH:?Set GATE1_POSTGRES_PATH in .env}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - gate1
+
+  # Nothing in it is ever dropped to make room: a queued job must not be lost.
+  # Keys expire by their own time; a Redis that is full refuses writes loudly.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      sh -c "exec redis-server --appendonly yes
+      --maxmemory ${REDIS_MAXMEMORY:-1gb} --maxmemory-policy noeviction
+      --requirepass \"$$REDIS_PASSWORD\""
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    volumes:
+      - ${GATE1_REDIS_PATH:?Set GATE1_REDIS_PATH in .env}:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - gate1
+
+networks:
+  gate1:
+    driver: bridge

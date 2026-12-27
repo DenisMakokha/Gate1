@@ -34,12 +34,12 @@
 |---|---|---|
 | `caddy` | `caddy:2` | Only service with published ports (80 redirects, 443 serves). Serves the welcome page and installer downloads from a static folder; proxies `/api/*` and the dashboard to `app` |
 | `app` | Gate 1 image | nginx + FPM pool `www` (API) + FPM pool `uploads` (chunk writes), under supervisor |
-| `worker` | Gate 1 image | `queue:work` on the `default` queue: notifications, renames on the NAS, database tasks. 2 instances |
+| `worker` | Gate 1 image | `queue:work` on the `default` queue: notifications, renames on the NAS, database tasks. 2 instances (`deploy.replicas`) |
 | `worker-media` | Gate 1 image | `queue:work` on the `media` queue: probe, thumbnail, proxy. 2 instances, CPU-limited so the API keeps its share |
-| `scheduler` | Gate 1 image | `schedule:run` every minute |
+| `scheduler` | Gate 1 image | `schedule:work` (runs the due commands every minute) |
 | `postgres` | `postgres:15-alpine` | Data on the SSD volume. App connects as a non-superuser |
 | `redis` | `redis:7-alpine` | `appendonly yes`, `maxmemory-policy noeviction`, password set, no published port |
-| `ntp` | `chrony` container, or the NAS's own time-server setting | Serves time to the LAN; the NAS's clock is set manually or from a GPS/phone source once |
+| `ntp` | The NAS's own time-server setting | Serves time to the LAN; the NAS's clock is set manually or from a GPS/phone source once. Not a container: the NAS's own setting is kept, so there is one clock to set |
 
 Only Caddy publishes ports. PostgreSQL, Redis and FPM are reachable inside the Compose network only.
 
@@ -58,25 +58,33 @@ The paths are variables in `.env`; the install script creates them with the righ
 ### 3.3 Image (`backend/Dockerfile`)
 
 ```
-stage 1  node:20        → build web-dashboard → dist/
+stage 1  node:22-slim   → npm ci, build web-dashboard with --base=/dashboard/ → dist/
 stage 2  composer:2     → composer install --no-dev
 stage 3  php:8.3-fpm-alpine + ffmpeg, supervisor, nginx
-         COPY backend, vendor from stage 2, dist into public/
-         FPM pools: www.conf, uploads.conf
+         COPY backend, vendor from stage 2, dist into public/dashboard/
+         composer dump-autoload (the application's classes are present here)
+         FPM pools: www.conf (default), uploads.conf (uploads)
+         supervisor: nginx, php-fpm, one queue worker on the default queue
          healthcheck: /api/health
+```
 ```
 
 Tags are the git commit. Images are built once and loaded on the NAS (section 3.5), so the NAS never needs internet or a compiler.
+
+The image is built from the repository root, because the dashboard lives next to `backend/`: `docker build --file backend/Dockerfile .`. What goes into it is bounded by `.dockerignore`: no agent, no tests, no settings file, nothing installed on a developer's machine. CI builds it on every push and starts it once. The image's supervisor runs only what the `app` service is: the workers and the scheduler are services of the stack, each another copy of the image with another command.
 
 ### 3.4 nginx changes (`docker/nginx/default.conf`)
 
 | Change | Detail |
 |---|---|
-| Chunk uploads | `location ~ ^/api/agent/clips/[^/]+/upload$` → FPM pool `uploads`; `client_max_body_size 32m` (chunk 16 MB plus headroom); request body buffered to disk |
-| Downloads | `location /protected/ { internal; }` with `X-Accel-Redirect`; Laravel issues the signed URL and sends the header. Files never pass through PHP |
-| Timeouts | `fastcgi_read_timeout 60s` for API, 300 s for upload and proxy jobs |
-| Logging | Do not log query strings (signed URLs carry tokens) |
-| Headers | `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, a Content-Security-Policy for the dashboard |
+| Chunk uploads | `location ~ ^/api/agent/clips/[^/]+/upload(/|$)` → FPM pool `uploads` (port 9001); `client_max_body_size 32m` (chunk 16 MB plus headroom); bodies larger than the buffer land on disk before PHP reads them |
+| Downloads | `location ^~ /gate1-files/ { internal; alias /srv/gate1/; }` with `X-Accel-Redirect`; Laravel issues the signed link and sends the header. Files never pass through PHP |
+| Timeouts | `fastcgi_read_timeout 120s` for the API (300 s until now), 300 s for the upload calls |
+| Logging | A `log_format` with `$uri` and not `$request`: what follows the `?` is not written down, because links to clip files are signed there |
+| Dashboard | `location /dashboard/` falls back to the page itself, so a path inside the single page is answered |
+| Headers | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in nginx; `Strict-Transport-Security` and the Content-Security-Policy for the dashboard where TLS ends (Caddy), the policy having been tried in a browser against the built dashboard |
+
+The reverse proxy's configuration is `deploy/nas/Caddyfile`: TLS from Gate 1's own authority, the welcome page as files, `/api/*` and the dashboard passed on to `app`, a limit of 32 MB on an API request body, and no query string in its access log.
 
 ### 3.5 Installing and upgrading without internet
 

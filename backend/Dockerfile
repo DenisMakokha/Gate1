@@ -1,9 +1,47 @@
-# Gate1 System - Laravel Backend Dockerfile
-# Production-ready PHP-FPM container
+# syntax=docker/dockerfile:1
+# Gate1 System - the server image
+#
+# One image, built in three stages (docs/upgrade/06-infrastructure-security-testing.md,
+# section 3.3): the dashboard, the server's dependencies, and the server itself
+# with PHP, nginx, supervisor and ffmpeg. It is built from the repository root:
+#
+#   docker build --file backend/Dockerfile --tag gate1-app:<commit> .
+#
+# Built once and loaded on the server, so the server needs no internet and
+# no compiler. The same image is the `app`, `worker`, `worker-media` and
+# `scheduler` services of the stack.
 
+# ---------------------------------------------------------------------------
+# 1. The dashboard
+# ---------------------------------------------------------------------------
+FROM node:22-slim AS dashboard
+
+WORKDIR /dashboard
+
+COPY web-dashboard/package.json web-dashboard/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web-dashboard/ ./
+
+# The dashboard lives at /dashboard/ on the server, and its links know it
+RUN npm run build -- --base=/dashboard/
+
+# ---------------------------------------------------------------------------
+# 2. The server's dependencies
+# ---------------------------------------------------------------------------
+FROM composer:2 AS vendor
+
+WORKDIR /vendor
+
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress --prefer-dist
+
+# ---------------------------------------------------------------------------
+# 3. The server
+# ---------------------------------------------------------------------------
 FROM php:8.3-fpm-alpine
 
-# Install system dependencies
+# System dependencies, with ffmpeg for the previews
 RUN apk add --no-cache \
     git \
     curl \
@@ -18,9 +56,10 @@ RUN apk add --no-cache \
     postgresql-dev \
     icu-dev \
     supervisor \
-    nginx
+    nginx \
+    ffmpeg
 
-# Install PHP extensions
+# PHP extensions
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j$(nproc) \
     pdo \
@@ -35,53 +74,52 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
     intl \
     opcache
 
-# Install Redis extension
+# Redis extension
 RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && apk del .build-deps
 
-# Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Composer, for the class map of the application
+COPY --from=vendor /usr/bin/composer /usr/bin/composer
 
-# Set working directory
 WORKDIR /var/www
 
-# Copy application files
-COPY . /var/www
+# The application, its dependencies, and the dashboard under public/
+COPY backend/ /var/www
+COPY --from=vendor /vendor/vendor/ /var/www/vendor
+COPY --from=dashboard /dashboard/dist/ /var/www/public/dashboard/
 
-# Create required directories and set permissions
-RUN mkdir -p /var/www/storage/logs \
-    && mkdir -p /var/www/storage/framework/cache \
-    && mkdir -p /var/www/storage/framework/sessions \
-    && mkdir -p /var/www/storage/framework/views \
-    && mkdir -p /var/www/bootstrap/cache \
+# The class map is made here, where the application's own classes are present
+RUN composer dump-autoload --optimize --no-dev --no-interaction \
+    && mkdir -p /var/www/storage/logs \
+                  /var/www/storage/framework/cache/data \
+                  /var/www/storage/framework/sessions \
+                  /var/www/storage/framework/views \
+                  /var/www/storage/app/public \
+                  /var/www/bootstrap/cache \
+                  /run/nginx \
     && chown -R www-data:www-data /var/www \
-    && chmod -R 755 /var/www/storage \
-    && chmod -R 755 /var/www/bootstrap/cache
+    && chmod -R 775 /var/www/storage /var/www/bootstrap/cache
 
-# Install dependencies (no dev dependencies in production)
-RUN composer install --no-dev --optimize-autoloader --no-interaction
-
-# Copy PHP configuration
+# PHP configuration
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/custom.ini
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 
-# Create supervisor log directory
-RUN mkdir -p /var/log/supervisor
+# The pool that takes uploads, next to the default pool
+COPY docker/php-fpm/uploads.conf /usr/local/etc/php-fpm.d/uploads.conf
 
-# Copy supervisor configuration
+# Supervisor: nginx, PHP and one queue worker
+RUN mkdir -p /var/log/supervisor
 COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-# Copy nginx configuration
+# nginx
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
 
-# Expose ports
-EXPOSE 80 9000
+EXPOSE 80
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+    CMD curl -fsS http://localhost/api/health > /dev/null || exit 1
 
-# Start supervisor (manages nginx + php-fpm)
+# Start supervisor (manages nginx + php-fpm + one queue worker)
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

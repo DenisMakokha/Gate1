@@ -7,8 +7,8 @@ services:
   # Laravel Application (PHP-FPM + Nginx)
   app:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: gate1-app
     restart: unless-stopped
     working_dir: /var/www
@@ -54,7 +54,9 @@ services:
     image: redis:7-alpine
     container_name: gate1-redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    # Nothing in it is ever dropped to make room: a queued job must not be lost.
+    # Keys expire by their own time; a full Redis refuses writes loudly instead.
+    command: redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy noeviction
     volumes:
       - gate1-redis:/data
     networks:
@@ -68,8 +70,8 @@ services:
   # Queue Worker (Laravel Horizon alternative)
   worker:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: gate1-worker
     restart: unless-stopped
     working_dir: /var/www
@@ -89,8 +91,8 @@ services:
   # Scheduler (Laravel Task Scheduling)
   scheduler:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: gate1-scheduler
     restart: unless-stopped
     working_dir: /var/www

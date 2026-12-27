@@ -10,6 +10,8 @@ For using the system, see the training manuals in this folder.
 | Part | Where | Made of |
 |---|---|---|
 | Server (the API) | `backend/` | Laravel 10, PHP 8.3, PostgreSQL 15, Redis |
+| Server image | `backend/Dockerfile` | Built from the repository root: the dashboard, PHP, nginx, supervisor and ffmpeg |
+| The server's own machine (the NAS) | `deploy/nas/` | The stack and its reverse proxy (Caddy) |
 | Desktop agent | `desktop-agent-v2/` | Electron, TypeScript |
 | Dashboard | `web-dashboard/` | React, Vite |
 
@@ -59,14 +61,28 @@ npx vite build --outDir /tmp/gate1-dashboard --emptyOutDir
 
 Build somewhere other than the default folder. `web-dashboard/dist` is kept in
 the repository, so a build there changes tracked files, and the server does not
-use it anyway: each deployment builds the dashboard fresh.
+use it anyway: the image builds the dashboard fresh.
+
+The dashboard lives at `/dashboard/` on the server. Its links and its routes
+follow that path (`npm run build -- --base=/dashboard/`, and the router reads
+the same base), so a build meant for the server uses the flag.
+
+### The server image
+
+Needs internet, for the base images and the packages. CI builds it on every
+push and starts it once to see that the dashboard answers.
+
+```bash
+docker build --file backend/Dockerfile --tag gate1-app:dev .
+```
 
 ## What CI runs
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push
 and on every pull request: the server on PHP 8.3 with PostgreSQL 15 and Redis
-7, the agent on Node 20, the dashboard on Node 22. The test report and the
-list of routes are kept with each run.
+7, the agent on Node 20, the dashboard on Node 22, and the server image,
+which is built, looked into and started once. The test report and the list
+of routes are kept with each run.
 
 ## Rules every change keeps
 
@@ -127,13 +143,40 @@ Run them as `docker compose exec -T app php artisan <command>`. The exception is
 
 ## Scheduled work
 
-The image's supervisor runs the scheduler, which starts these commands:
+The stack runs the scheduler (the `scheduler` service, in both stacks), which
+starts these commands:
 
 | When | Command | What it does |
 |---|---|---|
 | Every minute | `gate1:uploads:sweep` | Housekeeping of uploads |
 | When a clip is stored | `ProcessStoredClip` (queue `media`) | Reads the clip, takes its picture, makes its preview |
 | Every night at 02:00 | `media:process-deletion` | Does nothing while removal is switched off (`MEDIA_DELETION_ENABLED=false`), which it stays until a verified copy elsewhere is confirmed for each clip |
+
+## The server's own machine
+
+`deploy/nas/docker-compose.yml` is the stack for when Gate 1 runs on a
+server on the venue's own network ([the plan](upgrade/06-infrastructure-security-testing.md),
+section 3). What matters when changing it:
+
+- **Only the reverse proxy (Caddy) publishes ports.** PostgreSQL, Redis and
+  the application speak to each other inside the stack's network.
+- **Every Gate 1 service is the same image.** `app` runs nginx, PHP and one
+  queue worker; `worker`, `worker-media` and `scheduler` are more copies of
+  it with another command.
+- **The media folders have fixed paths inside the container**
+  (`/srv/gate1/masters`, `landing`, `proxies`, `thumbs`). The stack maps the
+  server's folders (`.env`) onto them, and nginx serves clip files from
+  `/srv/gate1/` through one location that no request reaches from outside.
+- **Uploads have a PHP pool of their own** (`docker/php-fpm/uploads.conf`),
+  so a slow upload never holds up the API.
+- **Redis never drops anything to make room** (`noeviction`): keys expire by
+  their own time, and a Redis that is full refuses writes loudly instead of
+  losing a queued job.
+- **The reverse proxy sets the security headers**, among them a
+  Content-Security-Policy for the dashboard, under which the dashboard was
+  loaded in a browser and found to work.
+
+The paths and the secrets are listed in `deploy/nas/.env.example`.
 
 ## How work is committed
 
@@ -218,9 +261,14 @@ So that nobody is surprised:
 - **The agent still carries its tunnel client**, which this server no longer
   answers. It is removed with the cutover (1.7), together with the first
   agent (`desktop-agent/`) and the agent's fixed server address.
-- **The previews need ffmpeg on the server.** The server image gets it with
-  the NAS image (1.1); until then the media job fails with a clear message
-  and the clip stays stored.
+- **Nothing installs the stack on a new server yet.** `install.sh`, the
+  certificate authority and the release bundle are the next slice (1.2), and
+  nothing has run on a real NAS (1.7). The image itself is built by CI on
+  every push.
+- **The media workers and the scheduler run on the current server only from
+  the stack**, not from the image: the stack in the repository root has a
+  `scheduler` service, and it gets no `worker-media` service until the
+  cutover, because no clip is uploaded there before then.
 - **`php artisan cache:clear` also forgets which tokens were withdrawn.** A
   token that was replaced or signed out then works again until it runs out,
   at most an hour later. The deployment's final step clears the cache this

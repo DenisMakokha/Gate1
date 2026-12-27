@@ -1,0 +1,54 @@
+# What the server image does not need. The image is built from the repository
+# root (backend/Dockerfile), so that it can build the dashboard as well.
+
+.git
+.github
+.idea
+.vscode
+
+# The agents are not part of the server
+desktop-agent
+desktop-agent-v2
+
+# Docs and plans
+docs
+*.md
+!web-dashboard/README.md
+!backend/README.md
+
+# Deployment is done from outside the image
+deploy
+backups
+
+# Nothing that was installed or built on a developer's machine
+**/node_modules
+**/vendor
+web-dashboard/dist
+backend/public/dashboard
+
+# Secrets and local settings
+**/.env
+backend/.env.*
+!backend/.env.example
+.env.backup.*
+
+# Runtime files
+backend/storage/logs/*
+!backend/storage/logs/.gitignore
+backend/storage/framework/cache/*
+!backend/storage/framework/cache/.gitignore
+backend/storage/framework/cache/data/*
+!backend/storage/framework/cache/data/.gitignore
+backend/storage/framework/sessions/*
+!backend/storage/framework/sessions/.gitignore
+backend/storage/framework/views/*
+!backend/storage/framework/views/.gitignore
+backend/storage/app/*
+!backend/storage/app/.gitignore
+backend/storage/app/public/*
+!backend/storage/app/public/.gitignore
+backend/bootstrap/cache/*.php
+
+# Tests stay out of the server
+backend/tests
+backend/phpunit.xml

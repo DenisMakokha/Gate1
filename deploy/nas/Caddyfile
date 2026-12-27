@@ -1,0 +1,70 @@
+# Gate 1 on its own server: the reverse proxy (docs/upgrade/06-infrastructure-security-testing.md,
+# section 3.1). The only service that speaks to the network.
+#
+# TLS comes from Gate 1's own certificate authority, made by install.sh and kept
+# in GATE1_TLS_PATH. The welcome page, the authority's certificate and the
+# installers are files in GATE1_WWW_PATH. The API and the dashboard come from app.
+
+{
+	admin off
+	auto_https off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$GATE1_SITE} {
+	tls /srv/gate1/tls/server.crt /srv/gate1/tls/server.key
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Links to clip files are signed, so what follows the "?" is not written down
+	log {
+		output stdout
+		format filter {
+			wrap console
+			fields {
+				request>query delete
+			}
+		}
+	}
+
+	# The dashboard can only load what comes from here
+	@dashboard path /dashboard /dashboard/*
+	handle @dashboard {
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
+		reverse_proxy app:80
+	}
+
+	# The API. A chunk of an upload and the check of a whole file can take minutes.
+	@api path /api/*
+	handle @api {
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy app:80 {
+			transport http {
+				response_header_timeout 300s
+			}
+		}
+	}
+
+	# Everything else is the welcome page
+	handle {
+		root * /srv/gate1/www
+		file_server
+	}
+}
+
+# Plain HTTP only sends people on to the secure address
+http://{$GATE1_SITE} {
+	redir https://{$GATE1_SITE}{uri} permanent
+}
