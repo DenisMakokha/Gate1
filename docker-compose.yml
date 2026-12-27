@@ -74,6 +74,9 @@ services:
       dockerfile: backend/Dockerfile
     container_name: gate1-worker
     restart: unless-stopped
+    # The image's health check asks the web server, which this service does not have
+    healthcheck:
+      disable: true
     working_dir: /var/www
     command: php artisan queue:work redis --sleep=3 --tries=3 --max-time=3600
     volumes:
@@ -95,6 +98,9 @@ services:
       dockerfile: backend/Dockerfile
     container_name: gate1-scheduler
     restart: unless-stopped
+    # The image's health check asks the web server, which this service does not have
+    healthcheck:
+      disable: true
     working_dir: /var/www
     command: sh -c "while true; do php artisan schedule:run --verbose --no-interaction & sleep 60; done"
     volumes:

@@ -49,7 +49,7 @@ x-gate1: &gate1
     MEDIA_THUMBS_PATH: /srv/gate1/thumbs
     MEDIA_X_ACCEL_PREFIX: /gate1-files
 
-    # The reverse proxy is the only way in, so its word about who asked is trusted
+    # The reverse proxy is the only way in, so it alone is believed about who asked and about the scheme
     TRUSTED_PROXIES: "*"
     MEDIA_DELETION_ENABLED: "false"
   volumes: &gate1-media
@@ -94,6 +94,9 @@ services:
   # Notifications, renames, database tasks
   worker:
     <<: *gate1
+    # The image's health check asks the web server, which this service does not have
+    healthcheck:
+      disable: true
     command: php artisan queue:work redis --queue=default --sleep=3 --tries=3 --max-time=3600
     deploy:
       replicas: 2
@@ -101,6 +104,9 @@ services:
   # Previews: long, and hard on the processor, so apart from everything else
   worker-media:
     <<: *gate1
+    # The image's health check asks the web server, which this service does not have
+    healthcheck:
+      disable: true
     command: php artisan queue:work redis --queue=media --sleep=5 --tries=3 --max-time=7200 --timeout=7200
     deploy:
       replicas: 2
@@ -111,6 +117,9 @@ services:
   # The commands with a time to run
   scheduler:
     <<: *gate1
+    # The image's health check asks the web server, which this service does not have
+    healthcheck:
+      disable: true
     command: php artisan schedule:work
     volumes:
       - ${GATE1_MASTERS_PATH:?Set GATE1_MASTERS_PATH in .env}:/srv/gate1/masters
