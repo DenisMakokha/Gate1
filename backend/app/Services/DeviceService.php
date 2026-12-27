@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\UploadPolicy;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -167,15 +168,16 @@ class DeviceService
      */
     public function heartbeat(Agent $device, array $report): array
     {
-        $device->fill([
-            'last_seen_at' => now(),
-            'last_ip' => request()->ip(),
-            'disk_type' => $report['disk']['type'] ?? null,
-            'free_disk_mb' => $report['disk']['free_mb'] ?? null,
-            'encryption_enabled' => $report['encryption_enabled'] ?? null,
-            'app_version' => $report['app_version'] ?? null,
-            'os_version' => $report['os_version'] ?? null,
-        ]);
+        // Everything in a report is optional: what the device does not say stays as it was
+        $kept = ['last_seen_at' => now(), 'last_ip' => request()->ip()];
+        foreach (['disk.type' => 'disk_type', 'disk.free_mb' => 'free_disk_mb', 'encryption_enabled' => 'encryption_enabled', 'app_version' => 'app_version', 'os_version' => 'os_version'] as $told => $column) {
+            $value = Arr::get($report, $told);
+            if ($value !== null) {
+                $kept[$column] = $value;
+            }
+        }
+
+        $device->fill($kept);
 
         if (isset($report['latency_ms'])) {
             $device->latency_ms = $report['latency_ms'];

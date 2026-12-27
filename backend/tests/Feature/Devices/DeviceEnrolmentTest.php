@@ -264,6 +264,16 @@ class DeviceEnrolmentTest extends ApiTestCase
         $this->assertTrue($device->isOnline());
         $this->assertNull($device->watched_folders, 'The server keeps no counts from devices.');
 
+        // A report that says less does not undo what was kept from the one before
+        $this->postJson('/api/agent/device/heartbeat', ['counts' => ['copying' => 0]], $this->headers($agentId))->assertOk();
+        $this->postJson('/api/agent/device/heartbeat', ['disk' => ['free_mb' => 1000]], $this->headers($agentId))->assertOk();
+
+        $device->refresh();
+        $this->assertSame('hdd', $device->disk_type);
+        $this->assertSame(1000, (int) $device->free_disk_mb);
+        $this->assertFalse($device->encryption_enabled);
+        $this->assertSame('3.0.1', $device->app_version);
+
         $this->postJson('/api/agent/device/heartbeat', ['disk' => ['type' => 'floppy']], $this->headers($agentId))->assertStatus(422);
     }
 
