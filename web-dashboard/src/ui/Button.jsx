@@ -22,10 +22,22 @@ const sizes = {
  * variant: primary | secondary | quiet | danger. A busy button keeps its width,
  * cannot be pressed, and says what is happening in `busyLabel`.
  */
-export const Button = forwardRef(function Button(
-  { variant = 'secondary', size = 'md', busy = false, busyLabel, icon: Icon, type = 'button', className, children, disabled, ...rest },
-  ref,
-) {
+export const Button = forwardRef(
+  /**
+   * @param {import('react').ButtonHTMLAttributes<HTMLButtonElement> & {
+   *   variant?: 'primary' | 'secondary' | 'quiet' | 'danger';
+   *   size?: 'md' | 'sm';
+   *   busy?: boolean;
+   *   busyLabel?: string;
+   *   icon?: import('react').ComponentType<{ className?: string }>;
+   *   className?: string;
+   *   children?: import('react').ReactNode;
+   * }} props
+   */
+  function Button(
+    { variant = 'secondary', size = 'md', busy = false, busyLabel, icon: Icon, type = 'button', className, children, disabled, ...rest },
+    ref,
+  ) {
   return (
     <button
       ref={ref}
@@ -54,4 +66,5 @@ export const Button = forwardRef(function Button(
       )}
     </button>
   );
-});
+  },
+);

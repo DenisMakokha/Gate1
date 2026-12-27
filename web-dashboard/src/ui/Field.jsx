@@ -15,6 +15,18 @@ export const inputClass = (invalid) => cx(
  * The error is shown once the person has left the field (`touched`), or at
  * once when the form says so (`forceError`): nothing turns red while they type.
  * `aside` is what is offered beside the label, such as the way to a forgotten password.
+ *
+ * @param {{
+ *   id?: string;
+ *   label?: import('react').ReactNode;
+ *   help?: import('react').ReactNode;
+ *   aside?: import('react').ReactNode;
+ *   error?: import('react').ReactNode;
+ *   forceError?: boolean;
+ *   required?: boolean;
+ *   className?: string;
+ *   children: (input: { id: string; invalid: boolean; 'aria-describedby'?: string }) => import('react').ReactNode;
+ * }} props
  */
 export function Field({ id: givenId, label, help, aside, error, forceError = false, required = false, children, className }) {
   const id = givenId || useId();
@@ -44,9 +56,14 @@ export function Field({ id: givenId, label, help, aside, error, forceError = fal
 }
 
 /** A one-line text field. Takes a ref, so that a page can bring the person back to it. */
-export const TextInput = forwardRef(function TextInput({ invalid, className, ...rest }, ref) {
+export const TextInput = forwardRef(
+  /**
+   * @param {import('react').InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean; className?: string }} props
+   */
+  function TextInput({ invalid, className, ...rest }, ref) {
   return <input ref={ref} className={cx(inputClass(invalid), className)} aria-invalid={invalid || undefined} {...rest} />;
-});
+  },
+);
 
 /** A field of several lines */
 export const TextArea = forwardRef(function TextArea({ invalid, className, rows = 4, ...rest }, ref) {

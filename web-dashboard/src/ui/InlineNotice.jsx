@@ -12,6 +12,13 @@ const tones = {
 /**
  * A problem of one row, with its fix right beside it. A page that uses it for the
  * outcome of a whole form gives it `role="alert"`, so that it is announced at once.
+ *
+ * @param {import('react').HTMLAttributes<HTMLDivElement> & {
+ *   tone?: 'warning' | 'danger' | 'success' | 'primary';
+ *   icon?: import('react').ComponentType<{ className?: string }> | null;
+ *   action?: import('react').ReactNode;
+ *   children?: import('react').ReactNode;
+ * }} props
  */
 export function InlineNotice({ tone = 'warning', icon: Icon, action, className, children, ...rest }) {
   const Glyph = Icon || tones[tone].Icon;

@@ -19,4 +19,15 @@ describe('Checkbox', () => {
     rerender(<Checkbox label="I compared it. It matches." disabled />);
     expect(screen.getByLabelText('I compared it. It matches.')).toBeDisabled();
   });
+
+  it('draws its tick over its box, not in the row beside it', () => {
+    // Seen in the agent's window: a step that is not on the scale pulled nothing back, and the
+    // tick floated between the box and the words
+    const { container } = render(<Checkbox label="Words" />);
+
+    const tick = container.querySelector('svg');
+
+    expect(tick.getAttribute('class')).toContain('absolute');
+    expect(tick.getAttribute('class')).toContain('left-0');
+  });
 });

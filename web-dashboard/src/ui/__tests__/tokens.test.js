@@ -54,6 +54,26 @@ describe('the tokens', () => {
     }
   });
 
+  it('are stepped on by the kit: nothing in it names a step of the scale that is not there', () => {
+    // A step that does not exist makes no rule at all, and nothing says so: -ml-6.5 once put a
+    // checkbox's tick beside its box instead of in it
+    const measures = '-?(?:-?[mp][xytblr]?|gap(?:-[xy])?|space-[xy]|w|h|basis|indent|top|left|right|bottom|inset(?:-[a-z]+)?|leading|tracking|duration|delay|rounded(?:-[a-z]+)?|border-[trblxy]|scroll-[mpt][xy]?)';
+    const measure = new RegExp(`(?<![\\w-])(?:${measures}-)(-?[0-9]+(?:\\.[0-9]+)?|px)(?![\\w-])`, 'g');
+    // Tailwind's own spacing steps (the defaults the theme extends), in their bare form
+    const bare = (step) => step.replace(/^-/, '');
+    const tailwindSteps = new Set(['0', '0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '5', '6', '7', '8', '9', '10', '11', '12', '14', '16', '20', '24', '28', '32', '36', '40', '44', '48', '52', '56', '60', '64', '72', '80', '96']);
+    const here = join(dashboard, 'src', 'ui');
+    const off = [];
+
+    for (const file of readdirSync(here).filter((name) => name.endsWith('.jsx'))) {
+      for (const [used, step] of readFileSync(join(here, file), 'utf8').matchAll(measure)) {
+        if (step !== 'px' && !tailwindSteps.has(bare(step))) off.push(`${file}: ${used}`);
+      }
+    }
+
+    expect(off).toEqual([]);
+  });
+
   it('reach the agent\'s window as well: both surfaces import the utilities the kit uses', () => {
     const utilities = join(dashboard, 'src', 'ui', 'utilities.css');
 

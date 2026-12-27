@@ -8,6 +8,8 @@ import { cx } from './cx';
  *
  * `compact` is for a narrow window, such as the agent's: only the current step is named
  * before the eye; every name is still read aloud.
+ *
+ * @param {{ steps: string[]; current: number; label?: string; compact?: boolean; className?: string }} props
  */
 export function Stepper({ steps, current, label, compact = false, className }) {
   return (
