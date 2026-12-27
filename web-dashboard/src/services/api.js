@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { createSessionKeeper } from './session';
+import { noteAnswered, noteUnreachable } from './connection';
 
 // Uses relative URL in production (same domain), absolute in development
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
@@ -19,6 +20,32 @@ export const server = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// Each call also says whether the server is there (connection.js). A call that ends without
+// an answer did not reach it; 502 and 504 are the proxy saying so; 503 is the server, or the
+// proxy in its place, asking to come back. Anything else, a refusal included, is an answer.
+function noteOutcome(error) {
+  const status = error?.response?.status;
+
+  if (!error?.response) noteUnreachable();
+  else if (status === 503) noteUnreachable({ maintenance: true });
+  else if (status === 502 || status === 504) noteUnreachable();
+  else noteAnswered();
+}
+
+// What a page catches is the server's answer itself, so that `error.message` and `error.error`
+// are what the server said. Its status rides along, out of sight of anything that lists the object.
+function refuse(error) {
+  const body = error?.response?.data;
+
+  if (body && typeof body === 'object') {
+    Object.defineProperty(body, 'status', { value: error.response.status, enumerable: false, configurable: true });
+
+    return Promise.reject(body);
+  }
+
+  return Promise.reject(error);
+}
 
 const signedOutListeners = new Set();
 
@@ -54,9 +81,27 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+server.interceptors.response.use(
+  (response) => {
+    noteAnswered();
+
+    return response;
+  },
+  (error) => {
+    noteOutcome(error);
+
+    return Promise.reject(error);
+  },
+);
+
 api.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    noteAnswered();
+
+    return response.data;
+  },
   async (error) => {
+    noteOutcome(error);
     const config = error.config;
     const isRefused = error.response?.status === 401;
 
@@ -70,7 +115,7 @@ api.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error.response?.data || error);
+    return refuse(error);
   }
 );
 

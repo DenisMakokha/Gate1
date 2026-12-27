@@ -49,6 +49,17 @@ function openDashboard() {
   );
 }
 
+/** Says who is signed in, as the dashboard's frame does. */
+function SignedInAs() {
+  const { user } = useAuth();
+
+  return user ? <p>Signed in as {user.name}</p> : null;
+}
+
+const networkError = async (config) => {
+  throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+};
+
 describe('when the server ends a sign-in', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -87,5 +98,62 @@ describe('when the server ends a sign-in', () => {
 
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('when the dashboard opens and the server does not answer as hoped', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('token', 'old');
+    localStorage.setItem('user', JSON.stringify(mary));
+  });
+
+  it('a server that cannot be reached does not end the sign-in: the person stays, with what was saved', async () => {
+    api.defaults.adapter = networkError;
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <SignedInAs />
+          <Login />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Signed in as Mary')).toBeInTheDocument();
+    expect(localStorage.getItem('token')).toBe('old');
+  });
+
+  it('a call the server failed on does not end the sign-in either', async () => {
+    api.defaults.adapter = fakeServer(() => answer(500, { message: 'Server Error' }));
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <SignedInAs />
+          <Login />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Signed in as Mary')).toBeInTheDocument();
+    expect(localStorage.getItem('token')).toBe('old');
+  });
+
+  it('an account the server refuses ends the sign-in, and the person is told why', async () => {
+    api.defaults.adapter = fakeServer(() => answer(403, { error: 'account_not_active', message: 'Your account has been deactivated.' }));
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <AuthProvider>
+          <SignedInAs />
+          <Login />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Your account was switched off. Contact your administrator.')).toBeInTheDocument();
+    await waitFor(() => expect(localStorage.getItem('token')).toBeNull());
+    expect(screen.queryByText('Signed in as Mary')).not.toBeInTheDocument();
   });
 });

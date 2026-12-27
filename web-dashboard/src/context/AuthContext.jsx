@@ -26,7 +26,18 @@ export function AuthProvider({ children }) {
         setUser(userRes.user);
         localStorage.setItem('user', JSON.stringify(userRes.user));
         setActiveEvent(eventRes?.event || null);
-      }).catch(() => {
+      }).catch((error) => {
+        // Only the server refusing the sign-in ends it: 401 refuses the token, 403 the account.
+        // A server that cannot be reached, or that failed on this call, leaves the person signed
+        // in with what was saved; the dashboard then says its numbers are as of the last answer.
+        const status = error?.status;
+
+        if (status !== 401 && status !== 403) return;
+
+        if (status === 403) {
+          setSignedOutReason(error.error === 'account_not_active' ? 'account_not_active' : 'token_unusable');
+        }
+
         endSession(localStorage);
         setUser(null);
       }).finally(() => setLoading(false));
