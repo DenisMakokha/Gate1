@@ -11,7 +11,13 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "strict": true,
-    "types": []
+    "types": [],
+    // The kit is written in JavaScript; it is read for what it is, not checked
+    "allowJs": true,
+    "paths": {
+      "@gate1/ui": ["../../web-dashboard/src/ui/index.js"],
+      "@gate1/messages": ["../../web-dashboard/src/messages/index.js"]
+    }
   },
   "include": ["src"]
 }

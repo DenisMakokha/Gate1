@@ -10,6 +10,17 @@ import { LEGACY_SERVER_URL, apiUrlFor, settleServerUrl } from './core/config/ser
 import { pinnedAgent } from './core/config/certificatePin';
 import { applyStartAtLogin } from './core/device/autoStart';
 import { claimSingleInstance } from './core/device/singleInstance';
+import {
+  checkServer,
+  inspectFolder,
+  joinServer,
+  onboardingDefaults,
+  trustServer,
+  type OnboardingDeps,
+} from './core/device/onboarding';
+import type { Run } from './core/device/workingFolder';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { store } from './core/store';
 import { getOrCreateDeviceId } from './core/deviceId';
 import { ApiClient } from './core/apiClient';
@@ -62,6 +73,8 @@ let lastOnline: boolean | null = null;
 let lastConfigRefreshAtIso: string | null = null;
 
 const wasAutoStarted = process.argv.includes('--autostart');
+/** The version people know the system by, where it differs from the kernel's: asked once at start */
+let productVersion: string | null = null;
 
 // One running instance (core/device/singleInstance.ts): a later launch quits after this one
 // is brought forward. Claimed as early as possible, as Electron asks.
@@ -70,6 +83,50 @@ const isTheOne = claimSingleInstance(app, () => {
   mainWindow?.show();
   mainWindow?.focus();
 });
+
+/** What this install has told the window about itself, for the first run (core/device/onboarding.ts). */
+function onboardingDeps(): OnboardingDeps {
+  const run: Run = async (command, args) => (await promisify(execFile)(command, args)).stdout;
+
+  return {
+    api,
+    settings: { get: () => store.get('config'), set: (config) => store.set('config', config) },
+    deviceId: getOrCreateDeviceId,
+    appVersion: app.getVersion(),
+    platform: process.platform,
+    home: app.getPath('home'),
+    productVersion,
+    run,
+  };
+}
+
+/** The first run's channels (04, section 11). Each does one screen's work and answers with its result. */
+function registerOnboardingIpc() {
+  ipcMain.handle('onboarding:defaults', () => onboardingDefaults(onboardingDeps()));
+  ipcMain.handle('onboarding:check-server', (_evt: IpcMainInvokeEvent, payload: { serverUrl: string }) => checkServer(onboardingDeps(), payload?.serverUrl ?? ''));
+  ipcMain.handle('onboarding:trust-server', (_evt: IpcMainInvokeEvent, payload: { serverUrl: string; fingerprint: string | null }) => trustServer(onboardingDeps(), payload));
+  ipcMain.handle('onboarding:inspect-folder', (_evt: IpcMainInvokeEvent, payload: { folder: string }) => inspectFolder(onboardingDeps(), payload?.folder ?? ''));
+
+  ipcMain.handle('onboarding:choose-folder', async (_evt: IpcMainInvokeEvent, payload: { current?: string } = {}) => {
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Choose the working folder',
+      defaultPath: payload?.current || undefined,
+    };
+    const chosen = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+
+    if (chosen.canceled || chosen.filePaths.length === 0) return { ok: true, cancelled: true, folder: null };
+
+    return { ok: true, cancelled: false, folder: chosen.filePaths[0] };
+  });
+
+  ipcMain.handle('onboarding:enrol', (_evt: IpcMainInvokeEvent, payload: { name: string; startAtLogin: boolean; workingFolder: string }) => joinServer(onboardingDeps(), {
+    ...payload,
+    applyAutoStart: (enabled) => app.isPackaged
+      ? applyStartAtLogin({ app, platform: process.platform, enabled, appName: APP_NAME, execPath: process.execPath })
+      : Promise.resolve({ ok: true as const }),
+  }));
+}
 
 /** The server's API as this install has it: the address set, else the cloud as before. */
 function currentApiUrl(): string {
@@ -2285,6 +2342,14 @@ async function initCore() {
   });
   api.renewToken = () => tokenRefresher.afterUnauthorized();
 
+  if (process.platform === 'darwin') {
+    try {
+      productVersion = (await promisify(execFile)('sw_vers', ['-productVersion'])).stdout.trim();
+    } catch {
+      // Not said, and not needed: the kernel's version is named instead
+    }
+  }
+
   // Start at login, on by default, on every system (core/device/autoStart.ts). Only once the
   // agent is packaged: a developer's Electron must not be made a login item.
   const autoStart = app.isPackaged
@@ -2999,6 +3064,10 @@ function registerIpc() {
       updateUrl: cfg?.updateUrl || cfg?.apiUrl || DEFAULT_API_URL,
       deviceId,
       agentId: store.get('agentId') || null,
+      // The first run asks for the server's address; once it has one, this install is onboarded
+      onboarded: Boolean(cfg?.serverUrl),
+      serverUrl: cfg?.serverUrl ?? null,
+      device: store.get('device') ?? null,
       hasToken: !!token,
       tokenExpired: token ? isTokenExpired(token.expiryIso) : null,
       signedOutReason: store.get('signedOutReason') ?? null,
@@ -3896,6 +3965,7 @@ app.whenReady().then(async () => {
 
   await initCore();
   registerIpc();
+  registerOnboardingIpc();
   createMainWindow();
   ensureMascotWindow();
   ensureTray();

@@ -60,6 +60,17 @@ const gate1 = {
   agent: {
     register: (payload: { editorName: string; groupCode?: string }) => ipcRenderer.invoke('agent:register', payload) as Promise<any>,
   },
+  // The first run (04, section 3). Each channel does one screen's work.
+  onboarding: {
+    defaults: () => ipcRenderer.invoke('onboarding:defaults') as Promise<any>,
+    checkServer: (payload: { serverUrl: string }) => ipcRenderer.invoke('onboarding:check-server', payload) as Promise<any>,
+    trustServer: (payload: { serverUrl: string; fingerprint: string | null }) =>
+      ipcRenderer.invoke('onboarding:trust-server', payload) as Promise<any>,
+    chooseFolder: (payload?: { current?: string }) => ipcRenderer.invoke('onboarding:choose-folder', payload ?? {}) as Promise<any>,
+    inspectFolder: (payload: { folder: string }) => ipcRenderer.invoke('onboarding:inspect-folder', payload) as Promise<any>,
+    enrol: (payload: { name: string; startAtLogin: boolean; workingFolder: string }) =>
+      ipcRenderer.invoke('onboarding:enrol', payload) as Promise<any>,
+  },
   ui: {
     pickFolder: () => ipcRenderer.invoke('ui:pick-folder') as Promise<any>,
     triggerAttentionTest: (payload?: { reason?: string }) =>

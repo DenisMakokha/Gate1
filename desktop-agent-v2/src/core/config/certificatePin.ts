@@ -35,11 +35,27 @@ export function isIssuedBy(certificate: X509Certificate, authority: X509Certific
 }
 
 export type PresentedIdentity =
-  | { ok: true; fingerprint: string; caPem: string; validTo: string }
+  // A server whose certificate the computer already believes: a public authority, as the cloud has
+  | { ok: true; kind: 'system-trusted' }
+  // A server certified by Gate 1's own authority, which no computer believes until the person says so
+  | { ok: true; kind: 'pinned'; fingerprint: string; caPem: string; validTo: string }
   | { ok: false; reason: 'unreachable' | 'no-certificate' | 'authority-missing' | 'authority-not-issued' };
 
 /** Where the server hands out its authority's certificate: the welcome page's copy of it. */
 export const AUTHORITY_PATH = '/gate1-ca.crt';
+
+/** Asks the server whether it is well, believing the computer's own authorities and nothing more. */
+export async function systemTrusts(serverUrl: string, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const request = https.get(`${serverUrl}/api/health`, { timeout: timeoutMs, agent: false }, (response) => {
+      response.resume();
+      resolve(response.statusCode !== undefined && response.statusCode < 500);
+    });
+
+    request.on('timeout', () => request.destroy(new Error('timeout')));
+    request.on('error', () => resolve(false));
+  });
+}
 
 function readBody(response: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -77,15 +93,25 @@ function readUnverified(url: string, timeoutMs: number): Promise<Read> {
 }
 
 /**
- * What the server presents, before anything is trusted: the certificate it handed out in the
- * handshake, and the authority's certificate it publishes at `authorityPath`. The authority is
- * believed only when its key verifies the certificate the server itself presented; otherwise
- * the published file could be anyone's. Nothing is sent but this one read.
+ * What the server presents, before anything is trusted.
+ *
+ * First, whether the computer already believes it: a certificate from an authority the system
+ * knows needs no pin, and the person is told so. Otherwise the server is read without believing
+ * anything: the certificate it handed out in the handshake, and the authority's certificate it
+ * publishes at `authorityPath`. That authority is believed only when its key verifies the
+ * certificate the server itself presented; otherwise the published file could be anyone's.
+ * Nothing is sent but reads.
  */
 export async function inspectServerIdentity(
   serverUrl: string,
-  { authorityPath = AUTHORITY_PATH, timeoutMs = 10_000 }: { authorityPath?: string; timeoutMs?: number } = {},
+  {
+    authorityPath = AUTHORITY_PATH,
+    timeoutMs = 10_000,
+    trusts = systemTrusts,
+  }: { authorityPath?: string; timeoutMs?: number; trusts?: (serverUrl: string, timeoutMs: number) => Promise<boolean> } = {},
 ): Promise<PresentedIdentity> {
+  if (await trusts(serverUrl, timeoutMs)) return { ok: true, kind: 'system-trusted' };
+
   let read: Read;
 
   try {
@@ -110,7 +136,7 @@ export async function inspectServerIdentity(
 
   if (!isIssuedBy(read.certificate, authority)) return { ok: false, reason: 'authority-not-issued' };
 
-  return { ok: true, fingerprint: authorityFingerprint(published), caPem: published, validTo: read.certificate.validTo };
+  return { ok: true, kind: 'pinned', fingerprint: authorityFingerprint(published), caPem: published, validTo: read.certificate.validTo };
 }
 
 /** The errors Node gives when a certificate is not issued by the authorities believed, or is out of date, or is for another name. */

@@ -30,6 +30,8 @@ export type Gate1Config = {
 export type Gate1LocalState = {
   deviceId?: string;
   agentId?: string;
+  /** This computer as a device of the server, once it has joined (core/device/enrolment.ts) */
+  device?: { agentId: string; state: string; joinedAtIso: string };
   config: Gate1Config;
   agentConfig?: unknown;
   activeSdSession?: unknown;

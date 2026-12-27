@@ -96,11 +96,18 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+// The test server's authority is Gate 1's own: no computer believes it by default
+const trustsNothing = async () => false;
+
 describe('the authority the server is trusted by', () => {
   let serverUrl: string;
 
   beforeAll(async () => {
     serverUrl = await startServer(caPem);
+  });
+
+  it('needs no pin from a server the computer already believes, and does not read its authority', async () => {
+    expect(await inspectServerIdentity(serverUrl, { trusts: async () => true })).toEqual({ ok: true, kind: 'system-trusted' });
   });
 
   it('prints the fingerprint exactly as the NAS prints it', () => {
@@ -120,8 +127,9 @@ describe('the authority the server is trusted by', () => {
   });
 
   it('reads what the server presents, and believes the authority because it issued the certificate presented', async () => {
-    expect(await inspectServerIdentity(serverUrl)).toEqual({
+    expect(await inspectServerIdentity(serverUrl, { trusts: trustsNothing })).toEqual({
       ok: true,
+      kind: 'pinned',
       fingerprint: authorityFingerprint(caPem),
       caPem,
       validTo: leaf.validTo,
@@ -131,15 +139,15 @@ describe('the authority the server is trusted by', () => {
   it('refuses an authority the server publishes that did not issue its certificate', async () => {
     const impostor = await startServer(otherCaPem);
 
-    expect(await inspectServerIdentity(impostor)).toEqual({ ok: false, reason: 'authority-not-issued' });
+    expect(await inspectServerIdentity(impostor, { trusts: trustsNothing })).toEqual({ ok: false, reason: 'authority-not-issued' });
   });
 
   it('says when the server publishes no authority, and when nothing answers', async () => {
     const silent = await startServer(null);
 
-    expect(await inspectServerIdentity(silent)).toEqual({ ok: false, reason: 'authority-missing' });
-    expect(await inspectServerIdentity(serverUrl, { authorityPath: '/nowhere' })).toEqual({ ok: false, reason: 'authority-missing' });
-    expect(await inspectServerIdentity('https://127.0.0.1:1', { timeoutMs: 1500 })).toEqual({ ok: false, reason: 'unreachable' });
+    expect(await inspectServerIdentity(silent, { trusts: trustsNothing })).toEqual({ ok: false, reason: 'authority-missing' });
+    expect(await inspectServerIdentity(serverUrl, { authorityPath: '/nowhere', trusts: trustsNothing })).toEqual({ ok: false, reason: 'authority-missing' });
+    expect(await inspectServerIdentity('https://127.0.0.1:1', { timeoutMs: 1500, trusts: trustsNothing })).toEqual({ ok: false, reason: 'unreachable' });
   });
 
   it('lets a pinned connection through, and only to the server that authority issued', async () => {

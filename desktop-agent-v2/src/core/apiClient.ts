@@ -163,6 +163,17 @@ export class ApiClient {
     this.client.defaults.baseURL = baseUrl;
   }
 
+  /**
+   * Points the client at a server, believing one authority and no other from then on, or the
+   * computer's own authorities when none is given (core/config/certificatePin.ts).
+   */
+  setServer(baseUrl: string, httpsAgent?: Agent) {
+    this.setBaseUrl(baseUrl);
+
+    if (httpsAgent) this.client.defaults.httpsAgent = httpsAgent;
+    else delete this.client.defaults.httpsAgent;
+  }
+
   setToken(token: string | null) {
     if (token) {
       this.client.defaults.headers.common.Authorization = `Bearer ${token}`;

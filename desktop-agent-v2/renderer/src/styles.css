@@ -1,3 +1,5 @@
+/* The agent's own stylesheet, in a layer of its own (kit.css says why): nothing in it changes. */
+@layer legacy {
 /* ===== Base Reset & Typography ===== */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -490,3 +492,4 @@ textarea:focus {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+}

@@ -1,0 +1,227 @@
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { describe, expect, it, vi } from 'vitest';
+import type { ApiClient } from '../apiClient';
+import type { PresentedIdentity } from '../config/certificatePin';
+import type { Gate1Config } from '../store';
+import { checkServer, inspectFolder, joinServer, onboardingDefaults, trustServer, type OnboardingDeps, type Settings } from '../device/onboarding';
+
+function settingsWith(config: Gate1Config): Settings & { saved: Gate1Config[] } {
+  let current = config;
+
+  return {
+    saved: [],
+    get: () => current,
+    set(next) {
+      current = next;
+      this.saved.push(next);
+    },
+  };
+}
+
+/** The client as the first run uses it, recording what it was told. */
+function fakeApi(answers: { online?: boolean; enrolment?: { status: number; data: unknown } }) {
+  const api = {
+    servers: [] as Array<{ url: string; pinned: boolean }>,
+    devices: [] as Array<string | null>,
+    enrols: [] as Array<Record<string, unknown>>,
+    setServer(url: string, agent?: unknown) {
+      this.servers.push({ url, pinned: Boolean(agent) });
+    },
+    async ping() {
+      return { online: answers.online ?? true, latencyMs: 1 };
+    },
+    setDevice(id: string | null) {
+      this.devices.push(id);
+    },
+    async enrolDevice(payload: Record<string, unknown>) {
+      this.enrols.push(payload);
+
+      if (answers.enrolment && answers.enrolment.status >= 400) {
+        throw Object.assign(new Error('refused'), { response: { status: answers.enrolment.status, data: answers.enrolment.data } });
+      }
+
+      return (answers.enrolment as { data: unknown } | undefined)?.data ?? { agent_id: 'EDT-042', enrollment_state: 'approved' };
+    },
+  };
+
+  return api;
+}
+
+const caPem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n';
+const pinned: PresentedIdentity = { ok: true, kind: 'pinned', fingerprint: 'sha256/abc=', caPem, validTo: 'Dec 27 12:00:00 2027 GMT' };
+const systemTrusted: PresentedIdentity = { ok: true, kind: 'system-trusted' };
+
+function deps(overrides: Partial<OnboardingDeps> & { settings?: Settings; api?: ReturnType<typeof fakeApi> } = {}): OnboardingDeps {
+  const { settings, api, ...rest } = overrides;
+
+  return {
+    api: (api ?? fakeApi({})) as unknown as ApiClient,
+    settings: settings ?? settingsWith({ apiUrl: 'https://api.gate1.cloud/api' }),
+    deviceId: () => 'G1-1',
+    appVersion: '3.0.0',
+    platform: 'darwin',
+    home: '/Users/mary',
+    productVersion: '26.5.2',
+    run: async () => '',
+    ...rest,
+  } as OnboardingDeps;
+}
+
+describe('what the first screen is filled with', () => {
+  it('offers the venue\'s server and the default folder to a new install, with start at login on', () => {
+    expect(onboardingDefaults(deps())).toEqual({
+      serverUrl: 'https://gate1.local',
+      serverAlreadyChosen: false,
+      workingFolder: '/Users/mary/Movies/Gate1',
+      computerName: expect.any(String),
+      platform: 'macos',
+      appVersion: '3.0.0',
+      startAtLogin: true,
+    });
+  });
+
+  it('starts from what this install already chose, when the first run is opened again', () => {
+    const settings = settingsWith({ apiUrl: 'x', serverUrl: 'https://nas-01', workingRoot: '/Volumes/Work/Gate1', autoStart: false });
+
+    expect(onboardingDefaults(deps({ settings, platform: 'win32' }))).toMatchObject({
+      serverUrl: 'https://nas-01',
+      serverAlreadyChosen: true,
+      workingFolder: '/Volumes/Work/Gate1',
+      startAtLogin: false,
+      platform: 'windows',
+    });
+  });
+});
+
+describe('the second screen: the server', () => {
+  it('says what is wrong with the address before looking anywhere', async () => {
+    expect(await checkServer(deps(), 'http://nas')).toEqual({ ok: false, reason: 'not-https' });
+    expect(await checkServer(deps(), 'nas/dashboard')).toEqual({ ok: false, reason: 'has-path' });
+  });
+
+  it('shows the authority\'s fingerprint for a server certified by Gate 1\'s own, and nothing for one the computer believes', async () => {
+    expect(await checkServer(deps({ inspect: async () => pinned }), 'nas-01')).toEqual({ ok: true, kind: 'pinned', fingerprint: 'sha256/abc=', validTo: 'Dec 27 12:00:00 2027 GMT' });
+    expect(await checkServer(deps({ inspect: async () => systemTrusted }), 'nas-01')).toEqual({ ok: true, kind: 'system-trusted' });
+    expect(await checkServer(deps({ inspect: async () => ({ ok: false, reason: 'authority-not-issued' }) }), 'nas-01')).toEqual({ ok: false, reason: 'authority-not-issued' });
+  });
+});
+
+describe('the person trusting the server', () => {
+  it('sends everything from then on through that authority, and saves only once the server has answered through it', async () => {
+    const api = fakeApi({ online: true });
+    const settings = settingsWith({ apiUrl: 'x' });
+    const trusted = await trustServer(deps({ api, settings, inspect: async () => pinned }), { serverUrl: 'nas-01', fingerprint: 'sha256/abc=' });
+
+    expect(trusted).toEqual({ ok: true });
+    expect(api.servers).toEqual([{ url: 'https://nas-01/api', pinned: true }]);
+    expect(settings.saved).toHaveLength(1);
+    expect(settings.get()).toMatchObject({ serverUrl: 'https://nas-01', certificate: { caPem, fingerprint: 'sha256/abc=', trustedAtIso: expect.any(String) } });
+  });
+
+  it('refuses when the authority changed between what was shown and this moment, saving nothing', async () => {
+    const api = fakeApi({ online: true });
+    const settings = settingsWith({ apiUrl: 'x' });
+
+    expect(await trustServer(deps({ api, settings, inspect: async () => pinned }), { serverUrl: 'nas-01', fingerprint: 'sha256/something-else=' })).toEqual({ ok: false, reason: 'changed' });
+    expect(api.servers).toEqual([]);
+    expect(settings.saved).toEqual([]);
+  });
+
+  it('saves nothing when the server does not answer through the pin', async () => {
+    const api = fakeApi({ online: false });
+    const settings = settingsWith({ apiUrl: 'x' });
+
+    expect(await trustServer(deps({ api, settings, inspect: async () => pinned }), { serverUrl: 'nas-01', fingerprint: 'sha256/abc=' })).toEqual({ ok: false, reason: 'unreachable' });
+    expect(settings.saved).toEqual([]);
+  });
+
+  it('asks no pin of a server the computer believes', async () => {
+    const api = fakeApi({ online: true });
+    const settings = settingsWith({ apiUrl: 'x' });
+
+    expect(await trustServer(deps({ api, settings, inspect: async () => systemTrusted }), { serverUrl: 'api.gate1.cloud', fingerprint: '' })).toEqual({ ok: true });
+    expect(api.servers).toEqual([{ url: 'https://api.gate1.cloud/api', pinned: false }]);
+    expect(settings.get().certificate).toBeUndefined();
+  });
+});
+
+describe('the fifth screen: this computer', () => {
+  it('remembers the folder and the login item, and joins with what was found about the disk', async () => {
+    const api = fakeApi({ enrolment: { status: 201, data: { agent_id: 'EDT-042', enrollment_state: 'approved' } } });
+    const settings = settingsWith({ apiUrl: 'x', serverUrl: 'https://nas-01', certificate: { caPem, fingerprint: 'sha256/abc=', trustedAtIso: 'now' } });
+    const applyAutoStart = vi.fn(async () => ({ ok: true as const }));
+    const folder = mkdtempSync(join(tmpdir(), 'gate1-onboard-'));
+
+    try {
+      const result = await joinServer(deps({ api, settings, run: async () => { throw new Error('no disk said anything'); } }), {
+        name: 'Mary\'s Mac',
+        startAtLogin: true,
+        workingFolder: folder,
+        applyAutoStart,
+      });
+
+      expect(result.enrolment).toEqual({ state: 'approved', agentId: 'EDT-042' });
+      expect(result.folder).toMatchObject({ exists: true, diskType: 'unknown', encryption: 'unknown' });
+      expect(applyAutoStart).toHaveBeenCalledWith(true);
+      expect(settings.get()).toMatchObject({ workingRoot: folder, autoStart: true });
+      expect(api.devices).toEqual(['EDT-042']);
+      expect(api.enrols[0]).toEqual({
+        deviceId: 'G1-1',
+        deviceName: "Mary's Mac",
+        os: 'macos',
+        osVersion: 'macOS 26.5.2',
+        appVersion: '3.0.0',
+        workingRoot: folder,
+        diskType: 'unknown',
+        encryptionEnabled: undefined,
+        pinnedCaFp: 'sha256/abc=',
+      });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('names the computer by its own name when none was typed, and tells the server of a disk without encryption', async () => {
+    const api = fakeApi({ enrolment: { status: 200, data: { agent_id: 'EDT-043', enrollment_state: 'pending' } } });
+    const folder = mkdtempSync(join(tmpdir(), 'gate1-onboard-'));
+
+    try {
+      const result = await joinServer(deps({
+        api,
+        run: async (command) => {
+          if (command === 'df') return 'Filesystem 512-blocks Used Available Capacity iused ifree %iused Mounted on\n/dev/disk3s5 1 1 100000000000 1% 1 1 /System/Volumes/Data';
+
+          return command === 'diskutil' ? '   Protocol:                  Apple Fabric\n   Solid State:               Yes\n   Removable Media:           Fixed\n' : 'FileVault is Off.';
+        },
+      }), { name: '', startAtLogin: false, workingFolder: folder, applyAutoStart: async () => ({ ok: true as const }) });
+
+      expect(result.enrolment).toEqual({ state: 'pending', agentId: 'EDT-043' });
+      expect(api.enrols[0]).toMatchObject({ deviceName: expect.not.stringMatching(/^$/), osVersion: 'macOS 26.5.2', diskType: 'ssd', encryptionEnabled: false });
+      expect(api.devices).toEqual(['EDT-043']);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('brings back the server\'s refusal as it is, and names no device then', async () => {
+    const api = fakeApi({ enrolment: { status: 409, data: { error: 'device_owned_by_other_user' } } });
+
+    const result = await joinServer(deps({ api }), { name: 'X', startAtLogin: true, workingFolder: tmpdir(), applyAutoStart: async () => ({ ok: true as const }) });
+
+    expect(result.enrolment).toEqual({ state: 'owned-by-another' });
+    expect(api.devices).toEqual([]);
+  });
+});
+
+describe('the fourth screen: the folder', () => {
+  it('looks at a folder that is there and one that is not', async () => {
+    // This machine may have little room: that is the rule working, not the folder missing
+    const here = await inspectFolder(deps({ run: async () => { throw new Error('nothing said'); } }), tmpdir());
+
+    expect(here.exists).toBe(true);
+    expect(here.problems).not.toContain('missing');
+    expect(await inspectFolder(deps(), join(tmpdir(), 'gate1-no-such-folder'))).toMatchObject({ exists: false, problems: ['missing'], ok: false });
+  });
+});
