@@ -1,0 +1,175 @@
+# Gate 1 on its own server
+
+Everything needed to put Gate 1 on a machine of its own and to keep it
+running, with no internet on that machine. The plan behind it is in
+[`docs/upgrade/06-infrastructure-security-testing.md`](../../docs/upgrade/06-infrastructure-security-testing.md),
+sections 3 and 4.
+
+| File | What it is for |
+|---|---|
+| `bundle.sh` | Makes a release bundle from images that are built or pulled on a machine with internet |
+| `install.sh` | The first installation. Can be run again at any time: it keeps what exists |
+| `upgrade.sh` | Brings a new release: a database copy first, then the new version; goes back if that fails |
+| `rollback.sh` | Returns to a version that ran on this server before |
+| `backup.sh` | One copy of the database and of the settings |
+| `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |
+| `.env.example` | The settings, before `install.sh` fills them in |
+| `www/index.html` | The welcome page: status, the certificate to trust, where to find the dashboard |
+| `lib.sh` | What the scripts share |
+
+## Before you start
+
+The server needs Linux, Docker Engine with its compose plugin, and `openssl`.
+Four processors and 8 GB of memory are the minimum; 16 GB is the
+recommendation for a meeting. The masters need room: one meeting day can be a
+few terabytes.
+
+Only ports 80 and 443 are opened, and only by the reverse proxy.
+
+## 1. Make the release bundle
+
+On any machine with internet and Docker, from the repository root:
+
+```bash
+docker build --file backend/Dockerfile --tag gate1-app:<version> .
+docker pull caddy:2-alpine
+docker pull postgres:15-alpine
+docker pull redis:7-alpine
+deploy/nas/bundle.sh <version>            # → gate1-release-<version>.tar.gz
+```
+
+`<version>` is usually the commit the image was built from. The bundle holds
+the four images, the stack's files, the scripts, the welcome page, `VERSION`
+and `SHA256SUMS`.
+
+## 2. Install, the first time
+
+Copy the bundle to the server, then:
+
+```bash
+tar xzf gate1-release-<version>.tar.gz
+cd <the folder where it was unpacked>
+sha256sum -c SHA256SUMS                    # everything arrived whole
+sudo ./install.sh
+```
+
+Without questions, for a test or a scripted installation:
+
+```bash
+sudo -E GATE1_SITE=gate1.local GATE1_ADDRESS=192.168.1.50 \
+  GATE1_ADMIN_NAME="Name" GATE1_ADMIN_EMAIL=who@example.org GATE1_ADMIN_PASSWORD='...' ./install.sh
+```
+
+In order, `install.sh`:
+
+1. Writes `.env` from the template, with a secret for each of `APP_KEY`,
+   `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. An existing `.env`
+   is kept.
+2. Checks the server: Docker, the processors, the memory, how fast it hashes.
+   Fewer than 480 MB per second of hashing is a warning, not a stop.
+3. Makes the folders of `.env` and gives each to the service that writes in it.
+4. Makes **Gate 1 CA**, the certificate authority (10 years), and the server
+   certificate it signs (2 years) for the site's name, `gate1.local`,
+   `localhost`, the server's address and `127.0.0.1`.
+5. Prints two fingerprints and puts the welcome page, the authority's
+   certificate and the fingerprint where the server hands them out.
+6. Starts the stack, waits until it is healthy, runs the migrations and the
+   role seeder, and caches the configuration and the routes.
+7. Creates the first administrator. Without `GATE1_ADMIN_PASSWORD` it makes up
+   a password and prints it **once**.
+
+Write the two fingerprints down before the window closes:
+
+```
+Authority's certificate: 60:42:79:33:…:2F      (what a device shows on installation)
+Authority's public key:   sha256/SpoBwa3Ne89Z…  (what the app for computers asks people to compare)
+```
+
+## 3. Have people trust the server
+
+The server issues its own certificates, so the first visit shows a warning.
+That is by design: nothing and nobody outside the network is involved.
+
+- Open `https://<the server>/`. The welcome page offers **Save the Gate 1
+  certificate** and shows the fingerprint, with short steps for Windows,
+  macOS, iPhone and iPad, and Android.
+- Install that certificate once on each device. The warning goes away.
+- The app for computers shows a fingerprint the first time it starts. It must
+  be the one on the welcome page; if it is not, stop and tell the coordinator.
+
+The certificate authority is made once. Renewing the server certificate does
+not change it, so devices keep trusting the server.
+
+## 4. Bring a new release
+
+```bash
+tar xzf gate1-release-<version>.tar.gz -C /tmp/gate1-next
+cd <the folder where Gate 1 is installed>
+sudo ./upgrade.sh /tmp/gate1-next
+```
+
+`upgrade.sh` loads the images, saves a copy of the database and of the
+settings, starts the new version, runs the migrations and caches again. If the
+new version does not answer, or its migrations fail, the previous version is
+started again and, where the migrations had begun, the database copy is put
+back. The previous image stays on the server.
+
+## 5. Go back
+
+```bash
+sudo ./rollback.sh <version>                             # the previous program, the database as it is now
+sudo ./rollback.sh <version> --restore-dump <a copy>     # and the database from that copy
+```
+
+Putting a copy back replaces everything recorded since it was taken, so it is
+never done without being asked for. A copy of the database as it was just
+before is made first.
+
+## 6. A copy of the database
+
+```bash
+sudo ./backup.sh
+```
+
+One `pg_dump` copy and a copy of `.env`, in `GATE1_DB_BACKUP_PATH`, named with
+the time, readable by root only. The newest thirty are kept. The copies of the
+masters, the replicas on USB drives and the snapshots are the backup workflow
+of Phase 6; a RAID is not a backup.
+
+## Where everything lives
+
+| What | Where (`GATE1_*_PATH` in `.env`) | Owner and mode |
+|---|---|---|
+| Settings, secrets, the stack's files | the folder of `install.sh` (`.env` is `600`) | root |
+| The masters, the landing folder, the previews, the thumbnails | `masters`, `landing`, `proxies`, `thumbs` | `www-data` of the image, `775` |
+| PostgreSQL, Redis | `postgres`, `redis` | the image's own user, `700` |
+| The authority and the server certificate | `tls` (`ca.key` and `server.key` are `600`) | root, `700` |
+| Database copies | `db-backups` | root, `700` |
+| The welcome page | `www` | root, `755` |
+
+To look at the stack:
+
+```bash
+docker compose ps
+docker compose logs --tail 100 app
+docker compose exec -T app php artisan migrate:status
+```
+
+## The server certificate
+
+`upgrade.sh` makes a new server certificate when fewer than 90 days remain.
+The authority stays. If the authority itself ever has to be replaced, every
+device must trust the new one: that is a security event, not maintenance.
+
+## What is proven, and what is not
+
+CI (`.github/workflows/ci.yml`, job `install`) does the whole of this on every
+push, on a generic Linux machine: the bundle is made and checked, installed
+from scratch behind the reverse proxy with the certificate authority, the
+first administrator signs in over HTTPS, the records are verified, a copy is
+made, an upgrade and a rollback with the copy put back are run, and the
+installer is run a second time.
+
+What no run has shown yet: the real NAS (its Docker, its volumes, its
+permissions), a restore drill on spare hardware (AT-17), and a meeting's load.
+Those are the cutover rehearsal (work package 1.7).
