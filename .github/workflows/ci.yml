@@ -83,6 +83,10 @@ jobs:
           extensions: mbstring, xml, ctype, iconv, intl, pdo_pgsql, pdo_mysql, redis, gd, zip, bcmath, pcntl
           coverage: none
 
+      # The media job is tested on a two-second clip the test makes with ffmpeg
+      - name: Make sure ffmpeg is there
+        run: command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
       - name: Get Composer cache directory
         id: composer-cache
         run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT

@@ -95,6 +95,11 @@ Each one has a test that fails when it is broken.
   `tests/Feature/Devices/DeviceEnrolmentTest.php`.
 - **The server counts from records, never from what devices say.** A device's
   heartbeat reports its own counts for its own screen; nothing keeps them.
+- **A link to a clip's file is signed and lasts ten minutes.** A browser's
+  video tag cannot send a token, so the link is the permission: it is tied
+  to one clip and one kind of file. `tests/Feature/Media/ClipPlaybackTest.php`.
+- **A clip is never modified, and its preview is made from the stored file
+  on the server.** The media job is safe to run twice.
 - **Sign-in tokens last 60 minutes.** The agent and the dashboard each replace
   theirs once half that has passed, and once more if the server refuses it. A
   token can be replaced for two weeks from the moment of signing in; after
@@ -127,6 +132,7 @@ The image's supervisor runs the scheduler, which starts these commands:
 | When | Command | What it does |
 |---|---|---|
 | Every minute | `gate1:uploads:sweep` | Housekeeping of uploads |
+| When a clip is stored | `ProcessStoredClip` (queue `media`) | Reads the clip, takes its picture, makes its preview |
 | Every night at 02:00 | `media:process-deletion` | Does nothing while removal is switched off (`MEDIA_DELETION_ENABLED=false`), which it stays until a verified copy elsewhere is confirmed for each clip |
 
 ## How work is committed
@@ -203,9 +209,18 @@ So that nobody is surprised:
 
 - **Limits and audit records see the reverse proxy's address**, not the
   person's, until trusted proxies are configured.
-- **Watching a clip still runs through the tunnel** from an editor's machine.
-  The tunnel, the first agent (`desktop-agent/`) and the agent's fixed server
-  address go when the system moves to its own server on the network.
+- **The tunnel is gone from the server; the dashboard's players still read
+  the `source` object** of `playback-source`, which now points at the
+  preview on the server. They move to `stream-url` with Phase 5.
+- **Clips indexed by the earlier agent have no file on the server.** They
+  cannot be watched once the tunnel is retired; `playback-source` says
+  "Only on the editor's machine".
+- **The agent still carries its tunnel client**, which this server no longer
+  answers. It is removed with the cutover (1.7), together with the first
+  agent (`desktop-agent/`) and the agent's fixed server address.
+- **The previews need ffmpeg on the server.** The server image gets it with
+  the NAS image (1.1); until then the media job fails with a clear message
+  and the clip stays stored.
 - **`php artisan cache:clear` also forgets which tokens were withdrawn.** A
   token that was replaced or signed out then works again until it runs out,
   at most an hour later. The deployment's final step clears the cache this

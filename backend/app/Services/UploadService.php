@@ -6,6 +6,7 @@ use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Media;
 use App\Models\MediaUpload;
+use App\Jobs\ProcessStoredClip;
 use App\Support\UploadPolicy;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -470,6 +471,11 @@ class UploadService
                 'bytes' => $total,
                 'sha256' => $hash,
             ]);
+        }
+
+        if ($storedHere) {
+            // Reading the clip, its picture for the lists and its preview; not in the way of the upload
+            ProcessStoredClip::dispatch((int) $clip->id)->onQueue('media');
         }
 
         return $this->reply(200, $this->stored($clip, null));

@@ -9,6 +9,7 @@ use App\Models\Media;
 use App\Models\SdCard;
 use App\Models\User;
 use App\Support\ClipName;
+use App\Services\ClipFileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -363,28 +364,6 @@ class MediaController extends Controller
         return response()->json($media);
     }
 
-    public function uploadThumbnail(Request $request): JsonResponse
-    {
-        $request->validate([
-            'media_id' => 'required|string|exists:media,media_id',
-            'thumbnail_base64' => 'required|string',
-        ]);
-
-        $user = auth('api')->user();
-        $media = Media::where('media_id', $request->media_id)->firstOrFail();
-
-        // An editor changes only their own clips
-        if ($media->editor_id !== $user->id && ! $user->hasOperationalAccess()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        // Save thumbnail (in production, save to storage)
-        $thumbnailPath = 'thumbnails/' . $media->media_id . '.jpg';
-        $media->update(['thumbnail_path' => $thumbnailPath]);
-
-        return response()->json(['status' => 'uploaded']);
-    }
-
     /**
      * Log playback action - audit trail per blueprint
      */
@@ -487,66 +466,34 @@ class MediaController extends Controller
     }
 
     /**
-     * Get playback source info - determines best source per blueprint priority
+     * The path the dashboard's players call. The answer is that of
+     * /clips/{media}/stream-url, with the "source" they read next to it,
+     * so that they keep working until they read the new fields (Phase 5).
      */
-    public function getPlaybackSource(string $mediaId): JsonResponse
+    public function getPlaybackSource(string $mediaId, ClipFileService $files): JsonResponse
     {
-        $user = auth('api')->user();
+        $clip = Media::where('media_id', $mediaId)->firstOrFail();
 
-        // Same rule as the proxied stream: footage is watched by staff who review it, not by every account
-        if (! $user->hasOperationalAccess() && ! $user->isQA() && ! $user->isQALead() && ! $user->isGroupLeader()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+        $result = $files->streamUrl($clip, auth('api')->user());
+
+        if ($result['status'] !== 200) {
+            return response()->json($result['body'], $result['status']);
         }
 
-        $media = Media::with(['backups', 'editor', 'issues'])->where('media_id', $mediaId)->first();
+        $source = match (true) {
+            $result['body']['proxy_url'] !== null => ['type' => 'server_proxy', 'label' => 'Preview from the server', 'url' => $result['body']['proxy_url'], 'available' => true],
+            $clip->storage_state !== Media::STORAGE_STORED => ['type' => 'offline', 'label' => "Only on the editor's machine", 'url' => null, 'available' => false],
+            $clip->proxy_state === Media::PROXY_FAILED => ['type' => 'failed', 'label' => 'The preview could not be made', 'url' => null, 'available' => false],
+            default => ['type' => 'preparing', 'label' => 'The preview is being made', 'url' => null, 'available' => false],
+        };
 
-        if (!$media) {
-            return response()->json(['error' => 'Media not found'], 404);
-        }
-
-        $source = [
-            'type' => 'offline',
-            'label' => 'Source Offline',
-            'url' => null,
-            'available' => false,
-        ];
-
-        // Priority 1: Verified backup
-        $verifiedBackup = $media->backups()->where('is_verified', true)->first();
-        if ($verifiedBackup) {
-            $source = [
-                'type' => 'verified_backup',
-                'label' => 'Verified Backup',
-                'url' => $verifiedBackup->stream_url ?? $media->preview_url,
-                'available' => true,
-            ];
-        }
-        // Priority 2: Editor stream
-        elseif ($media->editor && $media->editor->is_online && $media->editor->last_seen_at?->gte(now()->subMinutes(5))) {
-            $source = [
-                'type' => 'editor_stream',
-                'label' => 'Editor Stream (Live)',
-                'url' => url("/api/media/{$media->media_id}/proxy-stream"),
-                'available' => true,
-            ];
-        }
-        // Priority 3: QA cache
-        elseif ($media->qa_cache_available) {
-            $source = [
-                'type' => 'qa_cache',
-                'label' => 'QA Review Cache',
-                'url' => $media->qa_cache_url,
-                'available' => true,
-            ];
-        }
-
-        return response()->json([
+        return response()->json($result['body'] + [
             'source' => $source,
             'media' => [
-                'media_id' => $media->media_id,
-                'filename' => $media->filename,
-                'has_issues' => $media->issues->count() > 0,
-                'backup_verified' => $verifiedBackup !== null,
+                'media_id' => $clip->media_id,
+                'filename' => $clip->filename,
+                'has_issues' => $clip->hasIssues(),
+                'backup_verified' => $clip->isBackedUp(),
             ],
         ]);
     }

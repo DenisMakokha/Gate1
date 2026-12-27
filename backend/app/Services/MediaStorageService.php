@@ -28,6 +28,18 @@ class MediaStorageService
         return rtrim((string) config('gate1.media.masters_path'), '/');
     }
 
+    /** Where the previews are: proxies/<meeting code>/<clip id>.mp4 */
+    public function proxiesPath(): string
+    {
+        return rtrim((string) config('gate1.media.proxies_path'), '/');
+    }
+
+    /** Where the pictures for the lists are: thumbs/<clip id>.jpg */
+    public function thumbsPath(): string
+    {
+        return rtrim((string) config('gate1.media.thumbs_path'), '/');
+    }
+
     /** Where an upload's bytes land while they arrive: landing/<upload id>.part */
     public function partPath(MediaUpload $upload): string
     {
@@ -67,7 +79,7 @@ class MediaStorageService
     public function masterPath(Event $event, int $editorId, string $filename, string $fallbackStem, string $originalName = ''): string
     {
         return $this->mastersPath()
-            . '/' . $this->pathPart($event->code, 'event-' . $event->id)
+            . '/' . $this->folderName($event->code, 'event-' . $event->id)
             . '/' . $editorId
             . '/' . $this->fileName($filename, $fallbackStem, $originalName);
     }
@@ -176,8 +188,11 @@ class MediaStorageService
         }
     }
 
-    /** One folder name inside the masters folder: letters, digits, dot, dash and underscore. */
-    private function pathPart(string $value, string $fallback): string
+    /**
+     * One folder name, inside the masters folder or the proxies folder:
+     * letters, digits, dot, dash and underscore, and never "." or "..".
+     */
+    public function folderName(string $value, string $fallback): string
     {
         $part = (string) preg_replace('/[^A-Za-z0-9._-]+/', '-', trim($value), -1);
 

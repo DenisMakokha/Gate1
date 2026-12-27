@@ -4,11 +4,11 @@ use App\Http\Controllers\Api\ActivityFeedController;
 use App\Http\Controllers\Api\AgentController;
 use App\Http\Controllers\Api\Agent\DeviceController;
 use App\Http\Controllers\Api\Agent\UploadController;
-use App\Http\Controllers\Api\AgentStreamController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\CameraController;
+use App\Http\Controllers\Api\ClipFileController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\ExportController;
@@ -17,7 +17,6 @@ use App\Http\Controllers\Api\HealingCaseController;
 use App\Http\Controllers\Api\IssueController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\MediaDeletionController;
-use App\Http\Controllers\Api\MediaProxyController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\QualityControlController;
 use App\Http\Controllers\Api\RegistrationController;
@@ -65,6 +64,11 @@ Route::middleware('throttle:refresh')->group(function () {
 });
 
 Route::get('/auth/invitation/{token}', [RegistrationController::class, 'checkInvitation']);
+
+// A clip's file for a browser, whose video tag cannot send a bearer token. The
+// signature is the permission: it lasts ten minutes and is tied to one clip
+// and one kind of file (docs/upgrade/03-api.md, section 7).
+Route::get('/clips/{media}/file/{kind}', [ClipFileController::class, 'file'])->middleware('signed')->name('clips.file');
 
 // Protected routes
 //
@@ -160,13 +164,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::post('/backup-drive/bind', [AgentController::class, 'bindBackupDrive']);
         Route::get('/backup-drive', [AgentController::class, 'getBackupDrive']);
         Route::get('/backup-drives', [AgentController::class, 'listBackupDrives']);
-
-        // Streaming tunnel (agent long-poll)
-        Route::post('/stream/poll', [AgentStreamController::class, 'poll']);
-        Route::post('/stream/respond', [AgentStreamController::class, 'respond']);
-
-        // Streaming tunnel (persistent WS) auth token
-        Route::post('/stream/ws-token', [AgentStreamController::class, 'wsToken']);
     });
 
     // Devices of the new agent: a computer joins, is told its settings, and says
@@ -208,24 +205,37 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::get('/', [SessionController::class, 'active']);
     });
 
+    // Clips on the server: who watches them and who takes them out
+    // (docs/upgrade/03-api.md, section 7). An editor watches their own clips;
+    // ClipFileService sees to that. A team lead and Broadcast get the preview only.
+    $watchers = 'admin,team-lead,group-leader,qa,qa-lead,editor,broadcast';
+
+    Route::middleware("role:{$watchers}")->prefix('clips')->group(function () {
+        Route::get('/{media}/stream-url', [ClipFileController::class, 'streamUrl']);
+    });
+
+    Route::middleware('role:broadcast,admin,team-lead')->prefix('clips')->group(function () {
+        Route::get('/{media}/download-url', [ClipFileController::class, 'downloadUrl']);
+    });
+
     // Media routes
-    Route::prefix('media')->group(function () use ($operational, $reviewers) {
+    Route::prefix('media')->group(function () use ($operational, $watchers) {
         // Copying clips in is the editor's job
         Route::middleware("role:{$operational},editor")->group(function () {
             Route::post('/sync', [MediaController::class, 'sync']);
             Route::post('/batch-sync', [MediaController::class, 'batchSync']);
-            Route::post('/thumbnail', [MediaController::class, 'uploadThumbnail']);
         });
 
-        // Watching clips
-        Route::middleware("role:{$reviewers}")->group(function () {
+        // Finding clips
+        Route::middleware("role:admin,team-lead,group-leader,qa,qa-lead")->group(function () {
             Route::get('/search', [MediaController::class, 'search']);
             Route::post('/{mediaId}/log-playback', [MediaController::class, 'logPlayback']);
-            Route::get('/{mediaId}/playback-source', [MediaController::class, 'getPlaybackSource']);
+        });
 
-            // Backend-proxied playback (public internet)
-            Route::get('/{mediaId}/proxy-stream', [MediaProxyController::class, 'proxyStream']);
-            Route::get('/{mediaId}/proxy-download', [MediaProxyController::class, 'proxyDownload']);
+        // Watching clips. The path stays; the answer is that of /clips/{media}/stream-url,
+        // with the "source" the dashboard's players read next to it.
+        Route::middleware("role:{$watchers}")->group(function () {
+            Route::get('/{mediaId}/playback-source', [MediaController::class, 'getPlaybackSource']);
         });
 
         // Taking clips out

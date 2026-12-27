@@ -252,15 +252,24 @@ Slots are counted from the upload records (`media_uploads`) under one database l
 | GET | `/oversight/export?event_id=` | same | CSV of the editor board |
 | POST | `/oversight/editors/{user}/nudge` | same | Body `{ "message": "Card SD-014 is needed at camera 4" }` (optional). Sends a notification to the editor. Audited |
 | GET | `/notifications` · POST `/notifications/{id}/read` · POST `/notifications/read-all` | any staff | In-app notifications |
-| GET | `/clips/{media}/stream-url` | staff with clip access | `{ "proxy_url", "original_url", "expires_at", "proxy_state" }`, signed, 10-minute URLs |
-| GET | `/clips/{media}/download-url` | broadcast, admin, team-lead | `{ "url", "expires_at", "filename", "size_bytes", "sha256" }` |
+| GET | `/clips/{media}/stream-url` | admin, team-lead, group-leader, qa, qa-lead, editor (own clips), broadcast | `{ "media_id", "proxy_url", "original_url", "thumb_url", "expires_at", "proxy_state" }`, signed links that last 10 minutes |
+| GET | `/clips/{media}/file/{kind}` | whoever holds a signed link | The file itself (`kind` is `proxy`, `original` or `thumb`); nginx sends it |
+| GET | `/clips/{media}/download-url` | broadcast, admin, team-lead | `{ "media_id", "url", "expires_at", "filename", "size_bytes", "sha256" }` |
 | GET | `/broadcast/search?event_id=&q=&condition=&region=&age_min=&age_max=&date_from=&date_to=&flagged=&page=` | broadcast (+ admin, team-lead read) | Tagged and stored clips only; only `broadcast.visible_fields` |
 | GET | `/broadcast/flagged?event_id=` | same | Priority queue |
 | POST · DELETE | `/clips/{media}/flag` | all staff roles | Flag or unflag for Broadcast |
 | POST | `/broadcast/downloads` | broadcast, admin, team-lead | Body `{ "media_ids": [...] }` → `{ "manifest": [ { "media_id", "filename", "url", "size_bytes", "sha256" } ] }` and one `download_events` row per clip |
 | POST | `/clips/{media}/download-complete` | same | Body `{ "bytes": n, "sha_ok": true }` completes the audit row |
 
-`GET /media/{mediaId}/playback-source` (existing) keeps its path and now returns the same payload as `stream-url`.
+**Watching.** `stream-url` answers `{ "media_id", "proxy_url", "original_url", "thumb_url", "expires_at", "proxy_state" }`. `proxy_url` is set once the preview exists; `thumb_url` once the picture exists; `original_url` only for admin, group-leader, qa and qa-lead (a team lead, Broadcast and an editor get the preview alone), and every link to the original is audited as `media.original_url_issued`. A clip that is not on the server (indexed by the earlier agent, or still uploading) answers with no links. An editor asking about another editor's clip gets `403 { "error": "not_your_clip" }`; the other backup roles are refused by the route.
+
+A browser's video tag cannot send a bearer token, so a link is signed (`expires` and `signature`): it lasts ten minutes, is tied to one clip and one kind of file, and is the permission. `GET /clips/{media}/file/{kind}` checks the signature and hands the file to nginx with `X-Accel-Redirect: /gate1-files/<masters|proxies|thumbs>/<path>`; nginx serves it from a location that is `internal`, so no request from outside reaches those folders. Without the prefix in the settings the server sends the bytes itself (for a developer's machine and the tests). Files are not counted against the request limit, because a video tag asks for many ranges.
+
+**Taking out.** `download-url` answers `{ "media_id", "url", "expires_at", "filename", "size_bytes", "sha256" }` for a stored clip, and `409 { "error": "not_stored" }` for one that is not. Each is audited as `media.download_url`.
+
+`GET /media/{mediaId}/playback-source` keeps its path. It answers as `stream-url`, with the `source` object the dashboard's players read today next to it: `{ "type": "server_proxy", "url": <proxy_url>, "available": true }`, or `offline` ("Only on the editor's machine") for a clip that is not on the server, `failed` when the preview could not be made, and `preparing` while it is being made. The players move to `proxy_url` with the playback work of Phase 5.
+
+**Previews.** Storing a clip starts `ProcessStoredClip` on the `media` queue: the clip is read (duration, size, encoding), one picture is taken for the lists (`thumbs/<clip id>.jpg`), and the preview is made (`proxies/<meeting code>/<clip id>.mp4`, H.264, `proxy.height` pixels high, preset `proxy.preset`; `proxy.enabled` switches it off). `media.proxy_state` goes `pending → processing → ready | failed`; a file ffmpeg cannot read is `failed` at once, anything else is tried again. The work is safe to run twice.
 
 ### Close-out (Phase 6; behaviour in 05-oversight, section 6)
 
@@ -304,9 +313,9 @@ Row scope is applied in the query, not filtered after: a group leader's requests
 
 | Removed | Reason |
 |---|---|
-| `/agent/stream/poll`, `/agent/stream/respond`, `/agent/stream/ws-token` | Tunnel retired |
-| `/media/{id}/proxy-stream`, `/media/{id}/proxy-download` | Replaced by `stream-url` and `download-url` |
-| `POST /media/thumbnail` | Recorded a path but never wrote the image; thumbnails are now generated on the server |
+| `/agent/stream/poll`, `/agent/stream/respond`, `/agent/stream/ws-token` | Tunnel retired (the server side is removed in 1.5; the agent's tunnel client follows at 1.7) |
+| `/media/{id}/proxy-stream`, `/media/{id}/proxy-download` | Replaced by `stream-url`, `download-url` and the signed file route (removed in 1.5) |
+| `POST /media/thumbnail` | Recorded a path but never wrote the image; the current agent never called it; thumbnails are now generated on the server (removed in 1.5) |
 | `/work-allocation/*` | Written against columns that do not exist; no working UI |
 | `/storage/*` | Rebuilt in Phase 6 on real data |
 | `/media-deletion/tasks`, `/media-deletion/tasks/complete`, `/media-deletion/event/{id}/trigger` | Unsafe and broken; rebuilt in Phase 6 as cleanup tasks |

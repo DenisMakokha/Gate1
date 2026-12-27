@@ -21,6 +21,22 @@ return [
     'media' => [
         'masters_path' => env('MEDIA_MASTERS_PATH', '/srv/gate1/masters'),
         'landing_path' => env('MEDIA_LANDING_PATH', '/srv/gate1/landing'),
+        'proxies_path' => env('MEDIA_PROXIES_PATH', '/srv/gate1/proxies'),
+        'thumbs_path' => env('MEDIA_THUMBS_PATH', '/srv/gate1/thumbs'),
+
+        // Where ffmpeg and ffprobe are; empty means "wherever the PATH has them"
+        'ffmpeg_dir' => env('MEDIA_FFMPEG_DIR', ''),
+
+        // How long a signed link to a clip's file works, in minutes
+        'url_minutes' => 10,
+
+        /*
+         | The server hands a clip's file to nginx with this prefix and nginx
+         | sends the bytes (X-Accel-Redirect). Empty: the server sends the
+         | bytes itself, which is right only for a machine running the tests
+         | or a developer's "artisan serve".
+         */
+        'x_accel_prefix' => env('MEDIA_X_ACCEL_PREFIX', '/gate1-files'),
     ],
 
     /*

@@ -17,8 +17,6 @@ class MediaAccessTest extends ApiTestCase
         $this->actingAsRole('editor');
 
         $this->getJson("/api/media/{$media->media_id}/playback-source")->assertStatus(403);
-        $this->getJson("/api/media/{$media->media_id}/proxy-stream")->assertStatus(403);
-        $this->getJson("/api/media/{$media->media_id}/proxy-download")->assertStatus(403);
         $this->getJson("/api/media/{$media->media_id}/download-url")->assertStatus(403);
     }
 
@@ -50,33 +48,6 @@ class MediaAccessTest extends ApiTestCase
         $this->actingAsRole('editor');
 
         $this->getJson("/api/media/{$media->media_id}/status")->assertOk();
-    }
-
-    public function test_an_editor_cannot_attach_a_thumbnail_to_someone_elses_clip(): void
-    {
-        $media = $this->createMedia(User::factory()->create());
-
-        $this->actingAsRole('editor');
-
-        $this->postJson('/api/media/thumbnail', [
-            'media_id' => $media->media_id,
-            'thumbnail_base64' => 'not-really-an-image',
-        ])->assertStatus(403);
-
-        $this->assertNull($media->fresh()->thumbnail_path);
-    }
-
-    public function test_an_editor_can_attach_a_thumbnail_to_their_own_clip(): void
-    {
-        $editor = $this->actingAsRole('editor');
-        $media = $this->createMedia($editor);
-
-        $this->postJson('/api/media/thumbnail', [
-            'media_id' => $media->media_id,
-            'thumbnail_base64' => 'not-really-an-image',
-        ])->assertOk();
-
-        $this->assertNotNull($media->fresh()->thumbnail_path);
     }
 
     public function test_an_editor_can_report_a_problem_only_with_their_own_clip(): void

@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\Media;
 use App\Models\MediaUpload;
 use App\Models\SystemSetting;
+use App\Jobs\ProcessStoredClip;
 use App\Models\User;
 use App\Services\MediaStorageService;
 use App\Services\UploadService;
@@ -17,6 +18,7 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -53,6 +55,9 @@ class UploadProtocolTest extends ApiTestCase
         $this->device = $this->enrolledDevice($this->editor);
 
         SystemSetting::set('upload.chunk_mb', '1', 'integer', 'upload');
+
+        // The work on a stored clip runs on its own queue; tests/Feature/Media/ProcessStoredClipTest.php covers it
+        Queue::fake();
     }
 
     protected function tearDown(): void
@@ -115,6 +120,16 @@ class UploadProtocolTest extends ApiTestCase
         $this->assertSame(MediaUpload::COMPLETED, $clip->upload->state);
 
         $this->assertSame(1, AuditLog::where('action', 'media.upload_completed')->where('target_id', $clip->id)->count());
+    }
+
+    public function test_storing_a_clip_starts_its_preview_on_the_media_queue(): void
+    {
+        $clip = $this->clip('the file');
+
+        $this->uploadFully($clip, 'the file')->assertOk();
+
+        Queue::assertPushed(ProcessStoredClip::class, 1);
+        Queue::assertPushed(ProcessStoredClip::class, fn (ProcessStoredClip $job) => $job->mediaId === $clip->id && $job->queue === 'media');
     }
 
     public function test_only_a_renamed_clip_is_uploaded(): void

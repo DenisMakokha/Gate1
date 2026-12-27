@@ -29,6 +29,7 @@ class RouteAuthorizationTest extends ApiTestCase
         'api/auth/forgot-password',
         'api/auth/reset-password',
         'api/auth/refresh',
+        'api/clips/{media}/file/{kind}',
     ];
 
     /** Reachable by every signed-in account. Any other route must name roles. */

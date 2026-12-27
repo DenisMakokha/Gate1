@@ -35,7 +35,8 @@ RUN apk add --no-cache --virtual .build-deps \
         libpq \
     && apk del .build-deps
 
-RUN apk add --no-cache git unzip
+# ffmpeg makes the previews; the tests run it on a two-second clip they generate
+RUN apk add --no-cache git unzip ffmpeg
 
 # Composer, pinned to a release and checked against the checksum published at
 # https://getcomposer.org/download/2.9.4/composer.phar.sha256sum
