@@ -159,7 +159,20 @@ Rules: `state` is `completed` only when `files_failed` and `files_unreadable` ar
 
 `cancel` takes nothing. The session becomes `cancelled`, a `copy_cancelled` custody event is written (with the clips verified so far and the note "Stopped by the editor"), the clip that was in hand goes back to `discovered`, and the card is `received` again, so it can be copied another time. What was verified stays verified. A session that was not started by this computer cannot be cancelled by it.
 
-`release-check` and `cleared` are written with 2.5.
+**As implemented (2.5).** `release-check` refuses `409 session_open` while a copy is under way. It looks at every clip of the card not yet cleared from it (a clip has `cleared_from_card_at`), and each is either eligible or blocked: `not_copied` (discovered, or being copied), `copy_failed`, `unreadable`, or `verified_on_other_device` (verified, but the copy this computer holds is missing: a camera formats and numbers its files from the beginning again is not the case here, a copy on another machine is). `all_clear` is true only when something is eligible and nothing is blocked; then the card is `clear_ready` and one `clear_ready` custody event is written, with the count of files. A card said ready and not ready a moment later (a clip was found on it since) goes back to `copying`. The answer is
+
+```json
+{ "all_clear": true, "card": { "id": 31, "card_status": "clear_ready", "volume_id": "…" },
+  "eligible": [ "MED-7F3A91C2" ], "blocked": [],
+  "files": [ { "media_id": "MED-7F3A91C2", "path": "DCIM/100MEDIA/FILE0001.MP4", "size": 1932735283, "mtime": 1769000000,
+               "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/FILE0001.MP4", "sha256": "…" } ] }
+```
+
+so that the agent can make its own checks just before deleting without remembering the session. With nothing on record the answer is `all_clear: false` with `reason: nothing_to_clear`.
+
+`cleared` takes `deleted: [ { media_id, path, size?, mtime? } ]` and `kept: [ { media_id?, path, reason } ]`, both about files of the card (a sidecar kept is a `kept` entry with its clip's id). A `deleted` file that is not eligible is refused as a whole: `422 not_eligible`, and nothing is written. Each deleted clip gets `cleared_from_card_at` and one audit row (`card.clip_cleared`); one `cleared` custody event lists the deleted ids and the kept files. With nothing kept the card is `cleared`; with a file kept it stays `clear_ready`, since footage is still on it, and the kept file may be cleared another time.
+
+A clip cleared from its card is no longer taken by `ingest-sessions` for a file the computer brought in before: a camera numbers its files from the beginning again after a format, and the new recording would have been skipped.
 
 ### `GET /agent/cards/{card}/release-check`
 The agent calls this immediately before showing the clear prompt and again immediately before deleting, so a card whose copies were verified on another device cannot be cleared here.

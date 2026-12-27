@@ -167,6 +167,19 @@ Then, file by file: delete, record, continue. A file that cannot be deleted (loc
 
 After the last file the agent flushes, closes its handles and shows **"You can now remove SD-014."**
 
+**What was decided while implementing (2.5).** `core/ingest/clear.ts` holds it, and `core/ingest/registry.ts` the clip registry of section 12, which it needs.
+
+- *The registry first.* A computer can vouch for a clip only if it remembers holding it. The session writes each clip to the registry as its copy is verified, before the server hears of it, with the sidecars brought in with it. An entry outlives the clearing: the copy stays the editor's.
+- *The server's word, then this computer's.* `GET …/release-check` is asked first. It refuses while a copy is under way, and says of every clip on the card whether it may be cleared here or why not (`not_copied`, `copy_failed`, `unreadable`, `verified_on_other_device`). Then, for each eligible clip, the registry must hold it, from the very volume in the computer, with a local copy the size it was verified at. The server alone is not trusted: a card whose copies were verified on another computer is never cleared here.
+- *All checks before any file goes.* If one eligible clip fails a check, nothing is deleted: a card is cleared whole or not at all this time. The person is told which clip and why.
+- *Asked again just before deleting.* Each file is sized and timed against what was found at discovery, and its copy against its verified size, in the moment before it is deleted. A file that changed on the card is kept with that reason.
+- *File by file.* The clip and the sidecars the registry says were copied with it; nothing else. Folders stay, empty or not. A sidecar that cannot be deleted is said as kept beside its clip; the clip itself is gone.
+- *Already gone is gone.* A file no longer on the card is reported deleted, not kept, so that the server and the agent agree that the card has one file fewer.
+- *The switch.* `policies.clear_card_enabled`, from the device config; off means the agent does not ask at all.
+- *The report.* `POST …/cleared` joins the session's ordered line (section 5), so a server that went after giving its word still hears exactly what went.
+- *Channels.* `card:release-check` and `card:clear`, with `card:clear-progress` per file and `card:cleared` at the end. "You can now remove SD-014." is the window's to say (2.9), when nothing was kept.
+- *Not yet.* No real card has been cleared: the tests work on folders of their own, and 2.7 is where a card is.
+
 ## 7. Tagging workspace
 
 ### 7.1 Layout
@@ -270,6 +283,8 @@ Each new channel is added to the allowlist in `src/preload.ts`:
 `onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:list`, `cards:seen`, `cards:register`, `cards:relink`, `cards:lost`, `ingest:plan`, `ingest:status`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
 Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card:gone`, `card:named`, `card:relinked`, `card:unreadable`, `ingest:progress`, `ingest:file-verified`, `ingest:file-failed`, `ingest:paused`, `ingest:resumed`, `ingest:finished`, `ingest:cancelled`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
 
+As implemented (2.5): `card:release-check` (`{ mountPoint }`) answers whether the card may be cleared here, with the files or with what blocks it; `card:clear` (`{ mountPoint }`) asks everything again, deletes, and answers what went and what was kept; `card:clear-progress` comes once per file and `card:cleared` at the end. The shapes are `ClearCheck`, `ClearResult` in `core/ingest/clear.ts`.
+
 As implemented (2.4): `ingest:plan` answers what copying the card would be (clips, bytes, unreadable, folders skipped, and an estimate once the card's speed is known) without asking the server; `ingest:status` answers the session under way or the last one, which is how the window after a restart learns that a copy waits for its card. Every `ingest:*` event carries the session's view (`IngestView` in `core/ingest/session.ts`); `ingest:file-verified` and `ingest:file-failed` carry the clip.
 
 ## 12. Local data
@@ -278,7 +293,7 @@ As implemented (2.4): `ingest:plan` answers what copying the card would be (clip
 |---|---|---|
 | Server address, certificate pin, working folder, login item | `electron-store` config | Plain settings |
 | Tokens | `safeStorage` | Encrypted by the operating system |
-| Clip registry | One JSON file in the user data folder, written atomically | About 200 bytes per clip. Revisit only above 5,000 clips per device |
+| Clip registry | `clips.json` in the user data folder, written atomically (`core/ingest/registry.ts`) | About 200 bytes per clip. Revisit only above 5,000 clips per device. Written by the session as a clip is verified; a clip stays in it after it is cleared from its card (2.5) |
 | Drafts | Same mechanism | Cleared per clip after save |
 | Durable report queue | `offlineQueue.ts` | Replayed in order on reconnect |
 | Open copy session | `ingest-session.json` in the user data folder, written atomically | One at a time; kept until the server has the session's last word |
