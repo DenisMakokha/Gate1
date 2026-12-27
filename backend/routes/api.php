@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ActivityFeedController;
 use App\Http\Controllers\Api\AgentController;
 use App\Http\Controllers\Api\Agent\DeviceController;
+use App\Http\Controllers\Api\Agent\CardController;
 use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
@@ -176,6 +177,13 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::middleware('agent.device')->group(function () {
             Route::get('/device/config', [DeviceController::class, 'config']);
             Route::post('/device/heartbeat', [DeviceController::class, 'heartbeat']);
+
+            // Cards and their custody (docs/upgrade/03-api.md, section 3)
+            Route::post('/cards/seen', [CardController::class, 'seen']);
+            Route::post('/cards', [CardController::class, 'register']);
+            Route::post('/cards/{card}/relink', [CardController::class, 'relink']);
+            Route::post('/cards/{card}/custody', [CardController::class, 'custody']);
+            Route::post('/cards/{card}/quarantine', [CardController::class, 'quarantine']);
         });
     });
 
