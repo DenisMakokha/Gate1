@@ -2,8 +2,8 @@ import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, type IpcMainInvok
 import os from 'os';
 import path from 'path';
 import { existsSync, promises as fs } from 'fs';
-import { APP_NAME, DEFAULT_API_URL } from './core/constants';
-import { LEGACY_SERVER_URL, apiUrlFor, settleServerUrl } from './core/config/serverConfig';
+import { APP_NAME } from './core/constants';
+import { apiUrlFor, settleServerUrl } from './core/config/serverConfig';
 import { pinnedAgent } from './core/config/certificatePin';
 import { applyStartAtLogin } from './core/device/autoStart';
 import { claimSingleInstance } from './core/device/singleInstance';
@@ -187,11 +187,11 @@ function registerOnboardingIpc() {
   });
 }
 
-/** The server's API as this install has it: the address set, else the cloud as before. */
-function currentApiUrl(): string {
+/** The server's API as this install has it, or null until a server is chosen: nothing is sent before that. */
+function currentApiUrl(): string | null {
   const set = store.get('config')?.serverUrl;
 
-  return set ? apiUrlFor(set) : DEFAULT_API_URL;
+  return set ? apiUrlFor(set) : null;
 }
 let lastTrayStatusLabel: string | null = null;
 
@@ -1004,7 +1004,7 @@ async function initCore() {
   const settings = store.get('config');
   const pin = settings.certificate;
 
-  api = new ApiClient(apiUrlFor(settings.serverUrl ?? LEGACY_SERVER_URL), undefined, pin ? { httpsAgent: pinnedAgent(pin.caPem) } : {});
+  api = new ApiClient(settings.serverUrl ? apiUrlFor(settings.serverUrl) : null, undefined, pin ? { httpsAgent: pinnedAgent(pin.caPem) } : {});
 
   // The sign-in token is replaced before it runs out, and once more when the
   // server refuses it, so that a session in progress never stops syncing.

@@ -26,9 +26,10 @@ export class ApiClient {
    */
   renewToken: (() => Promise<boolean>) | null = null;
 
-  constructor(private baseUrl: string, adapter?: AxiosAdapter, options: { httpsAgent?: Agent } = {}) {
+  /** `baseUrl` is null until a server is chosen (the first run): such a client sends nothing anywhere. */
+  constructor(private baseUrl: string | null, adapter?: AxiosAdapter, options: { httpsAgent?: Agent } = {}) {
     this.client = axios.create({
-      baseURL: baseUrl,
+      baseURL: baseUrl ?? undefined,
       timeout: 30000,
       headers: { 'Content-Type': 'application/json' },
       ...(adapter ? { adapter } : {}),
@@ -36,6 +37,12 @@ export class ApiClient {
       ...(options.httpsAgent ? { httpsAgent: options.httpsAgent } : {}),
     });
 
+    // There is no address in the agent to fall back to: a call made before a server is chosen fails here
+    this.client.interceptors.request.use((config) => {
+      if (!this.baseUrl && !/^https?:\/\//i.test(String(config.url ?? ''))) throw new Error('No server has been chosen for this install.');
+
+      return config;
+    });
     this.client.interceptors.response.use(undefined, (error) => this.retryWithRenewedToken(error));
   }
 

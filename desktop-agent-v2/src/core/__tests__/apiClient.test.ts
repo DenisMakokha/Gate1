@@ -121,3 +121,17 @@ describe('ApiClient renewing a refused token', () => {
     expect(calls).toEqual([{ url: '/auth/refresh', authorization: 'Bearer old' }]);
   });
 });
+
+describe('ApiClient before a server is chosen', () => {
+  it('sends nothing anywhere: there is no address in the agent to fall back to', async () => {
+    const { adapter, calls } = server(() => ({ status: 200, data: { online: true } }));
+    const client = new ApiClient(null, adapter);
+
+    await expect(client.request({ method: 'GET', url: '/agent/device/config' })).rejects.toThrow('No server has been chosen for this install.');
+    expect(calls).toEqual([]);
+
+    client.setServer('https://gate1.local/api');
+    await client.ping();
+    expect(calls.map((call) => call.url)).toEqual(['/health']);
+  });
+});

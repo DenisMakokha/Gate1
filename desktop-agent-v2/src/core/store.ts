@@ -1,5 +1,4 @@
 import Store from 'electron-store';
-import { DEFAULT_API_URL } from './constants';
 import type { CertificatePin } from './config/serverConfig';
 
 export type BoundBackupDrive = {
@@ -10,14 +9,14 @@ export type BoundBackupDrive = {
 };
 
 export type Gate1Config = {
-  apiUrl: string;
+  /** The API address as the earlier agent stored it, before the address became a setting. Only an install that was at work then has it (core/config/serverConfig.ts) */
+  apiUrl?: string;
   /** The server's address, once it became a setting (core/config/serverConfig.ts) */
   serverUrl?: string;
   /** The authority the person trusted for that server */
   certificate?: CertificatePin;
   /** Where copies land (04, section 3, the fourth screen) */
   workingRoot?: string;
-  updateUrl?: string;
   autoStart?: boolean;
   minimizeToTray?: boolean;
   watchedFolders?: string[];
@@ -52,8 +51,6 @@ export const store = new Store<Gate1LocalState>({
   name: 'gate1-agent-v2',
   defaults: {
     config: {
-      apiUrl: DEFAULT_API_URL,
-      updateUrl: DEFAULT_API_URL,
       autoStart: true,
       minimizeToTray: true,
       watchedFolders: [],
