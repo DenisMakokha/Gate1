@@ -23,6 +23,7 @@ import {
 } from './core/device/onboarding';
 import type { DeviceDescription, Enrolment } from './core/device/enrolment';
 import { DriveWatcher, listDrives, type Drive } from './core/drives';
+import { Cards, type Present as PresentCard } from './core/cards';
 import type { Run } from './core/device/workingFolder';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -92,6 +93,23 @@ const isTheOne = claimSingleInstance(app, () => {
 /** What this install has told the window about itself, for the first run (core/device/onboarding.ts). */
 /** Runs a command of the system and answers what it wrote */
 const runCommand: Run = async (command, args) => (await promisify(execFile)(command, args)).stdout;
+
+/** A card's move is written to the audit log and told to the window */
+function tellOfCard(action: string, here: PresentCard, event: string): void {
+  audit.info(action, { mountPoint: here.drive.mountPoint, label: here.sighting.label, cardId: here.card?.id ?? null, answer: here.answer.status });
+  mainWindow?.webContents?.send(event, here);
+}
+
+/** Whether two paths name the same place, as a system writes it either way */
+function samePlace(a: string, b: string): boolean {
+  const fold = (value: string) => {
+    const plain = process.platform === 'win32' ? value.toLowerCase() : value;
+
+    return plain.replace(/[\\/]+$/, '').replace(/\\/g, '/');
+  };
+
+  return fold(a) === fold(b);
+}
 
 /** The mounted volumes of this computer, with their room (core/drives) */
 function drivesOfThisComputer() {
@@ -679,6 +697,8 @@ async function checkWritableDir(dirPath: string): Promise<{ exists: boolean; wri
 let sdDetector: SdDetectorWin | null = null;
 /** What is plugged in, on every system (core/drives) */
 let driveWatcher: DriveWatcher | null = null;
+/** Which of them are camera cards, as the server knows them (core/cards) */
+let cards: Cards | null = null;
 let sdSessionEngine: SdSessionEngine | null = null;
 let snapshotEngine: SnapshotEngine | null = null;
 
@@ -2792,6 +2812,26 @@ async function initCore() {
     });
     driveWatcher.start();
 
+    // Camera cards among them (core/cards): asked about as they come, and told of
+    cards = new Cards({
+      api,
+      // A drive registered for backup is never a card (04, section 4)
+      isBackupDrive: (drive) => (store.get('config')?.boundBackupDrives ?? []).some((bound) => samePlace(bound.drivePath, drive.mountPoint)),
+      onError: (error) => audit.warn('cards.error', { reason: (error as Error)?.message ?? 'unknown' }),
+    });
+    cards.attach(driveWatcher);
+    cards.on('seen', (here: PresentCard) => tellOfCard('card.seen', here, 'card:seen'));
+    cards.on('gone', (here: PresentCard) => tellOfCard('card.gone', here, 'card:gone'));
+    cards.on('named', (here: PresentCard) => tellOfCard('card.named', here, 'card:named'));
+    cards.on('relinked', (here: PresentCard) => tellOfCard('card.relinked', here, 'card:relinked'));
+    cards.on('unreadable', (here: { drive: Drive; card: { id: number; label: string }; said: boolean }) => {
+      audit.warn('card.unreadable', { cardId: here.card.id, label: here.card.label, mountPoint: here.drive.mountPoint, said: here.said });
+      mainWindow?.webContents?.send('card:unreadable', here);
+    });
+    cards.on('unsaid', (here: { card: { id: number; label: string }; type: string }) => {
+      audit.warn('card.custody_unsaid', { cardId: here.card.id, label: here.card.label, type: here.type });
+    });
+
     sdDetector.on('scan-debug', (data: { drive: string; reason: string }) => {
       audit.info('sd.scan_skip', data);
     });
@@ -3837,6 +3877,17 @@ function registerIpc() {
 
   // The mounted volumes of this computer, by its system (core/drives)
   ipcMain.handle('drives:list', () => drivesOfThisComputer());
+
+  // Cards (core/cards): the window names one the person confirmed, joins a label to its new
+  // volume on their word, says one is lost, or asks about a volume itself
+  ipcMain.handle('cards:list', () => cards?.all() ?? []);
+  ipcMain.handle('cards:seen', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => {
+    const drive = driveWatcher?.mounted().find((at) => at.mountPoint === mountPoint);
+    return drive && cards ? cards.ask(mountPoint, drive) : null;
+  });
+  ipcMain.handle('cards:register', async (_evt: IpcMainInvokeEvent, { mountPoint, label, cameraNumber }: { mountPoint: string; label: string; cameraNumber?: number | null }) => cards?.name(mountPoint, label, cameraNumber) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });
+  ipcMain.handle('cards:relink', async (_evt: IpcMainInvokeEvent, { mountPoint }: { mountPoint: string }) => cards?.relink(mountPoint) ?? { ok: false, reason: 'refused', message: 'No card was seen.' });
+  ipcMain.handle('cards:lost', async (_evt: IpcMainInvokeEvent, { mountPoint, note }: { mountPoint: string; note?: string }) => cards?.lost(mountPoint, note) ?? false);
 
   ipcMain.handle('snapshot:get', async (_evt: IpcMainInvokeEvent, { sessionId }: { sessionId: string }) => {
     if (!snapshotEngine) return null;

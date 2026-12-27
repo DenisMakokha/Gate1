@@ -18,6 +18,19 @@ declare global {
         onAdded: (handler: (drive: any) => void) => () => void;
         onRemoved: (handler: (drive: any) => void) => () => void;
       };
+      /** Camera cards (core/cards); the shapes are the module's own */
+      cards?: {
+        list: () => Promise<any[]>;
+        seen: (payload: { mountPoint: string }) => Promise<any>;
+        register: (payload: { mountPoint: string; label: string; cameraNumber?: number | null }) => Promise<any>;
+        relink: (payload: { mountPoint: string }) => Promise<any>;
+        lost: (payload: { mountPoint: string; note?: string }) => Promise<any>;
+        onSeen: (handler: (card: any) => void) => () => void;
+        onGone: (handler: (card: any) => void) => () => void;
+        onNamed: (handler: (card: any) => void) => () => void;
+        onRelinked: (handler: (card: any) => void) => () => void;
+        onUnreadable: (handler: (card: any) => void) => () => void;
+      };
       /** The first run (core/device/onboarding.ts); the shapes are the module's own */
       onboarding?: {
         defaults: () => Promise<import('./onboarding/types').Defaults>;

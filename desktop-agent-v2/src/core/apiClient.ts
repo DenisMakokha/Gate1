@@ -212,6 +212,32 @@ export class ApiClient {
     return res.data;
   }
 
+  /* Cards and their custody (03, section 3). The refusals are read by core/cards/registry.ts. */
+  async cardSeen(sighting: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post('/agent/cards/seen', sighting);
+    return res.data;
+  }
+
+  async cardRegister(payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post('/agent/cards', payload);
+    return res.data;
+  }
+
+  async cardRelink(cardId: number, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/cards/${cardId}/relink`, payload);
+    return res.data;
+  }
+
+  async cardCustody(cardId: number, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/cards/${cardId}/custody`, payload);
+    return res.data;
+  }
+
+  async cardQuarantine(cardId: number, payload: Record<string, unknown>): Promise<any> {
+    const res = await this.client.post(`/agent/cards/${cardId}/quarantine`, payload);
+    return res.data;
+  }
+
   async request(params: {
     method: 'POST' | 'PUT' | 'PATCH' | 'GET';
     url: string;
