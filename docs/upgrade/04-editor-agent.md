@@ -134,6 +134,21 @@ card inserted → list media files → popup with count, size and estimate
 | App closed during copy | On restart the open session is found in the clip registry, `.part` files are swept, and the editor is asked to reinsert the card |
 | Server unreachable | Copy and verify continue locally. Reports wait in the durable queue. Clearing waits for the server's release check, because the server must confirm too |
 
+**What was decided while implementing (2.4).** `core/ingest` holds it: `listFiles` (what is on a card), `engine` (the copy), `freeSpace`, `sweep`, `reports` (the line), `runner` and `worker` (the thread), `session` (the session).
+
+- *Where copies land.* `<working folder>/<meeting code>/<card label>/<path on the card>`, so a card's tree is kept as the camera wrote it and a second card of the same meeting sits beside it. The code comes with the session's answer from the server, never from a guess.
+- *One session at a time.* A second card waits. A session that is begun is kept in `ingest-session.json` until the server has its last word, so that a restart finds it: a copy that was being made waits for its card (the person is asked to put it back in), and goes on by itself when the card is in.
+- *Reports in order, apart.* The shared offline queue goes on past an item the server did not take, which would let `finish` overtake a `copied` and close a session with a clip unsaid. Sessions have their own line (`ingest-reports.json`): the first report still waiting is sent and nothing passes it. A report the server will never take (4xx, and 403 too) is dropped, and the session hears it: a `pause` or `resume` refused because the server closed the session ends it here as well.
+- *The card going.* The drives module says it within two seconds; the engine often finds out first, with a read that finds no file. Both pause the session the same way, and a failure whose only fault is a file that vanished is not held against the file. What is in hand loses its `.part`; nothing more is begun.
+- *Coming back.* The session resumes by itself with the files that remain. Before it reads, each remaining file is sized again: one that is not the size it was when the copy began (shot over while the card was away) is said `copy_failed`, not copied wrong. The disk is asked for room again for what remains; without it, the copy waits and says the numbers.
+- *Sidecars.* A sidecar that fails does not fail its clip: the clip's footage is safe and is said copied, the sidecar is kept in the session's record as not brought in, so that clearing (2.5) deletes only what was copied.
+- *Brought in before.* A clip the server marks `already_copied` is not read again and counts as verified.
+- *The speed of a card.* After a copy of at least 64 MB the measured rate is kept for that card's volume id (`copy-rates.json`), and the next `ingest:plan` estimates from it. The first time there is no estimate, and the window says so rather than guessing.
+- *The person's words.* Start (`ingest:start`), wait (`ingest:pause`), go on (`ingest:resume`) and stop (`ingest:cancel`). Stopping cancels the session on the server (`POST …/cancel`, written with this slice); what was verified stays verified.
+- *Room.* Asked before the session starts and again before a resume, with a margin of 2 GB for what the computer writes meanwhile.
+- *The thread.* The copy runs in a worker thread started from `core/ingest/worker.js`; the session listens for every block, file begun and file done, and stops it with a message.
+- *Not yet.* The popup that asks "Copy all" and the progress screen are 2.9; until then the channels exist and nothing in the window calls them. The old loops still take their snapshot of a card as it comes, beside the new session.
+
 ## 6. Clearing the card
 
 The card is offered for clearing as soon as its local copies are verified; nothing waits for the NAS.
@@ -252,8 +267,10 @@ Badge per clip: not queued (dash) · queued with position · uploading with perc
 
 Each new channel is added to the allowlist in `src/preload.ts`:
 
-`onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:list`, `cards:seen`, `cards:register`, `cards:relink`, `cards:lost`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
-Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card:gone`, `card:named`, `card:relinked`, `card:unreadable`, `ingest:progress`, `ingest:file-verified`, `ingest:finished`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
+`onboarding:defaults`, `onboarding:check-server`, `onboarding:trust-server`, `onboarding:sign-in`, `onboarding:choose-folder`, `onboarding:inspect-folder`, `onboarding:create-folder`, `onboarding:enrol`, `onboarding:approval`, `drives:list`, `cards:list`, `cards:seen`, `cards:register`, `cards:relink`, `cards:lost`, `ingest:plan`, `ingest:status`, `ingest:start`, `ingest:pause`, `ingest:resume`, `ingest:cancel`, `card:release-check`, `card:clear`, `tagging:list`, `tagging:get`, `tagging:save`, `tagging:discard`, `tagging:undiscard`, `tagging:open-external`, `sync:status`, `sync:retry`, `sync:pause`, `sync:resume`.
+Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card:gone`, `card:named`, `card:relinked`, `card:unreadable`, `ingest:progress`, `ingest:file-verified`, `ingest:file-failed`, `ingest:paused`, `ingest:resumed`, `ingest:finished`, `ingest:cancelled`, `card:cleared`, `sync:progress`, `clip:deleted-by-user`, `config:changed`.
+
+As implemented (2.4): `ingest:plan` answers what copying the card would be (clips, bytes, unreadable, folders skipped, and an estimate once the card's speed is known) without asking the server; `ingest:status` answers the session under way or the last one, which is how the window after a restart learns that a copy waits for its card. Every `ingest:*` event carries the session's view (`IngestView` in `core/ingest/session.ts`); `ingest:file-verified` and `ingest:file-failed` carry the clip.
 
 ## 12. Local data
 
@@ -264,6 +281,9 @@ Events from main to renderer: `drive:added`, `drive:removed`, `card:seen`, `card
 | Clip registry | One JSON file in the user data folder, written atomically | About 200 bytes per clip. Revisit only above 5,000 clips per device |
 | Drafts | Same mechanism | Cleared per clip after save |
 | Durable report queue | `offlineQueue.ts` | Replayed in order on reconnect |
+| Open copy session | `ingest-session.json` in the user data folder, written atomically | One at a time; kept until the server has the session's last word |
+| A session's reports, in order | `ingest-reports.json`, same folder | The first waiting is sent and nothing passes it (2.4) |
+| Measured speed of a card | `copy-rates.json`, same folder | By volume id; from a copy of 64 MB or more |
 | Local audit log | `auditLogger.ts` | Kept |
 
 ## 13. Packaging and platform work

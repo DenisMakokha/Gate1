@@ -120,6 +120,7 @@ A `received` event is written when a known card is seen with no open session on 
 | POST | `/agent/ingest-sessions` | Start a session for a card; create clip records |
 | POST | `/agent/ingest-sessions/{session}/progress` | Bytes and file counts (agent throttles to one call per 2 s) |
 | POST | `/agent/ingest-sessions/{session}/pause` · `/resume` | Card removed and reinserted |
+| POST | `/agent/ingest-sessions/{session}/cancel` | The person stopped the copy |
 | POST | `/agent/clips/{media}/copied` | **Dual confirmation**: the server accepts a verified local copy |
 | POST | `/agent/ingest-sessions/{session}/finish` | Close the session; set the card's status |
 | GET | `/agent/cards/{card}/release-check` | Which files are safe to clear, and why the rest are not |
@@ -149,6 +150,16 @@ Rules: the clip must belong to a session of this device; size must equal the dis
 Request: `{ "state": "completed", "files_verified": 10, "files_failed": 0, "files_unreadable": 0, "failed": [] }`
 Response: `{ "session": { "state": "completed" }, "card": { "id": 31, "card_status": "copied" } }`
 Rules: `state` is `completed` only when `files_failed` and `files_unreadable` are both zero; otherwise the server records `partial` and leaves the card `copying`, with the failed clips listed as exceptions. A `completed` session writes a `copy_completed` custody event. **The server does not decide that the card is clearable here**; that is the release check below.
+
+**As implemented (2.4).** A file's `path` is its path on the card from its root, with forward slashes (`DCIM/100MEDIA/FILE0001.MP4`), the same in every session: that is how a file this computer brought in before is recognised. A file the card would not size is sent too, with `size: 0` and `mtime: 0`, so that the server has a record of every clip found; it is said `unreadable` at the end and never read. The `201` answer also carries the meeting: `event: { id, code, name }`; the computer keeps its copies under `<working folder>/<code>/<card label>/<path>`. `start` refuses `404 card_not_found`, `409 session_open` (a session of this card is active or paused: it is resumed, not started again) and `409 no_active_event`.
+
+`progress` moves the clip named in `current_media_id` to `copying` and writes the counters it is given; a call the server never hears is not missed, the next says the same. `copied` refuses `404 clip_not_found`, `403 not_your_clip` (the clip belongs to another computer's session), `409 session_not_active` and `422 size_mismatch`; said twice, it is `200` again and the counters move once. `pause`, `resume`, `finish` and `cancel` refuse `403 not_your_session` and, once the session is over, `409 session_closed`.
+
+`finish` takes `state` (which the server reads but does not trust) and `failed: [ { media_id, reason: copy_failed | unreadable, error } ]`; the counters are not taken from the computer, they are counted from the clips. The session is `completed` only when every clip of it is `local_verified`; otherwise `partial`, and the card stays `copying`. A `completed` session is the only one that leaves the card `copied`.
+
+`cancel` takes nothing. The session becomes `cancelled`, a `copy_cancelled` custody event is written (with the clips verified so far and the note "Stopped by the editor"), the clip that was in hand goes back to `discovered`, and the card is `received` again, so it can be copied another time. What was verified stays verified. A session that was not started by this computer cannot be cancelled by it.
+
+`release-check` and `cleared` are written with 2.5.
 
 ### `GET /agent/cards/{card}/release-check`
 The agent calls this immediately before showing the clear prompt and again immediately before deleting, so a card whose copies were verified on another device cannot be cleared here.
