@@ -796,6 +796,9 @@ async function tick(): Promise<void> {
     // What is still waiting for this editor, so that Today's number is never half a minute old
     void tagging?.list();
 
+    // Copies named here whose telling did not arrive, or whose name is not so yet (3.3)
+    void tagging?.settle();
+
     // Whether the person is at work, for the dashboard's list of who is online: the call of the
     // earlier agent, kept until that list is rebuilt (Phase 5)
     try {
@@ -1236,6 +1239,7 @@ async function initCore() {
     // The form is part of what the server tells this device (02, section 3), so a change reaches here within half a minute
     form: () => readForm(deviceConfig.get()?.tag_form),
     eventId: () => deviceConfig.meeting()?.id ?? null,
+    issues: issueEngine ?? undefined,
   });
 
   ingest = new Ingest({

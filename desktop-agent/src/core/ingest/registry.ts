@@ -38,6 +38,12 @@ export type HeldTag = {
   displayFilename?: string;
   /** The values of the last save, as this computer sent them: what the form shows when the server is away */
   values?: Record<string, unknown>;
+  /**
+   * Whether the server was told where the copy is now that it carries the clip's name. Not there
+   * until a rename was reported; false from one whose telling did not arrive, until the rename
+   * work says it (core/tagging/queue.ts, `settle`).
+   */
+  reported?: boolean;
   atIso: string;
 };
 

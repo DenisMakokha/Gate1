@@ -1,3 +1,5 @@
+import { promises as fs } from 'fs';
+import path from 'path';
 import type { ClipRegistry, HeldClip, HeldSidecar } from '../ingest/registry';
 import { Drafts } from './drafts';
 import { renameClip } from './rename';
@@ -81,10 +83,18 @@ export type TaggingApi = {
   renamed: (mediaId: string, payload: { filename: string; local_path: string }) => Promise<unknown>;
 };
 
+/** What a person has to look at (core/issueEngine): the rename work keeps one issue per clip and trouble */
+export type TaggingIssues = {
+  list(): Array<{ code: string; acknowledged: boolean; data?: unknown }>;
+  add(issue: { severity: 'info' | 'warning' | 'error'; code: string; message: string; data?: unknown }): Promise<unknown>;
+};
+
 export type TaggingDeps = {
   registry: ClipRegistry;
   drafts: Drafts;
   api: TaggingApi;
+  /** Where what a person has to look at is kept; without it, a trouble is only logged */
+  issues?: TaggingIssues;
   /** The form as the server last told it to this device */
   form: () => TagForm;
   /** The meeting in progress, by its number, when there is one */
@@ -245,9 +255,11 @@ export class Tagging {
     const asTheyWere = held?.sidecars ?? before?.sidecars ?? [];
     let localPath = from;
     let sidecars = asTheyWere;
-    // A copy this computer does not hold has no name to take here
+    // A copy this computer does not hold has no name to take here, and nothing to tell
     let renamed: 'yes' | 'already' | 'no' = from ? 'no' : 'already';
     let renameProblem: string | undefined;
+    // Whether the server knows where the copy is now; when it does not, the rename work says it again (3.3)
+    let reported = !from;
 
     if (from) {
       const result = await renameClip(from, answer.display_filename, asTheyWere);
@@ -256,12 +268,7 @@ export class Tagging {
         renamed = result.changed ? 'yes' : 'already';
         localPath = result.path;
         sidecars = result.sidecars;
-
-        try {
-          await this.deps.api.renamed(mediaId, { filename: answer.display_filename, local_path: result.path });
-        } catch {
-          // The server knows the clip by its name; where the copy is now is said again by the rename work (3.3)
-        }
+        reported = (await this.tellRename(mediaId, answer.display_filename, result.path)).told;
       } else {
         renameProblem = result.message;
       }
@@ -273,7 +280,7 @@ export class Tagging {
       await this.deps.registry.patch(mediaId, {
         localPath: localPath ?? held.localPath,
         sidecars,
-        tag: { status: 'tagged', revision: answer.revision, displayFilename: answer.display_filename, values, atIso },
+        tag: { status: 'tagged', revision: answer.revision, displayFilename: answer.display_filename, values, reported, atIso },
       });
     }
 
@@ -294,6 +301,111 @@ export class Tagging {
     this.replace(clip);
 
     return renameProblem ? { ok: true, clip: { ...clip }, renamed, renameProblem } : { ok: true, clip: { ...clip }, renamed };
+  }
+
+  /**
+   * Tells the server where the copy is now. The server's word stands: when it says the clip has
+   * another name, that name is the clip's here, and the copy takes it. A server that will not
+   * hear of the copy (it holds none, the clip is another's, the meeting is closed) is answered
+   * as told: there is nothing more to say.
+   */
+  private async tellRename(mediaId: string, filename: string, localPath: string): Promise<{ told: boolean; expected?: string }> {
+    try {
+      await this.deps.api.renamed(mediaId, { filename, local_path: localPath });
+
+      return { told: true };
+    } catch (error) {
+      const refused = refusal(error);
+
+      if (!refused) return { told: false };
+      if (refused.status === 409 && refused.body.error === 'filename_mismatch') return { told: false, expected: typeof refused.body.expected === 'string' ? refused.body.expected : undefined };
+
+      return { told: true };
+    }
+  }
+
+  /**
+   * The rename work (3.3): for every copy this computer named and could not tell the server of,
+   * the name is made so if it is not (a file the computer would not rename, a player having it
+   * open), and the telling is tried again. The server's word stands for the name. What a person
+   * has to look at is kept as one issue per clip and trouble; the work goes on asking meanwhile.
+   */
+  async settle(): Promise<{ settled: number; owed: number }> {
+    const owed = (await this.deps.registry.all()).filter((here) => here.tag?.status === 'tagged' && here.tag.reported === false);
+    let settled = 0;
+
+    for (const here of owed) {
+      if (await this.settleOne(here)) settled += 1;
+    }
+
+    return { settled, owed: owed.length - settled };
+  }
+
+  private async settleOne(here: HeldClip): Promise<boolean> {
+    const tag = here.tag!;
+
+    if (!tag.displayFilename) {
+      // Nothing was named: nothing to say
+      await this.deps.registry.patch(here.mediaId, { tag: { ...tag, reported: true } });
+
+      return true;
+    }
+
+    let localPath = here.localPath;
+    let sidecars = here.sidecars;
+    let displayName = tag.displayFilename;
+
+    // The copy is gone, named so or not: nothing left to name, and a person should know
+    if (!(await fs.stat(localPath).then((found) => found.isFile(), () => false))) {
+      await this.trouble('error', 'RENAME_COPY_MISSING', 'The file is not on this computer any more. The clip was named ' + displayName + ' here.', here, displayName);
+      await this.deps.registry.patch(here.mediaId, { tag: { ...tag, reported: true } });
+
+      return true;
+    }
+
+    // At most twice: the server may name the clip otherwise, and then the copy takes that name
+    for (let round = 0; round < 2; round += 1) {
+      const renamed = await renameClip(localPath, displayName, sidecars);
+
+      if (!renamed.ok) {
+        if (renamed.reason === 'taken') {
+          await this.trouble('warning', 'RENAME_NAME_TAKEN', `${renamed.message} The clip keeps the name ${path.basename(localPath)}; rename or move the other file, and this one takes its name.`, here, displayName);
+        }
+
+        // Taken or refused: the work goes on asking, and nothing is told until the name is so
+        return false;
+      }
+
+      localPath = renamed.path;
+      sidecars = renamed.sidecars;
+
+      const telling = await this.tellRename(here.mediaId, displayName, localPath);
+
+      if (telling.expected && telling.expected !== displayName) {
+        displayName = telling.expected;
+        await this.deps.registry.patch(here.mediaId, { localPath, sidecars, tag: { ...tag, displayFilename: displayName, reported: false } });
+
+        continue;
+      }
+
+      await this.deps.registry.patch(here.mediaId, { localPath, sidecars, tag: { ...tag, displayFilename: displayName, reported: telling.told } });
+
+      return telling.told;
+    }
+
+    await this.deps.registry.patch(here.mediaId, { localPath, sidecars, tag: { ...tag, displayFilename: displayName, reported: false } });
+
+    return false;
+  }
+
+  /** One issue per clip and trouble: a trouble already waiting is not said again every half minute */
+  private async trouble(severity: 'warning' | 'error', code: string, message: string, here: HeldClip, displayName: string): Promise<void> {
+    const issues = this.deps.issues;
+
+    if (!issues) return;
+    if (issues.list().some((issue) => issue.code === code && !issue.acknowledged && (issue.data as { mediaId?: string } | undefined)?.mediaId === here.mediaId)) return;
+
+    await issues.add({ severity, code, message, data: { mediaId: here.mediaId, clipTag: here.name, localPath: here.localPath, displayName } });
   }
 
   /** Sets the clip aside with a reason from the list: the file stays on this computer and is never uploaded. */

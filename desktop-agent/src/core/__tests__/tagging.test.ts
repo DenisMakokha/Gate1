@@ -48,7 +48,7 @@ function told(over: Partial<ServerClip> = {}): ServerClip {
 }
 
 /** A server that answers from a script, and keeps what it was asked */
-function server(script: { list?: ServerClip[] | Error; tag?: Record<string, unknown> | Error; discard?: Record<string, unknown> | Error; undiscard?: Record<string, unknown> | Error } = {}) {
+function server(script: { list?: ServerClip[] | Error; tag?: Record<string, unknown> | Error; discard?: Record<string, unknown> | Error; undiscard?: Record<string, unknown> | Error; renamed?: Record<string, unknown> | Error | Array<Record<string, unknown> | Error> } = {}) {
   const calls: Array<{ call: string; args: unknown }> = [];
   const answer = <T>(name: string, what: T | Error | undefined, fallback: T) => {
     if (what instanceof Error) throw what;
@@ -61,20 +61,41 @@ function server(script: { list?: ServerClip[] | Error; tag?: Record<string, unkn
     tag: async (mediaId, payload) => { calls.push({ call: 'tag', args: [mediaId, payload] }); return answer('tag', script.tag, { revision: 2, display_filename: NAME }); },
     discard: async (mediaId, payload) => { calls.push({ call: 'discard', args: [mediaId, payload] }); return answer('discard', script.discard, { tag_status: 'discarded' }); },
     undiscard: async (mediaId) => { calls.push({ call: 'undiscard', args: [mediaId] }); return answer('undiscard', script.undiscard, { tag_status: 'pending' }); },
-    renamed: async (mediaId, payload) => { calls.push({ call: 'renamed', args: [mediaId, payload] }); return { filename: (payload as { filename: string }).filename }; },
+    renamed: async (mediaId, payload) => {
+      calls.push({ call: 'renamed', args: [mediaId, payload] });
+
+      // A script with more than one answer gives them in turn, the last one ever after
+      const what = Array.isArray(script.renamed) ? (script.renamed[Math.min(asked(calls, 'renamed').length - 1, script.renamed.length - 1)] ?? {}) : script.renamed;
+
+      if (what instanceof Error) throw what;
+
+      return { ...(what as Record<string, unknown> | undefined), filename: (payload as { filename: string }).filename };
+    },
   };
 
-  return { api, calls, asked: (name: string) => calls.filter((here) => here.call === name) };
+  return { api, calls, asked: (name: string) => asked(calls, name) };
 }
 
-async function setup(folder: string, api: TaggingApi, clips: HeldClip[] = [held(folder)]) {
+const asked = (calls: Array<{ call: string }>, name: string) => calls.filter((here) => here.call === name);
+
+/** What a person has to look at, as the engine keeps it */
+function troubles() {
+  const kept: Array<{ code: string; acknowledged: boolean; data?: unknown }> = [];
+
+  return { kept, issues: { list: () => kept, add: async (issue: { code: string; acknowledged?: boolean; data?: unknown }) => { kept.push({ ...issue, acknowledged: false }); } } };
+}
+
+async function setup(folder: string, api: TaggingApi, clips: HeldClip[] = [held(folder)], issues?: ReturnType<typeof troubles>['issues']) {
   const registry = new ClipRegistry(path.join(folder, 'clips.json'));
+
+  // What a run before kept of its clips is there already
+  await registry.load();
 
   for (const clip of clips) await registry.put(clip);
 
   const drafts = new Drafts(path.join(folder, 'tagging-drafts.json'));
   let clock = 0;
-  const tagging = new Tagging({ registry, drafts, api, form: defaultForm, eventId: () => 7, now: () => `t${clock++}` });
+  const tagging = new Tagging({ registry, drafts, api, form: defaultForm, eventId: () => 7, now: () => `t${clock++}`, ...(issues ? { issues } : {}) });
 
   return { registry, drafts, tagging };
 }
@@ -268,7 +289,7 @@ describe('tagging the clips this computer holds', () => {
     expect(askedFirst('renamed')[0].args).toEqual(['MED-7F3A91C2', { filename: NAME, local_path: path.join(named, NAME) }]);
 
     const { api: second, asked: askedSecond } = server();
-    const { tagging: elsewhere } = await setup(named, second, []);
+    const { tagging: elsewhere } = await setup(await place(NAME), second, []);
 
     await elsewhere.list();
     expect(await elsewhere.save('MED-7F3A91C2', values, 1)).toMatchObject({ ok: true, renamed: 'no' });
@@ -381,5 +402,113 @@ describe('tagging the clips this computer holds', () => {
     await tagging.dropDraft('MED-7F3A91C2');
 
     expect((await tagging.open('MED-7F3A91C2'))).toMatchObject({ ok: true, draft: null, clip: { hasDraft: false, values: null } });
+  });
+});
+
+describe('the rename work (3.3): a telling that did not arrive is said again, and a name that is not so yet is made so', () => {
+  it('a telling that does not arrive is owed, and said on the next pass', async () => {
+    const folder = await place('C0001.MP4');
+    const away = server({ renamed: offline() });
+    const { tagging, registry } = await setup(folder, away.api);
+
+    await tagging.list();
+    expect(await tagging.save('MED-7F3A91C2', values, 1)).toMatchObject({ ok: true, renamed: 'yes' });
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ status: 'tagged', displayFilename: NAME, reported: false });
+
+    // The server is back: the work says where the copy is, and it is no longer owed
+    const back = server();
+    const { tagging: again, registry: same } = await setup(folder, back.api, []);
+
+    expect(await again.settle()).toEqual({ settled: 1, owed: 0 });
+    expect(back.asked('renamed').map((call) => call.args)).toEqual([['MED-7F3A91C2', { filename: NAME, local_path: path.join(folder, NAME) }]]);
+    expect((await same.get('MED-7F3A91C2'))!.tag).toMatchObject({ reported: true });
+    expect(await again.settle()).toEqual({ settled: 0, owed: 0 });
+  });
+
+  it('a name the computer would not give just then (a file being read) is made so on a later pass, and then told', async () => {
+    const folder = await place('C0001.MP4');
+    const { api, asked } = server();
+    const { tagging, registry } = await setup(folder, api);
+
+    await tagging.list();
+    await fs.chmod(folder, 0o555);
+
+    try {
+      expect(await tagging.save('MED-7F3A91C2', values, 1)).toMatchObject({ ok: true, renamed: 'no' });
+    } finally {
+      await fs.chmod(folder, 0o755);
+    }
+
+    expect(asked('renamed')).toHaveLength(0);
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ reported: false });
+
+    expect(await tagging.settle()).toEqual({ settled: 1, owed: 0 });
+    expect((await fs.readdir(folder)).includes(NAME)).toBe(true);
+    expect((await registry.get('MED-7F3A91C2'))!).toMatchObject({ localPath: path.join(folder, NAME), tag: { displayFilename: NAME, reported: true } });
+    expect(asked('renamed')).toHaveLength(1);
+  });
+
+  it('the server’s word stands for the name: told the clip has another, the copy takes that one', async () => {
+    const folder = await place('C0001.MP4');
+    const other = 'MARY_WANJIRU_34_ASTHMA_NAIROBI__7F3A91C2.mp4';
+    const { api, asked } = server({ renamed: [offline(), refuses(409, { error: 'filename_mismatch', expected: other }), {}] });
+    const { tagging, registry } = await setup(folder, api);
+
+    await tagging.list();
+    await tagging.save('MED-7F3A91C2', values, 1);
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ displayFilename: NAME, reported: false });
+
+    expect(await tagging.settle()).toEqual({ settled: 1, owed: 0 });
+    expect((await fs.readdir(folder)).sort()).toEqual([other, 'clips.json']);
+    expect((await registry.get('MED-7F3A91C2'))!).toMatchObject({ localPath: path.join(folder, other), tag: { displayFilename: other, reported: true } });
+    expect(asked('renamed').map((call) => (call.args[1] as { filename: string }).filename)).toEqual([NAME, NAME, other]);
+  });
+
+  it('a name another file has is an issue, once, and the work goes on asking until that file goes', async () => {
+    const folder = await place('C0001.MP4', NAME, 'C0001.JPG');
+    const { api, asked } = server();
+    const { kept, issues } = troubles();
+    const { tagging, registry } = await setup(folder, api, [held(folder)], issues);
+
+    await tagging.list();
+    expect(await tagging.save('MED-7F3A91C2', values, 1)).toMatchObject({ ok: true, renamed: 'no' });
+
+    expect(await tagging.settle()).toEqual({ settled: 0, owed: 1 });
+    expect(await tagging.settle()).toEqual({ settled: 0, owed: 1 });
+    expect(kept.map((issue) => issue.code)).toEqual(['RENAME_NAME_TAKEN']);
+    expect((kept[0].data as { mediaId: string }).mediaId).toBe('MED-7F3A91C2');
+    expect(asked('renamed')).toHaveLength(0);
+
+    // The other file goes: the copy takes its name, and the server is told
+    await fs.rename(path.join(folder, NAME), path.join(folder, 'elsewhere.mp4'));
+    expect(await tagging.settle()).toEqual({ settled: 1, owed: 0 });
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ displayFilename: NAME, reported: true });
+    expect(asked('renamed')).toHaveLength(1);
+  });
+
+  it('a copy that is gone is let go, and a person is told', async () => {
+    const folder = await place('C0001.MP4');
+    const { api } = server({ renamed: offline() });
+    const { kept, issues } = troubles();
+    const { tagging, registry } = await setup(folder, api, [held(folder)], issues);
+
+    await tagging.list();
+    await tagging.save('MED-7F3A91C2', values, 1);
+    await fs.unlink(path.join(folder, NAME));
+
+    expect(await tagging.settle()).toEqual({ settled: 1, owed: 0 });
+    expect(kept.map((issue) => [issue.code, issue.severity])).toEqual([['RENAME_COPY_MISSING', 'error']]);
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ reported: true });
+  });
+
+  it('a server that will not hear of the copy is answered as told: there is nothing more to say', async () => {
+    const folder = await place('C0001.MP4');
+    const { api } = server({ renamed: refuses(404, { error: 'clip_not_here' }) });
+    const { tagging, registry } = await setup(folder, api);
+
+    await tagging.list();
+    await tagging.save('MED-7F3A91C2', values, 1);
+    expect((await registry.get('MED-7F3A91C2'))!.tag).toMatchObject({ reported: true });
+    expect(await tagging.settle()).toEqual({ settled: 0, owed: 0 });
   });
 });
