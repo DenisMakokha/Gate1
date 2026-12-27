@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, type IpcMainInvokeEvent, dialog, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, type IpcMainInvokeEvent, dialog, screen, safeStorage } from 'electron';
 import os from 'os';
 import path from 'path';
 import { existsSync, promises as fs } from 'fs';
@@ -10,7 +10,7 @@ import { DEFAULT_API_URL } from './core/constants';
 import { store } from './core/store';
 import { getOrCreateDeviceId } from './core/deviceId';
 import { ApiClient } from './core/apiClient';
-import { clearToken, getToken, isTokenExpired, setToken } from './core/secureToken';
+import { clearToken, configureTokenStorage, fileSession, getToken, isTokenExpired, moveFromKeyRing, setToken } from './core/secureToken';
 import { TokenRefresher, classifyRenewalError, type TokenState } from './core/tokenRefresh';
 import { isFinalRejection } from './core/offlineQueue';
 import { OfflineQueue } from './core/offlineQueue';
@@ -2212,6 +2212,19 @@ async function endSignIn(reason: string): Promise<void> {
 }
 
 async function initCore() {
+  // The sign-in is kept with the operating system's own safe storage, in one file (core/secureToken.ts)
+  const sessions = configureTokenStorage({ safe: safeStorage, file: fileSession(path.join(app.getPath('userData'), 'session')) });
+
+  // A session the older agent kept in the key ring is brought over once. Where that library is
+  // gone or fails, the person signs in again.
+  let moved: Awaited<ReturnType<typeof moveFromKeyRing>> = 'no-key-ring';
+
+  try {
+    moved = await moveFromKeyRing(sessions, (await import('keytar')).default);
+  } catch {
+    moved = 'no-key-ring';
+  }
+
   // Locked to production API.
   // We keep config storage for future staging/dev, but v2 Windows-first is pinned to production.
   api = new ApiClient(DEFAULT_API_URL);
@@ -2273,6 +2286,10 @@ async function initCore() {
   const dataDir = path.join(app.getPath('userData'), 'data');
   audit = new AuditLogger({ dir: dataDir });
   await audit.init();
+
+  if (moved === 'moved') audit.info('auth.session_moved_to_safe_storage');
+  // Without a safe place the sign-in lasts this run only, and the person is asked again next time
+  if (sessions.keptIn === 'memory') audit.warn('auth.session_in_memory_only');
   offlineQueue = new OfflineQueue({ dir: dataDir, isFinalRejection });
   await offlineQueue.init();
 
