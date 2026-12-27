@@ -1,0 +1,45 @@
+{
+  "$recorded": false,
+  "$note": "Written from lsblk's documented JSON for: lsblk -J -b -o NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINT,RM,TRAN,MODEL,SERIAL; not recorded on a Linux machine. To be replaced by a recording (2.7).",
+  "answer": {
+    "blockdevices": [
+      {
+        "name": "nvme0n1", "path": "/dev/nvme0n1", "type": "disk", "size": 512110190592, "fstype": null, "rm": "0", "tran": "nvme", "model": "WD PC SN560", "serial": "21430A1B2C3D",
+        "children": [
+          { "name": "nvme0n1p1", "path": "/dev/nvme0n1p1", "type": "part", "size": 536870912, "fstype": "vfat", "label": "ESP", "uuid": "1234-ABCD", "mountpoint": "/boot/efi", "rm": "0", "tran": null },
+          {
+            "name": "nvme0n1p2", "path": "/dev/nvme0n1p2", "type": "part", "size": 511573426176, "fstype": "crypto_LUKS", "label": null, "uuid": "aaaa1111-bb22-cc33-dd44-eeeeffff0000", "mountpoint": null, "rm": "0", "tran": null,
+            "children": [
+              {
+                "name": "nvme0n1p2_crypt", "path": "/dev/mapper/nvme0n1p2_crypt", "type": "crypt", "size": 511571834880, "fstype": null, "rm": "0", "tran": null,
+                "children": [
+                  { "name": "vg0-root", "path": "/dev/mapper/vg0-root", "type": "lvm", "size": 511571429376, "fstype": "ext4", "label": "root", "uuid": "1111aaaa-2222-bbbb-3333-cccc-4444dddd", "mountpoint": "/", "rm": "0", "tran": null }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "sda", "path": "/dev/sda", "type": "disk", "size": 63987586560, "fstype": null, "rm": "1", "tran": "usb", "model": "Generic USB SD Reader", "serial": null,
+        "children": [
+          { "name": "sda1", "path": "/dev/sda1", "type": "part", "size": 63986471936, "fstype": "vfat", "label": "SD-014", "uuid": "4E3A-1B2C", "mountpoint": "/media/mary/SD-014", "rm": "1", "tran": null }
+        ]
+      },
+      {
+        "name": "mmcblk0", "path": "/dev/mmcblk0", "type": "disk", "size": 15931539456, "fstype": null, "rm": "1", "tran": "mmc", "model": null, "serial": "0x1a2b3c4d",
+        "children": [
+          { "name": "mmcblk0p1", "path": "/dev/mmcblk0p1", "type": "part", "size": 15931396096, "fstype": "exfat", "label": "SD-007", "uuid": "FEDC-BA98", "mountpoint": "/media/mary/SD-007", "rm": "1", "tran": null }
+        ]
+      },
+      {
+        "name": "sdb", "path": "/dev/sdb", "type": "disk", "size": 500107862016, "fstype": null, "rm": "0", "tran": "usb", "model": "Samsung SSD T7", "serial": "S21NMX0K123456L",
+        "children": [
+          { "name": "sdb2", "path": "/dev/sdb2", "type": "part", "size": 500106781696, "fstype": "exfat", "label": "BACKUP-A", "uuid": "7F7E-7D7C", "mountpoint": "/media/mary/BACKUP-A", "rm": "0", "tran": null }
+        ]
+      },
+      { "name": "sr0", "path": "/dev/sr0", "type": "rom", "size": 4697620480, "fstype": "udf", "label": "DVD", "uuid": null, "mountpoint": "/media/mary/DVD", "rm": "1", "tran": "sata", "model": "HL-DT-ST DVDRAM", "serial": null },
+      { "name": "nas-01/gate1", "path": "/dev/nas-01/gate1", "type": "disk", "size": 0, "fstype": "cifs", "label": null, "uuid": null, "mountpoint": "/mnt/nas", "rm": "0", "tran": null, "model": null, "serial": null }
+    ]
+  }
+}

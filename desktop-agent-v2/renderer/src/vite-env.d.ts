@@ -12,6 +12,12 @@ declare global {
       agent?: {
         register: (payload: { editorName: string; groupCode?: string }) => Promise<any>;
       };
+      /** What is plugged in (core/drives); a Drive as types.ts there says it */
+      drives?: {
+        list: () => Promise<Array<{ id: string; label: string; mountPoint: string; fileSystem: string; sizeBytes: number; freeBytes: number | null; removable: boolean | null; bus: string; device: string; serial: string | null }>>;
+        onAdded: (handler: (drive: any) => void) => () => void;
+        onRemoved: (handler: (drive: any) => void) => () => void;
+      };
       /** The first run (core/device/onboarding.ts); the shapes are the module's own */
       onboarding?: {
         defaults: () => Promise<import('./onboarding/types').Defaults>;

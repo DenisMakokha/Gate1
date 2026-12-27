@@ -22,6 +22,7 @@ import {
   type OnboardingDeps,
 } from './core/device/onboarding';
 import type { DeviceDescription, Enrolment } from './core/device/enrolment';
+import { DriveWatcher, listDrives, type Drive } from './core/drives';
 import type { Run } from './core/device/workingFolder';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
@@ -89,9 +90,15 @@ const isTheOne = claimSingleInstance(app, () => {
 });
 
 /** What this install has told the window about itself, for the first run (core/device/onboarding.ts). */
-function onboardingDeps(): OnboardingDeps {
-  const run: Run = async (command, args) => (await promisify(execFile)(command, args)).stdout;
+/** Runs a command of the system and answers what it wrote */
+const runCommand: Run = async (command, args) => (await promisify(execFile)(command, args)).stdout;
 
+/** The mounted volumes of this computer, with their room (core/drives) */
+function drivesOfThisComputer() {
+  return listDrives({ platform: process.platform, run: runCommand, stat: (target) => fs.statfs(target) });
+}
+
+function onboardingDeps(): OnboardingDeps {
   return {
     api,
     settings: { get: () => store.get('config'), set: (config) => store.set('config', config) },
@@ -100,7 +107,7 @@ function onboardingDeps(): OnboardingDeps {
     platform: process.platform,
     home: app.getPath('home'),
     productVersion,
-    run,
+    run: runCommand,
   };
 }
 
@@ -670,6 +677,8 @@ async function checkWritableDir(dirPath: string): Promise<{ exists: boolean; wri
 }
 
 let sdDetector: SdDetectorWin | null = null;
+/** What is plugged in, on every system (core/drives) */
+let driveWatcher: DriveWatcher | null = null;
 let sdSessionEngine: SdSessionEngine | null = null;
 let snapshotEngine: SnapshotEngine | null = null;
 
@@ -2768,6 +2777,21 @@ async function initCore() {
     }
     audit.info('sd.detector_started', { platform: process.platform, intervalMs: 4000 });
 
+    // What is plugged in, on every system: the window is told as a drive comes and goes
+    driveWatcher = new DriveWatcher({
+      list: drivesOfThisComputer,
+      onError: (error) => audit.warn('drives.look_failed', { reason: (error as Error)?.message ?? 'unknown' }),
+    });
+    driveWatcher.on('added', (drive: Drive) => {
+      audit.info('drive.added', { id: drive.id, label: drive.label, mountPoint: drive.mountPoint, bus: drive.bus, fileSystem: drive.fileSystem });
+      mainWindow?.webContents?.send('drive:added', drive);
+    });
+    driveWatcher.on('removed', (drive: Drive) => {
+      audit.info('drive.removed', { id: drive.id, label: drive.label, mountPoint: drive.mountPoint });
+      mainWindow?.webContents?.send('drive:removed', drive);
+    });
+    driveWatcher.start();
+
     sdDetector.on('scan-debug', (data: { drive: string; reason: string }) => {
       audit.info('sd.scan_skip', data);
     });
@@ -3810,6 +3834,9 @@ function registerIpc() {
   ipcMain.handle('sd:get-mounted', async () => {
     return sdDetector?.getMounted?.() ?? [];
   });
+
+  // The mounted volumes of this computer, by its system (core/drives)
+  ipcMain.handle('drives:list', () => drivesOfThisComputer());
 
   ipcMain.handle('snapshot:get', async (_evt: IpcMainInvokeEvent, { sessionId }: { sessionId: string }) => {
     if (!snapshotEngine) return null;

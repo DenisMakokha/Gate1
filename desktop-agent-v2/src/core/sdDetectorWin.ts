@@ -1,7 +1,8 @@
 import { EventEmitter } from 'events';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { listWindowsDrives } from './drives/windows';
 
 export type SdDriveInfo = {
   driveLetter: string; // e.g. E
@@ -55,55 +56,33 @@ async function getVolumeSerial(driveLetter: string): Promise<string | null> {
   }
 }
 
+/** Runs a command and answers what it wrote, for the drives reader */
+function run(command: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { timeout: 15000, windowsHide: true }, (err, stdout) => {
+      if (err) return reject(err);
+      resolve(String(stdout ?? ''));
+    });
+  });
+}
+
+// Removable volumes with a letter, as PowerShell says them (core/drives/windows.ts). wmic is
+// gone: it is absent from current Windows 11, where the old way then took every letter from E
+// to P that answered as a card. When PowerShell does not answer, nothing is a card.
 async function listRemovableDrives(): Promise<SdDriveInfo[]> {
-  // WMIC is deprecated but still common on Windows deployments; we keep a fallback.
-  // DriveType=2 means removable disk.
   try {
-    const out = await execText(
-      'wmic logicaldisk where "DriveType=2" get DeviceID,VolumeName,Size /format:csv',
-      5000
-    );
+    const drives = await listWindowsDrives(run);
 
-    const lines = out
-      .split(/\r?\n/)
-      .map(l => l.trim())
-      .filter(l => l && !l.toLowerCase().startsWith('node'));
-
-    const drives: SdDriveInfo[] = [];
-
-    for (const line of lines) {
-      // CSV: Node,DeviceID,Size,VolumeName
-      const parts = line.split(',');
-      if (parts.length < 3) continue;
-
-      const deviceId = (parts[1] ?? '').trim();
-      if (!/^[A-Z]:$/i.test(deviceId)) continue;
-
-      const driveLetter = deviceId[0].toUpperCase();
-      const sizeRaw = (parts[2] ?? '').trim();
-      const label = (parts[3] ?? '').trim();
-      const sizeBytes = sizeRaw ? Number(sizeRaw) : undefined;
-
-      drives.push({
-        driveLetter,
-        mountPath: `${driveLetter}:\\`,
-        volumeLabel: label || undefined,
-        sizeBytes: Number.isFinite(sizeBytes) ? sizeBytes : undefined,
-      });
-    }
-
-    return drives;
+    return drives
+      .filter((drive) => drive.removable === true)
+      .map((drive) => ({
+        driveLetter: drive.device.replace(/:$/, ''),
+        mountPath: drive.mountPoint,
+        volumeLabel: drive.label || undefined,
+        sizeBytes: drive.sizeBytes || undefined,
+      }));
   } catch {
-    // Fallback: probe typical removable letters.
-    const candidates = 'EFGHIJKLMNOP'.split('');
-    const result: SdDriveInfo[] = [];
-    for (const letter of candidates) {
-      const mountPath = `${letter}:\\`;
-      if (await pathExists(mountPath)) {
-        result.push({ driveLetter: letter, mountPath });
-      }
-    }
-    return result;
+    return [];
   }
 }
 

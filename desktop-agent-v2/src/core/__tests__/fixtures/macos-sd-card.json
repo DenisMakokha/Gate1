@@ -1,0 +1,100 @@
+{
+  "$recorded": false,
+  "$note": "Written from the shapes diskutil is documented to answer in, with the keys and spellings a Mac used for macos-fat-volume.json and macos-internal.json; no card was at hand. To be replaced by a recording with a card in a reader (2.7).",
+  "list": {
+    "AllDisksAndPartitions": [
+      {
+        "Partitions": [
+          {
+            "Size": 63986471936,
+            "Content": "Windows_FAT_32",
+            "DeviceIdentifier": "disk4s1",
+            "MountPoint": "/Volumes/SD-014",
+            "VolumeName": "SD-014",
+            "VolumeUUID": "4E3A1B2C-5D6F-7089-90AB-CDEF12345678"
+          }
+        ],
+        "Size": 63987586560,
+        "Content": "FDisk_partition_scheme",
+        "DeviceIdentifier": "disk4",
+        "OSInternal": false
+      },
+      {
+        "Partitions": [
+          {
+            "Size": 500107862016,
+            "Content": "Apple_APFS",
+            "DeviceIdentifier": "disk5s2",
+            "MountPoint": "/Volumes/BACKUP-A",
+            "VolumeName": "BACKUP-A",
+            "VolumeUUID": "9Z8Y7X6W-5V4U-3210-9876-54321ABCDEF0"
+          }
+        ],
+        "Size": 500107862016,
+        "Content": "GUID_partition_scheme",
+        "DeviceIdentifier": "disk5",
+        "OSInternal": false
+      },
+      {
+        "Partitions": [
+          {
+            "Size": 15931539456,
+            "Content": "Windows_FAT_32",
+            "DeviceIdentifier": "disk6s1",
+            "VolumeUUID": "1111AAAA-2222-3333-4444-555566667777"
+          }
+        ],
+        "Size": 15931539456,
+        "Content": "MBR_partition_scheme",
+        "DeviceIdentifier": "disk6",
+        "OSInternal": false
+      }
+    ],
+    "VolumesFromDisks": ["SD-014", "BACKUP-A"],
+    "AllDisks": ["disk4", "disk4s1", "disk5", "disk5s2", "disk6", "disk6s1"],
+    "WholeDisks": ["disk4", "disk5", "disk6"]
+  },
+  "infos": {
+    "disk4s1": {
+      "DeviceIdentifier": "disk4s1",
+      "DeviceNode": "/dev/disk4s1",
+      "MountPoint": "/Volumes/SD-014",
+      "VolumeName": "SD-014",
+      "VolumeUUID": "4E3A1B2C-5D6F-7089-90AB-CDEF12345678",
+      "FilesystemType": "msdos",
+      "FilesystemName": "MS-DOS (FAT32)",
+      "TotalSize": 63986471936,
+      "VolumeSize": 63986471936,
+      "FreeSpace": 12000000000,
+      "Ejectable": true,
+      "Internal": false,
+      "RemovableMedia": true,
+      "Removable": true,
+      "BusProtocol": "USB",
+      "ParentWholeDisk": "disk4",
+      "WholeDisk": false,
+      "PartitionMapPartition": true
+    },
+    "disk5s2": {
+      "DeviceIdentifier": "disk5s2",
+      "DeviceNode": "/dev/disk5s2",
+      "MountPoint": "/Volumes/BACKUP-A",
+      "VolumeName": "BACKUP-A",
+      "VolumeUUID": "9Z8Y7X6W-5V4U-3210-9876-54321ABCDEF0",
+      "FilesystemType": "apfs",
+      "FilesystemName": "APFS",
+      "TotalSize": 500107862016,
+      "VolumeSize": 0,
+      "FreeSpace": 0,
+      "APFSContainerFree": 251000000000,
+      "Ejectable": true,
+      "Internal": false,
+      "RemovableMedia": false,
+      "Removable": false,
+      "BusProtocol": "USB",
+      "ParentWholeDisk": "disk5",
+      "WholeDisk": false,
+      "PartitionMapPartition": true
+    }
+  }
+}

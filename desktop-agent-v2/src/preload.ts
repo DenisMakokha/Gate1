@@ -10,6 +10,8 @@ function on(channel: string, handler: (...args: any[]) => void): Unsubscribe {
 
 const allowedEventChannels = new Set<string>([
   'attention:required',
+  'drive:added',
+  'drive:removed',
   'rename:tip',
   'copy:file-copied',
   'copy:file-renamed',
@@ -73,6 +75,12 @@ const gate1 = {
     enrol: (payload: { name: string; startAtLogin: boolean; workingFolder: string }) =>
       ipcRenderer.invoke('onboarding:enrol', payload) as Promise<any>,
     approval: () => ipcRenderer.invoke('onboarding:approval') as Promise<any>,
+  },
+  // What is plugged in (core/drives); the card flow of 04 sections 4 to 6 is built on it
+  drives: {
+    list: () => ipcRenderer.invoke('drives:list') as Promise<any>,
+    onAdded: (handler: (drive: any) => void) => on('drive:added', handler),
+    onRemoved: (handler: (drive: any) => void) => on('drive:removed', handler),
   },
   ui: {
     pickFolder: () => ipcRenderer.invoke('ui:pick-folder') as Promise<any>,

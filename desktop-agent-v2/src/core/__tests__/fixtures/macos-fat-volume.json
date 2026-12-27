@@ -1,0 +1,55 @@
+{
+  "$recorded": "macOS 26.5 (Darwin 25.5.0), on 27 December 2026. A FAT32 volume on a throwaway disk image (hdiutil), so that the shape of a FAT volume as a Mac tells it is real; a camera card differs in its bus (USB, or SD in a built-in reader), which is BusProtocol here and nowhere else. From: diskutil list -plist <disk> and diskutil info -plist <volume>, each through plutil -convert json -o - -",
+  "list": {
+    "AllDisksAndPartitions": [
+      {
+        "Partitions": [
+          {
+            "Size": 83885568,
+            "VolumeUUID": "45968D6F-EE4B-3A70-B549-ABF9D2C80F71",
+            "VolumeName": "SD-TEST",
+            "Content": "DOS_FAT_32",
+            "DeviceIdentifier": "disk4s1",
+            "MountPoint": "/Volumes/SD-TEST"
+          }
+        ],
+        "Size": 83886080,
+        "Content": "FDisk_partition_scheme",
+        "DeviceIdentifier": "disk4",
+        "OSInternal": false
+      }
+    ],
+    "VolumesFromDisks": [
+      "SD-TEST"
+    ],
+    "AllDisks": [
+      "disk4",
+      "disk4s1"
+    ],
+    "WholeDisks": [
+      "disk4"
+    ]
+  },
+  "info": {
+    "DeviceIdentifier": "disk4s1",
+    "DeviceNode": "/dev/disk4s1",
+    "MountPoint": "/Volumes/SD-TEST",
+    "VolumeName": "SD-TEST",
+    "VolumeUUID": "45968D6F-EE4B-3A70-B549-ABF9D2C80F71",
+    "FilesystemType": "msdos",
+    "FilesystemName": "MS-DOS FAT32",
+    "Content": "DOS_FAT_32",
+    "TotalSize": 82578432,
+    "Size": 83885568,
+    "VolumeSize": 82578432,
+    "FreeSpace": 82577408,
+    "Ejectable": true,
+    "Internal": false,
+    "RemovableMedia": true,
+    "Removable": true,
+    "BusProtocol": "Disk Image",
+    "ParentWholeDisk": "disk4",
+    "WholeDisk": false,
+    "PartitionMapPartition": true
+  }
+}

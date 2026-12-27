@@ -1,0 +1,69 @@
+{
+  "$recorded": "macOS 26.5 (Darwin 25.5.0), on 27 December 2026, from: diskutil list -plist internal physical | plutil -convert json -o - -, and diskutil info -plist /System/Volumes/Data the same way",
+  "list": {
+    "AllDisksAndPartitions": [
+      {
+        "Partitions": [
+          {
+            "Size": 524288000,
+            "Content": "Apple_APFS_ISC",
+            "DeviceIdentifier": "disk0s1",
+            "DiskUUID": "452E3194-1CEA-4413-A364-3CFBA9712CE2"
+          },
+          {
+            "Size": 494384795648,
+            "Content": "Apple_APFS",
+            "DeviceIdentifier": "disk0s2",
+            "DiskUUID": "817DB615-A716-4DE3-A12C-09562F587212"
+          },
+          {
+            "Size": 5368664064,
+            "Content": "Apple_APFS_Recovery",
+            "DeviceIdentifier": "disk0s3",
+            "DiskUUID": "DAC46FFE-3B74-4916-A905-D280EAACA721"
+          }
+        ],
+        "Size": 500277792768,
+        "Content": "GUID_partition_scheme",
+        "DeviceIdentifier": "disk0",
+        "OSInternal": false
+      }
+    ],
+    "VolumesFromDisks": [],
+    "AllDisks": [
+      "disk0",
+      "disk0s1",
+      "disk0s2",
+      "disk0s3"
+    ],
+    "WholeDisks": [
+      "disk0"
+    ]
+  },
+  "info": {
+    "DeviceIdentifier": "disk3s5",
+    "DeviceNode": "/dev/disk3s5",
+    "MountPoint": "/System/Volumes/Data",
+    "VolumeName": "Data",
+    "VolumeUUID": "A52BAABB-1810-44F0-8E8A-E8DFE1A910AA",
+    "FilesystemType": "apfs",
+    "FilesystemName": "APFS",
+    "TotalSize": 494384795648,
+    "VolumeSize": 0,
+    "Size": 494384795648,
+    "IOKitSize": 494384795648,
+    "CapacityInUse": 435978678272,
+    "FreeSpace": 0,
+    "APFSContainerFree": 16670158848,
+    "Ejectable": false,
+    "Internal": true,
+    "RemovableMedia": false,
+    "Removable": false,
+    "RemovableMediaOrExternalDevice": false,
+    "BusProtocol": "Apple Fabric",
+    "MediaType": "Generic",
+    "ParentWholeDisk": "disk3",
+    "WholeDisk": false,
+    "PartitionMapPartition": false
+  }
+}

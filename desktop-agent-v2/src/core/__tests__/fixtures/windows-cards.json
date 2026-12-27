@@ -1,0 +1,25 @@
+{
+  "$recorded": false,
+  "$note": "Written from the shapes Win32_LogicalDisk, Get-Partition and Get-Disk are documented to answer in, as the script in core/drives/windows.ts hands them on; not recorded on a Windows machine. To be replaced by a recording (2.7).",
+  "answer": {
+    "logical": [
+      { "letter": "C", "label": "Windows", "fileSystem": "NTFS", "serial": "A1B2C3D4", "size": 510975201280, "free": 214748364800, "driveType": "3" },
+      { "letter": "E", "label": "SD-014", "fileSystem": "FAT32", "serial": "1A2B3C4D", "size": 63986471936, "free": 12000000000, "driveType": "2" },
+      { "letter": "F", "label": "BACKUP-A", "fileSystem": "exFAT", "serial": "7F7E7D7C", "size": 500107862016, "free": 251000000000, "driveType": "3" },
+      { "letter": "Z", "label": "venue", "fileSystem": "NTFS", "serial": null, "size": null, "free": null, "driveType": "4" },
+      { "letter": "D", "label": "", "fileSystem": "UDF", "serial": null, "size": 4697620480, "free": 0, "driveType": "5" }
+    ],
+    "partitions": [
+      { "letter": "C", "disk": 0, "size": 510975201280 },
+      { "letter": "E", "disk": 1, "size": 63986471936 },
+      { "letter": "F", "disk": 2, "size": 500107862016 },
+      { "letter": "D", "disk": 3, "size": 4697620480 }
+    ],
+    "disks": [
+      { "number": 0, "bus": "NVMe", "serial": "0025_38B1_7C30_A1B2.", "size": 512110190592, "model": "WD PC SN560" },
+      { "number": 1, "bus": "SD", "serial": " 00000A1B2C3D ", "size": 63987586560, "model": "Generic SD Card" },
+      { "number": 2, "bus": "USB", "serial": "S21NMX0K123456L", "size": 500107862016, "model": "Samsung SSD T7" },
+      { "number": 3, "bus": "SATA", "serial": null, "size": 4697620480, "model": "HL-DT-ST DVDRAM" }
+    ]
+  }
+}
