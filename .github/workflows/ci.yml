@@ -266,9 +266,10 @@ jobs:
 
       - name: Install, as on a new server
         run: |
-          mkdir -p "$STACK"
-          cp -a "$RUNNER_TEMP/release/." "$STACK/"
-          chmod +x "$STACK"/*.sh
+          # /volume1 is root's on a server too
+          sudo mkdir -p "$STACK"
+          sudo cp -a "$RUNNER_TEMP/release/." "$STACK/"
+          sudo chmod +x "$STACK"/*.sh
           cd "$STACK"
           export GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_ADMIN_NAME="CI" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD"
           sudo -E env "PATH=$PATH" ./install.sh

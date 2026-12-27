@@ -203,13 +203,14 @@ Components render the seeded counts correctly; scoping hides other groups; end-t
 
 | Job | Steps |
 |---|---|
-| backend | Lint → static analysis → migrations → tests (PostgreSQL 15, Redis 7) |
-| agent | Type-check → unit tests → build for Windows, macOS, Linux |
-| web | Lint → unit tests → build |
-| image | Build the Docker image; run its health check |
-| reports | JUnit XML, coverage and the route × role report uploaded as artifacts |
+| backend | Install dependencies → migrate an empty database → tests (PHP 8.3, PostgreSQL 15, Redis 7; ffmpeg for the media job) |
+| agent | Type-check the main process → unit tests → build the renderer |
+| web | Unit tests → build |
+| image | Build the image from the repository root → look into it (ffmpeg, PHP, the dashboard, nginx and FPM configurations) → start it once and ask for the dashboard |
+| install | Needs `image`. Make the bundle and check its sums → install from scratch as root, behind the reverse proxy, with the certificate authority → HTTPS checks → the first administrator signs in → the audit records are verified and refuse a change → no migration pending → a database copy, an upgrade, a rollback with the copy put back → the installer again, which keeps what exists |
+| reports | The JUnit report and the route × role report, kept with each run |
 
-CI runs on every pull request and on `main`. Merging requires green CI and one review.
+CI runs on every push, on every pull request and on `main`. Merging requires green CI and one review. The `install` job is the rehearsal of section 3.5: a generic Linux machine, not the NAS.
 
 ### 8.5 Load and failure drills (Phase 7)
 
