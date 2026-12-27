@@ -185,6 +185,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/cards/{card}/relink', [CardController::class, 'relink']);
             Route::post('/cards/{card}/custody', [CardController::class, 'custody']);
             Route::post('/cards/{card}/quarantine', [CardController::class, 'quarantine']);
+            Route::get('/cards/{card}/release-check', [CardController::class, 'releaseCheck']);
+            Route::post('/cards/{card}/cleared', [CardController::class, 'cleared']);
 
             // Ingest: a card's clips brought in, one by one (03-api.md, section 4)
             Route::post('/ingest-sessions', [IngestController::class, 'start']);

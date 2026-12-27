@@ -91,6 +91,34 @@ class CardController extends Controller
         return response()->json($result['body'], $result['status']);
     }
 
+    /** Which files of the card this computer may clear, and why the rest may not. */
+    public function releaseCheck(Request $request, string $card): JsonResponse
+    {
+        $result = $this->cards->releaseCheck($this->device($request), $request->user(), $this->knownCard($card));
+
+        return response()->json($result['body'], $result['status']);
+    }
+
+    /** What the computer deleted from the card, and what it kept. */
+    public function cleared(Request $request, string $card): JsonResponse
+    {
+        $data = $request->validate([
+            'deleted' => 'present|array',
+            'deleted.*.media_id' => 'required|string|max:64',
+            'deleted.*.path' => 'nullable|string|max:500',
+            'deleted.*.size' => 'nullable|integer|min:0',
+            'deleted.*.mtime' => 'nullable|integer|min:0',
+            'kept' => 'nullable|array',
+            'kept.*.media_id' => 'nullable|string|max:64',
+            'kept.*.path' => 'nullable|string|max:500',
+            'kept.*.reason' => 'required|string|max:500',
+        ]);
+
+        $result = $this->cards->cleared($this->device($request), $request->user(), $this->knownCard($card), $data);
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     private function device(Request $request): Agent
     {
         return $request->attributes->get('agent_device');

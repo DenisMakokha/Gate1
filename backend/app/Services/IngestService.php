@@ -446,11 +446,13 @@ class IngestService
             ->first();
     }
 
-    /** The record of this file, brought in by this computer before and verified */
+    /** The record of this file, brought in by this computer before and verified, and still on its card */
     private function copiedBefore(SdCard $card, Agent $device, array $file): ?Media
     {
         return Media::where('sd_card_id', $card->id)
             ->where('source_path', $file['path'])
+            // A camera numbers its files from the beginning again after a format
+            ->whereNull('cleared_from_card_at')
             ->where('ingest_state', Media::INGEST_LOCAL_VERIFIED)
             ->whereHas('deviceMediaCopies', fn ($query) => $query->where('agent_id', $device->id))
             ->latest('id')
