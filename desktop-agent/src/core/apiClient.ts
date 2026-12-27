@@ -224,6 +224,35 @@ export class ApiClient {
     return res.data;
   }
 
+  /* The upload of a renamed clip, in pieces (03, section 6): asking for the upload, a piece as
+   * it is with its token and offset, the last call, and one that takes the upload back. Each
+   * throws the server's refusal as it came, which core/sync/uploadQueue.ts reads. */
+  async uploadInit(mediaId: string, payload: { size_bytes: number; sha256: string }): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/upload/init`, payload);
+    return res.data;
+  }
+
+  async uploadChunk(mediaId: string, piece: { token: string; offset: number; body: Buffer }): Promise<any> {
+    const res = await this.client.put(`/agent/clips/${encodeURIComponent(mediaId)}/upload`, piece.body, {
+      headers: { 'X-Upload-Token': piece.token, 'X-Upload-Offset': String(piece.offset), 'Content-Type': 'application/octet-stream' },
+      // A piece may take long on a slow link; how big it may be is the server's own setting
+      timeout: 600_000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
+    return res.data;
+  }
+
+  async uploadComplete(mediaId: string, payload: { token: string }): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/upload/complete`, {}, { headers: { 'X-Upload-Token': payload.token } });
+    return res.data;
+  }
+
+  async uploadCancel(mediaId: string, payload: { token: string }): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/upload/cancel`, {}, { headers: { 'X-Upload-Token': payload.token } });
+    return res.data;
+  }
+
   async request(params: {
     method: 'POST' | 'PUT' | 'PATCH' | 'GET';
     url: string;

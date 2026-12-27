@@ -135,3 +135,63 @@ describe('ApiClient before a server is chosen', () => {
     expect(calls.map((call) => call.url)).toEqual(['/health']);
   });
 });
+
+describe('ApiClient sending a clip up in pieces', () => {
+  type Sent = { method: string | undefined; url: string | undefined; token: string | undefined; offset: string | undefined; type: string | undefined; body: unknown; data: unknown };
+
+  /** Stands in for the server and keeps each call as it was made */
+  function stood(answer: (sent: Sent) => Answer) {
+    const sent: Sent[] = [];
+
+    const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
+      const call: Sent = {
+        method: config.method, url: config.url,
+        token: config.headers['X-Upload-Token'] as string | undefined, offset: config.headers['X-Upload-Offset'] as string | undefined,
+        type: config.headers['Content-Type'] as string | undefined, body: config.data, data: typeof config.data === 'string' ? JSON.parse(config.data) : undefined,
+      };
+
+      sent.push(call);
+
+      const { status, data } = answer(call);
+      const response: AxiosResponse = { data, status, statusText: '', headers: {}, config };
+
+      if (status >= 400) throw new AxiosError(`Request failed with status code ${status}`, String(status), config, {}, response);
+
+      return response;
+    };
+
+    return { adapter, sent };
+  }
+
+  it('asks for the upload, sends each piece as it is with its token and offset, and says the file is all there', async () => {
+    const stored = { media_id: 'MED-1', duplicate_of: null, storage_state: 'stored' };
+    const { adapter, sent } = stood((call) => ({ status: 200, data: call.method === 'post' && call.url?.endsWith('/upload/init') ? { upload_id: 7, token: 't1', offset: 0, chunk_bytes: 1000, waiting: null } : call.method === 'put' ? { offset: 1000 } : stored }));
+
+    const api = new ApiClient('https://server.test', adapter);
+    const body = Buffer.alloc(1000, 7);
+
+    expect(await api.uploadInit('MED-1', { size_bytes: 2500, sha256: 'a'.repeat(64) })).toMatchObject({ token: 't1', offset: 0 });
+    expect(await api.uploadChunk('MED-1', { token: 't1', offset: 0, body })).toEqual({ offset: 1000 });
+    expect(await api.uploadComplete('MED-1', { token: 't1' })).toEqual(stored);
+    await api.uploadCancel('MED-1', { token: 't1' });
+
+    expect(sent.map((call) => [call.method, call.url, call.token, call.offset, call.type])).toEqual([
+      ['post', '/agent/clips/MED-1/upload/init', undefined, undefined, 'application/json'],
+      ['put', '/agent/clips/MED-1/upload', 't1', '0', 'application/octet-stream'],
+      ['post', '/agent/clips/MED-1/upload/complete', 't1', undefined, 'application/json'],
+      ['post', '/agent/clips/MED-1/upload/cancel', 't1', undefined, 'application/json'],
+    ]);
+    expect(sent[0].data).toEqual({ size_bytes: 2500, sha256: 'a'.repeat(64) });
+
+    // The piece is the bytes of the file, not JSON of them
+    expect(Buffer.isBuffer(sent[1].body)).toBe(true);
+    expect(sent[1].body).toEqual(body);
+  });
+
+  it('throws the server’s refusal as it came, for the queue to read', async () => {
+    const { adapter } = stood(() => ({ status: 409, data: { error: 'offset_mismatch', offset: 500 } }));
+    const api = new ApiClient('https://server.test', adapter);
+
+    await expect(api.uploadChunk('MED-1', { token: 't1', offset: 1000, body: Buffer.alloc(10) })).rejects.toMatchObject({ response: { status: 409, data: { error: 'offset_mismatch', offset: 500 } } });
+  });
+});

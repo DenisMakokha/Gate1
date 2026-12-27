@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import type { ClipRegistry, HeldClip, HeldSidecar } from '../ingest/registry';
+import { refusal } from '../refusal';
 import { Drafts } from './drafts';
 import { renameClip } from './rename';
 import { validate, validateDiscard, type FieldErrors, type TagForm, type TagValues } from './template';
@@ -109,13 +110,6 @@ const statusOf = (clip: { status?: string; ingest_state?: string }): ClipStatus 
 
   return 'undecided';
 };
-
-/** What a call threw: the server's answer with its status, or nothing when the server was not reached */
-function refusal(error: unknown): { status: number; body: Record<string, any> } | null {
-  const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
-
-  return typeof status === 'number' ? { status, body: ((error as { response?: { data?: unknown } }).response?.data ?? {}) as Record<string, any> } : null;
-}
 
 export class Tagging {
   private deps: TaggingDeps;

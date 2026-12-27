@@ -40,15 +40,13 @@ export class TokenBucket {
     return this.waiting.length;
   }
 
-  /** Resolves when `bytes` may be sent: at once while the allowance covers them. */
+  /** Resolves when `bytes` may be sent: at once while the allowance covers them or there is no limit, held back while a copy on a hard disk is under way. */
   take(bytes: number): Promise<void> {
-    if (this.bytesPerSecond === 0) return Promise.resolve();
-
     this.fill();
 
     // Earlier askers go first, even when the allowance would cover this one
-    if (!this.held && this.waiting.length === 0 && this.tokens >= bytes) {
-      this.tokens -= bytes;
+    if (!this.held && this.waiting.length === 0 && (this.bytesPerSecond === 0 || this.tokens >= bytes)) {
+      if (this.bytesPerSecond !== 0) this.tokens -= bytes;
 
       return Promise.resolve();
     }
@@ -71,6 +69,16 @@ export class TokenBucket {
   private drain(): void {
     while (this.waiting.length > 0) {
       if (this.held) return;
+
+      // No limit from now on: nothing is counted, so what waits goes
+      if (this.bytesPerSecond === 0) {
+        for (const waiter of this.waiting.splice(0)) {
+          if (waiter.timer !== null) clearTimeout(waiter.timer);
+          waiter.resolve();
+        }
+
+        return;
+      }
 
       this.fill();
 
