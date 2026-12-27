@@ -76,13 +76,31 @@ push and starts it once to see that the dashboard answers.
 docker build --file backend/Dockerfile --tag gate1-app:dev .
 ```
 
+### On its own server
+
+[`deploy/nas/`](../deploy/nas/README.md) holds what puts Gate 1 on a machine
+of its own, with no internet there: `bundle.sh` makes a release from built
+images; `install.sh` installs it (the settings and their secrets, the folders,
+Gate 1's own certificate authority, the migrations, the first administrator);
+`upgrade.sh`, `rollback.sh` and `backup.sh` keep it running. The welcome page
+in `deploy/nas/www/` tells people how to trust the server.
+
+Much of it can be tried on a developer's machine without root, by starting
+`deploy/nas/docker-compose.yml` with paths under a folder of your own and the
+functions of `lib.sh` called by hand. The parts that need root (owners of the
+folders, ports 80 and 443) are exercised by CI.
+
 ## What CI runs
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push
 and on every pull request: the server on PHP 8.3 with PostgreSQL 15 and Redis
-7, the agent on Node 20, the dashboard on Node 22, and the server image,
-which is built, looked into and started once. The test report and the list
-of routes are kept with each run.
+7, the agent on Node 20, the dashboard on Node 22, the server image, which is
+built, looked into and started once, and the installation: the bundle is made
+and checked, installed from scratch behind the reverse proxy with the
+certificate authority, the first administrator signs in over HTTPS, the audit
+records are verified, a copy is made, an upgrade and a rollback with the copy
+put back are run, and the installer runs a second time. The test report and
+the list of routes are kept with each run.
 
 ## Rules every change keeps
 
@@ -261,10 +279,20 @@ So that nobody is surprised:
 - **The agent still carries its tunnel client**, which this server no longer
   answers. It is removed with the cutover (1.7), together with the first
   agent (`desktop-agent/`) and the agent's fixed server address.
-- **Nothing installs the stack on a new server yet.** `install.sh`, the
-  certificate authority and the release bundle are the next slice (1.2), and
-  nothing has run on a real NAS (1.7). The image itself is built by CI on
-  every push.
+- **No real NAS has run this yet.** The installation, the upgrade and the
+  rollback are proven by CI on a generic Linux machine on every push, not on
+  the NAS the meeting will use: its Docker, its volumes and their permissions
+  are first tried at the cutover rehearsal (1.7), with the restore drill
+  AT-17.
+- **The server certificate is renewed by nobody on its own.** It lives two
+  years; `upgrade.sh` renews it when fewer than 90 days remain, and so does
+  `install.sh` when it is run again. A server that runs two years without
+  either needs one before the certificate ends.
+- **A request that is throttled is a server error while Redis is away**, and
+  the server's own health answer needs the database: in a bare container
+  every API call, `/api/health` included, is a 500. That is why the image's
+  smoke test checks the dashboard alone and the API is checked behind a whole
+  stack.
 - **The media workers and the scheduler run on the current server only from
   the stack**, not from the image: the stack in the repository root has a
   `scheduler` service, and it gets no `worker-media` service until the
@@ -279,8 +307,9 @@ So that nobody is surprised:
   `MEDIA_MASTERS_PATH`** (`.env`). Both folders are on the NAS when the
   system moves there (Phase 1.7); the upload flow is not switched on the
   existing server.
-- **Upload chunks have no pool of their own yet.** The proxy and PHP settings
-  for them (06-infrastructure, section 3.4) come with the NAS image.
+- **The pool that takes uploads exists in the image only.** The existing
+  server keeps its layout until the cutover; the settings are those of
+  06-infrastructure, section 3.4.
 - **The `upload.*` settings have no screen yet.** An administrator can change
   them through `PUT /api/settings` today; the screen comes with the sync
   work of Phase 3.

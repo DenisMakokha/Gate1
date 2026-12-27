@@ -122,8 +122,7 @@ seconds_until() {
 # The server certificate is replaced when it has fewer than 90 days left.
 # The authority stays, so devices keep trusting the server.
 renew_server_certificate() {
-    local tls cert days
-    tls=$(env_get GATE1_TLS_PATH)
+    local tls=${1:-$(env_get GATE1_TLS_PATH)} cert days
     cert="$tls/server.crt"
     [ -s "$cert" ] || return 0
 
@@ -132,7 +131,9 @@ renew_server_certificate() {
         say "The server certificate has $days days left: a new one is made"
         make_server_certificate "$tls"
         # The reverse proxy read the old one when it started
-        compose restart caddy > /dev/null
+        if [ -n "$(compose ps --status running -q caddy 2> /dev/null)" ]; then
+            compose restart caddy > /dev/null
+        fi
     else
         note "The server certificate has $days days left."
     fi

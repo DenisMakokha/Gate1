@@ -220,7 +220,9 @@ jobs:
           done
           docker exec gate1-smoke curl -fsS http://localhost/dashboard/ | grep -q '<div id="root">'
           docker exec gate1-smoke sh -c 'curl -s -o /dev/null -w "%{http_code}\n" http://localhost/dashboard/some/page | grep -q 200'
-          docker exec gate1-smoke sh -c 'curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://localhost/api/agent/clips/MED-TEST/upload | grep -q "40[13]"'
+          docker exec gate1-smoke sh -c 'curl -sI http://localhost/dashboard/ | grep -qi "^cache-control: no-cache"'
+          # The API needs the database and Redis, which a bare container does not have:
+          # its answers are checked by the job that installs the whole stack
           docker logs gate1-smoke 2>&1 | grep -i "error" | grep -v "Connection refused\|Redis\|database" || true
           docker rm -f gate1-smoke > /dev/null
 

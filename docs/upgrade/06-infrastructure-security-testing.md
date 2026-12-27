@@ -88,25 +88,32 @@ The reverse proxy's configuration is `deploy/nas/Caddyfile`: TLS from Gate 1's o
 
 ### 3.5 Installing and upgrading without internet
 
+The scripts are in `deploy/nas`, and `deploy/nas/README.md` is the guide for whoever looks after the server.
+
 | Item | Content |
 |---|---|
-| Release bundle | `gate1-release-<version>.tar.gz`: images (`docker save`), Compose file, `.env.example`, `install.sh`, `upgrade.sh`, `rollback.sh`, SHA-256 sums |
-| `install.sh` | Checks the NAS (Docker, CPU, memory, disk, `openssl speed`), creates folders, writes `.env` from the template with generated secrets, creates the certificate authority, loads images, starts the stack, runs migrations and the seeders, prints the address, the CA fingerprint and the first admin password |
-| `upgrade.sh` | Backs up the database, loads images, runs migrations, clears caches, waits for `/api/health`, prints the version. On failure it restores the previous image tag and the database dump |
-| Rollback | The previous bundle is kept on the NAS; `rollback.sh <version>` returns to it |
-| Welcome page | Static page served by Caddy: status, CA certificate download (`/gate1-ca.crt`), server fingerprint, links to installers and to the dashboard |
+| Release bundle | `deploy/nas/bundle.sh <version>` makes `gate1-release-<version>.tar.gz`: the four images (`docker save` of `gate1-app:<version>`, `caddy:2-alpine`, `postgres:15-alpine`, `redis:7-alpine`), the Compose file, the `Caddyfile`, `.env.example`, the scripts, `README.md`, `www/`, `VERSION` and `SHA256SUMS`. It is made on a machine with internet; the server needs none |
+| `install.sh` | Can be run again at any time and keeps what exists. Writes `.env` from the template with one generated secret each for `APP_KEY`, `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`; checks Docker, the processors (4), the memory (8 GB; 16 GB recommended), the room on the media folders and `openssl speed -seconds 1 sha256` (a warning below 480 MB/s, never a stop); makes the folders of `.env`, each owned by the service that writes in it; makes the authority and the server certificate and prints the two fingerprints; starts the stack, waits until it is healthy, runs the migrations and the role seeder, caches the configuration and the routes; creates the first administrator with `gate1:admin:create`, with a made-up password printed once when none is given. `GATE1_SITE`, `GATE1_ADDRESS`, `GATE1_ADMIN_NAME`, `GATE1_ADMIN_EMAIL` and `GATE1_ADMIN_PASSWORD` in the environment make it ask nothing |
+| `upgrade.sh <folder>` | Loads the images; puts the release's files in place, each under its name at the end because the running script is among them; saves a copy of the database and of the settings; starts the new version; runs the migrations; caches the configuration and the routes; renews the server certificate when it has fewer than 90 days left (and restarts the proxy); publishes the welcome page. If the new version does not start, does not answer in five minutes, or its migrations fail, the previous version is started again and, where the migrations had begun, the database copy is put back |
+| `rollback.sh <version> [--restore-dump <file>]` | Returns to a version whose image is on the server. With a copy, the database is put back from it: a copy of the state just before is made first, and the server is in maintenance mode meanwhile. It is never done without being asked for |
+| `backup.sh` | One `pg_dump -Fc` copy and a copy of `.env` in `GATE1_DB_BACKUP_PATH` (root only), named with the time. The newest thirty are kept |
+| Welcome page | `deploy/nas/www/index.html`, served by Caddy as files, with nothing from outside: the status from `/api/health`, the authority's certificate to save (`/gate1-ca.crt`), the fingerprint of its public key (`/fingerprint.txt`), the version, the steps to trust the server on Windows, macOS, iPhone and iPad and Android, and the way to the dashboard and the installers |
+| Rehearsal | The CI job `install` does all of this on every push, on a generic Linux machine (section 8.4) |
+
+What this does not do: the server has no Blade views, so nothing caches views; the configuration and the routes are cached in the `app` container alone, and the other services of the image read their settings from the environment.
 
 ## 4. TLS and trust
 
 | Step | Detail |
 |---|---|
-| 1 | `install.sh` creates a root certificate authority **Gate 1 CA** (10 years) and a server certificate for `gate1.local` and the NAS's IP address (2 years), both stored under `/volume1/gate1/tls` with mode 600 |
-| 2 | Browsers: each staff member opens `https://gate1.local`, downloads the CA certificate once and installs it. A one-page guide is on the welcome page |
-| 3 | Agent: the wizard shows the **CA fingerprint** (SHA-256 of the CA public key). The editor compares it with the sticker on the NAS or the coordinator's sheet and confirms once |
-| 4 | The agent stores the CA fingerprint and rejects any connection whose certificate does not chain to that CA. Renewing the server certificate does not change the CA, so agents keep working |
-| 5 | If the CA itself must be replaced, a new agent release carries the new fingerprint; this is treated as a security event |
+| 1 | `install.sh` makes the root certificate authority **Gate 1 CA** once (RSA 4096, 10 years, `/O=Gate 1/CN=Gate 1 CA`) and the server certificate it signs (RSA 2048, 2 years), for the site's name, `gate1.local`, `localhost`, the server's address (`GATE1_ADDRESS`, else the first one found) and `127.0.0.1`. Both are in `GATE1_TLS_PATH` (`/volume1/gate1/tls`): the folder is `700 root`, the keys `600` |
+| 2 | Two fingerprints are printed and written next to the authority: `fingerprint-cert.txt` (SHA-256 of the authority's certificate, what Windows and macOS show) and `fingerprint.txt` (`sha256/` and the base64 of its public key, the form a browser and the agent show). The welcome page shows the second |
+| 3 | Browsers and phones: each person opens the server once, saves the authority's certificate and installs it; the welcome page has the steps for each kind of device |
+| 4 | Agent: the wizard shows the **CA fingerprint** (SHA-256 of the CA public key). The editor compares it with the sticker on the NAS or the coordinator's sheet and confirms once |
+| 5 | The agent stores the CA fingerprint and rejects any connection whose certificate does not chain to that CA. Renewing the server certificate does not change the CA, so agents keep working |
+| 6 | If the CA itself must be replaced, a new agent release carries the new fingerprint; this is treated as a security event |
 
-Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days remain and prints a reminder.
+Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days remain, and so does `install.sh` when it is run again; the proxy is restarted to read the new one. There is no scheduled renewal: a server that runs two years without either needs one before the certificate ends.
 
 ## 5. Backup and recovery
 

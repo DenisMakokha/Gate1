@@ -113,7 +113,10 @@ make_folder "$(env_get GATE1_WWW_PATH)" "0:0" 755
 # ---------------------------------------------------------------------------
 TLS=$(env_get GATE1_TLS_PATH)
 make_authority "$TLS"
-if [ ! -s "$TLS/server.crt" ]; then
+if [ -s "$TLS/server.crt" ]; then
+    # The certificate lives two years; running this again is how it is renewed
+    renew_server_certificate "$TLS"
+else
     make_server_certificate "$TLS"
 fi
 print_fingerprints "$TLS"
