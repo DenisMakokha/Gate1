@@ -1,4 +1,6 @@
 @import './ui/tokens.css';
+/* The utilities the kit uses, shared with the agent's window */
+@import './ui/utilities.css';
 
 @tailwind base;
 @tailwind components;
@@ -22,26 +24,6 @@
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
-  }
-}
-
-@layer utilities {
-  /* Numbers people compare: they do not jump as they change */
-  .tabular {
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Read by assistive technology, hidden from the eye */
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
   }
 }
 

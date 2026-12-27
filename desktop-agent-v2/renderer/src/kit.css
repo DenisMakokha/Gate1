@@ -4,6 +4,10 @@
    every layer, whether this Tailwind wraps them in one or writes them bare. */
 @layer base, legacy, kit, utilities;
 
+/* The utilities the kit's components name (tabular, visually-hidden), the same file the dashboard
+   imports: written once, in web-dashboard/src/ui/utilities.css */
+@import '../../../web-dashboard/src/ui/utilities.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -21,6 +25,21 @@
     border-width: 0;
     border-style: solid;
     border-color: var(--color-border);
+  }
+
+  /* The page's type and ink, as the dashboard's base gives them (web-dashboard/src/index.css) */
+  .gate1-kit {
+    font-family: var(--font-family);
+    font-size: var(--text-body-size);
+    line-height: var(--text-body-line);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A focus ring nobody can miss, unless the control draws its own */
+  .gate1-kit :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   .gate1-kit :is(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, dl, dd) {

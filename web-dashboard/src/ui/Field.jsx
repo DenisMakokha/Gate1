@@ -3,7 +3,7 @@ import { cx } from './cx';
 
 /** The look of every text control of the kit */
 export const inputClass = (invalid) => cx(
-  'w-full h-9 rounded-control border bg-surface px-3 text-body text-ink placeholder:text-ink-muted',
+  'w-full h-[var(--control-height)] rounded-control border bg-surface px-3 text-body text-ink placeholder:text-ink-muted',
   'focus:outline-none focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1',
   'disabled:bg-canvas disabled:text-ink-muted',
   invalid ? 'border-danger' : 'border-line-strong',

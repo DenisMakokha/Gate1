@@ -5,8 +5,11 @@ import { cx } from './cx';
 /**
  * The steps of a flow that is made once, such as the agent's first run:
  * what is checked, where we are, what is left.
+ *
+ * `compact` is for a narrow window, such as the agent's: only the current step is named
+ * before the eye; every name is still read aloud.
  */
-export function Stepper({ steps, current, label, className }) {
+export function Stepper({ steps, current, label, compact = false, className }) {
   return (
     <ol className={cx('flex flex-wrap items-center gap-y-2', className)} aria-label={label}>
       {steps.map((step, index) => {
@@ -29,7 +32,7 @@ export function Stepper({ steps, current, label, className }) {
             >
               {state === 'done' ? <Check className="h-3.5 w-3.5" /> : index + 1}
             </span>
-            <span className={cx('ml-2 text-label', state === 'todo' ? 'text-ink-muted' : 'text-ink')}>{step}</span>
+            <span className={cx('ml-2 text-label', state === 'todo' ? 'text-ink-muted' : 'text-ink', compact && state !== 'current' && 'visually-hidden')}>{step}</span>
             {index < steps.length - 1 && (
               <span className={cx('mx-3 h-px w-6', state === 'done' ? 'bg-success' : 'bg-line')} aria-hidden="true" />
             )}

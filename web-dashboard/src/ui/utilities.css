@@ -1,0 +1,22 @@
+/* The two utilities the kit's components use, where both surfaces import them: the dashboard
+   (src/index.css) and the agent's window (desktop-agent-v2/renderer/src/kit.css). */
+
+@layer utilities {
+  /* Numbers people compare: they do not jump as they change */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Read by assistive technology, hidden from the eye */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Palette } from 'lucide-react';
 import {
-  Banner, Board, BoardCard, Button, Count, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Progress,
+  Banner, Board, BoardCard, Button, Checkbox, Count, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Progress,
   Select, Skeleton, StatusPill, Stepper, TextArea, TextInput, Timestamp, ToastProvider, useToast, kit,
 } from '../ui';
 
@@ -179,6 +179,15 @@ export const gallerySections = [
     },
   },
   {
+    name: 'Checkbox',
+    states: ['Chosen', 'Not chosen', 'Switched off'],
+    examples: {
+      Chosen: <Checkbox label="Start Gate 1 at login" defaultChecked />,
+      'Not chosen': <Checkbox label="I compared it. It matches." />,
+      'Switched off': <Checkbox label="Copy sidecar files" defaultChecked disabled />,
+    },
+  },
+  {
     name: 'Dialog',
     states: ['A decision'],
     examples: { 'A decision': <DialogExample /> },
@@ -186,8 +195,11 @@ export const gallerySections = [
   {
     name: 'Stepper',
     wide: true,
-    states: ['Third of five'],
-    examples: { 'Third of five': <Stepper label="First run" current={2} steps={['Welcome', 'Server', 'Sign in', 'Folder', 'This computer']} /> },
+    states: ['Third of five', 'Compact, as in the agent window'],
+    examples: {
+      'Third of five': <Stepper label="First run" current={2} steps={['Welcome', 'Server', 'Sign in', 'Folder', 'This computer']} />,
+      'Compact, as in the agent window': <div className="w-[428px]"><Stepper compact label="First run" current={4} steps={['Welcome', 'Server', 'Sign in', 'Folder', 'This computer']} /></div>,
+    },
   },
   {
     name: 'Skeleton',

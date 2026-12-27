@@ -45,6 +45,26 @@ describe('the tokens', () => {
     expect(agent).toContain('--page-margin: 16px;');
   });
 
+  it('reach the controls: a button or field of the kit is as tall as its surface says', () => {
+    for (const file of ['Button.jsx', 'Field.jsx', 'Skeleton.jsx']) {
+      const source = readFileSync(join(dashboard, 'src', 'ui', file), 'utf8');
+
+      expect(source, file).toContain('h-[var(--control-height)]');
+      expect(source, file).not.toMatch(/[' ]h-9[ ']/);
+    }
+  });
+
+  it('reach the agent\'s window as well: both surfaces import the utilities the kit uses', () => {
+    const utilities = join(dashboard, 'src', 'ui', 'utilities.css');
+
+    expect(readFileSync(utilities, 'utf8')).toContain('.visually-hidden');
+    expect(readFileSync(join(dashboard, 'src', 'index.css'), 'utf8')).toContain("@import './ui/utilities.css';");
+
+    const agentKit = readFileSync(join(dashboard, '..', 'desktop-agent-v2', 'renderer', 'src', 'kit.css'), 'utf8');
+
+    expect(agentKit).toContain("utilities.css");
+  });
+
   it('are what the dashboard\'s Tailwind theme is made of', () => {
     expect(theme.theme.extend.colors.primary.DEFAULT).toBe(color.primary);
     expect(theme.theme.extend.colors.ink.secondary).toBe(color.inkSecondary);

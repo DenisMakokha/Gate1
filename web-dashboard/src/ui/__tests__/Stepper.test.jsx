@@ -20,4 +20,15 @@ describe('Stepper', () => {
     expect(items[1].querySelector('svg')).not.toBeNull();
     expect(items[3].textContent).toContain('4');
   });
+
+  it('compact, for a narrow window: names the current step alone before the eye, and keeps every name to be read', () => {
+    render(<Stepper compact steps={steps} current={2} label="First run" />);
+
+    const named = (name) => screen.getByText(name).className;
+
+    expect(named('Sign in')).not.toContain('visually-hidden');
+    for (const other of ['Welcome', 'Server', 'Folder', 'This computer']) {
+      expect(named(other)).toContain('visually-hidden');
+    }
+  });
 });

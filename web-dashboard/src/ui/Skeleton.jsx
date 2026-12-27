@@ -7,7 +7,7 @@ const shapes = {
   title: 'h-6 w-2/3 rounded-control',
   circle: 'h-10 w-10 rounded-full',
   card: 'h-24 rounded-card',
-  button: 'h-9 w-24 rounded-control',
+  button: 'h-[var(--control-height)] w-24 rounded-control',
 };
 
 /** The shape of the content while it loads. Never a spinner on a whole page. */

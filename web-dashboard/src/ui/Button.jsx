@@ -10,8 +10,9 @@ const variants = {
   danger: 'bg-danger text-surface border-transparent hover:opacity-90',
 };
 
+// As tall as the surface's token says: 36 px in the dashboard, 40 px in the agent's window
 const sizes = {
-  md: 'h-9 px-4',
+  md: 'h-[var(--control-height)] px-4',
   sm: 'h-8 px-3',
 };
 
