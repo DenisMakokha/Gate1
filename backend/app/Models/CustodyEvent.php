@@ -17,6 +17,7 @@ class CustodyEvent extends Model
     public const COPY_PAUSED = 'copy_paused';
     public const COPY_RESUMED = 'copy_resumed';
     public const COPY_COMPLETED = 'copy_completed';
+    public const COPY_CANCELLED = 'copy_cancelled';
     public const VERIFIED = 'verified';
     public const PARTIAL = 'partial';
     public const CLEAR_READY = 'clear_ready';

@@ -191,6 +191,7 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/ingest-sessions/{session}/progress', [IngestController::class, 'progress']);
             Route::post('/ingest-sessions/{session}/pause', [IngestController::class, 'pause']);
             Route::post('/ingest-sessions/{session}/resume', [IngestController::class, 'resume']);
+            Route::post('/ingest-sessions/{session}/cancel', [IngestController::class, 'cancel']);
             Route::post('/ingest-sessions/{session}/finish', [IngestController::class, 'finish']);
             Route::post('/clips/{media}/copied', [IngestController::class, 'copied']);
         });

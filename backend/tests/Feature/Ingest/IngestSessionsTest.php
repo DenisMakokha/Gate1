@@ -45,7 +45,8 @@ class IngestSessionsTest extends ApiTestCase
         $response = $this->postJson('/api/agent/ingest-sessions', ['sd_card_id' => $this->card->id, 'files' => $this->files()]);
 
         $response->assertCreated()
-            ->assertJsonPath('session.state', CameraSession::STATE_ACTIVE);
+            ->assertJsonPath('session.state', CameraSession::STATE_ACTIVE)
+            ->assertJsonPath('event.code', '2027-01-NAIROBI');
         $this->assertMatchesRegularExpression('/^SESS-SD-014-\d{4}-[A-Z0-9]{4}$/', $response->json('session.session_id'));
 
         $session = CameraSession::firstOrFail();
@@ -198,6 +199,35 @@ class IngestSessionsTest extends ApiTestCase
             ->assertJsonPath('session.state', CameraSession::STATE_ACTIVE);
 
         $this->assertSame(['copy_started', 'copy_paused', 'copy_resumed'], $this->card->custodyEvents()->pluck('type')->all());
+    }
+
+    public function test_a_copy_the_person_stopped_is_cancelled_with_what_was_verified_kept(): void
+    {
+        $started = $this->postJson('/api/agent/ingest-sessions', ['sd_card_id' => $this->card->id, 'files' => $this->files()]);
+        $id = $started->json('session.id');
+        [$one, $two] = [$started->json('clips.0.media_id'), $started->json('clips.1.media_id')];
+
+        $this->postJson("/api/agent/clips/{$one}/copied", ['sha256' => hash('sha256', 'one'), 'size_bytes' => 100, 'local_path' => 'D:/one.mp4'])->assertOk();
+        $this->postJson("/api/agent/ingest-sessions/{$id}/progress", ['current_media_id' => $two])->assertNoContent();
+
+        $this->postJson("/api/agent/ingest-sessions/{$id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('session.state', CameraSession::STATE_CANCELLED)
+            ->assertJsonPath('session.files_verified', 1)
+            ->assertJsonPath('card.card_status', SdCard::RECEIVED);
+
+        // The clip in hand is back to waiting, not failed; the verified one stays verified
+        $this->assertSame([Media::INGEST_LOCAL_VERIFIED, Media::INGEST_DISCOVERED], Media::orderBy('id')->pluck('ingest_state')->all());
+        $this->assertSame(1, DeviceMediaCopy::count());
+        $this->assertSame(['copy_started', 'copy_cancelled'], $this->card->custodyEvents()->pluck('type')->all());
+        $this->assertSame('Stopped by the editor', $this->card->custodyEvents()->latest('id')->first()->note);
+        $this->assertNotNull(CameraSession::firstOrFail()->ended_at);
+
+        // And it is over: nothing more is said of it, and the card can be copied again
+        $this->postJson("/api/agent/ingest-sessions/{$id}/cancel")->assertStatus(409)->assertJsonPath('error', 'session_closed');
+        $this->postJson("/api/agent/ingest-sessions/{$id}/finish")->assertStatus(409);
+        $this->postJson("/api/agent/clips/{$two}/copied", ['sha256' => hash('sha256', 'two'), 'size_bytes' => 30, 'local_path' => 'D:/two.mp4'])->assertStatus(409);
+        $this->postJson('/api/agent/ingest-sessions', ['sd_card_id' => $this->card->id, 'files' => $this->files()])->assertCreated();
     }
 
     public function test_a_session_is_over_only_when_every_clip_was_verified(): void

@@ -76,6 +76,13 @@ class IngestController extends Controller
         return response()->json($result['body'], $result['status']);
     }
 
+    public function cancel(Request $request, string $session): JsonResponse
+    {
+        $result = $this->ingest->cancel($this->device($request), $this->knownSession($session));
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     public function finish(Request $request, string $session): JsonResponse
     {
         $data = $request->validate([

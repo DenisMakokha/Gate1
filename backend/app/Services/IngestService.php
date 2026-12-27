@@ -28,6 +28,9 @@ class IngestService
     /** Reasons a computer gives for a clip it could not bring in. */
     private const FAILED_AS = [Media::INGEST_COPY_FAILED, Media::INGEST_UNREADABLE];
 
+    /** Sessions nothing more can be said of. */
+    private const CLOSED_AS = [CameraSession::STATE_COMPLETED, CameraSession::STATE_PARTIAL, CameraSession::STATE_CANCELLED, CameraSession::STATE_FAILED];
+
     /**
      * Starts a session for a card and makes a record for every file on it.
      *
@@ -132,6 +135,8 @@ class IngestService
             'status' => 201,
             'body' => [
                 'session' => $this->describeSession($session),
+                // Where the computer keeps the copies: under the meeting's code and the card's name
+                'event' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name],
                 'clips' => $clips,
             ],
         ];
@@ -240,7 +245,7 @@ class IngestService
             return $refusal;
         }
 
-        if ($session->state === CameraSession::STATE_COMPLETED || $session->state === CameraSession::STATE_PARTIAL || $session->state === CameraSession::STATE_CANCELLED || $session->state === CameraSession::STATE_FAILED) {
+        if (in_array($session->state, self::CLOSED_AS, true)) {
             return $this->refuse(409, 'session_closed', 'The copy on this card is over.');
         }
 
@@ -263,6 +268,64 @@ class IngestService
     }
 
     /**
+     * The person stopped the copy. What was verified stays verified; the clips not
+     * brought in are neither failed nor unreadable: they were not tried, or not
+     * whole. The card is back where it was before the copy began, and may be
+     * copied again.
+     *
+     * @return array{status: int, body: array}
+     */
+    public function cancel(Agent $device, CameraSession $session): array
+    {
+        $refusal = $this->yours($device, $session);
+
+        if ($refusal !== null) {
+            return $refusal;
+        }
+
+        if (in_array($session->state, self::CLOSED_AS, true)) {
+            return $this->refuse(409, 'session_closed', 'The copy on this card is over.');
+        }
+
+        $card = DB::transaction(function () use ($device, $session) {
+            $verified = Media::where('camera_session_id', $session->id)->where('ingest_state', Media::INGEST_LOCAL_VERIFIED)->count();
+
+            // A clip that was being copied when the person stopped is back to waiting
+            Media::where('camera_session_id', $session->id)->where('ingest_state', Media::INGEST_COPYING)->update(['ingest_state' => Media::INGEST_DISCOVERED]);
+
+            $session->fill([
+                'state' => CameraSession::STATE_CANCELLED,
+                'status' => 'error',
+                'files_verified' => $verified,
+                'files_copied' => $verified,
+                'files_pending' => $session->files_detected - $verified,
+                'ended_at' => now(),
+            ]);
+            $session->save();
+
+            $card = $session->sdCard;
+            $meeting = Event::find($session->event_id);
+            $editor = User::find($session->editor_id);
+
+            if ($card !== null) {
+                $this->record($card, CustodyEvent::COPY_CANCELLED, $device, $editor, $meeting, ['session_id' => $session->id], $verified, (int) $session->bytes_total, 'Stopped by the editor');
+                $card->fill(['card_status' => SdCard::RECEIVED]);
+                $card->save();
+            }
+
+            return $card;
+        });
+
+        return [
+            'status' => 200,
+            'body' => [
+                'session' => $this->describeSession($session),
+                'card' => $card !== null ? (new CardService)->describe($card) : null,
+            ],
+        ];
+    }
+
+    /**
      * Closes a session as it went. Complete only if every clip of it is verified.
      *
      * @return array{status: int, body: array}
@@ -275,7 +338,7 @@ class IngestService
             return $refusal;
         }
 
-        if ($session->state === CameraSession::STATE_COMPLETED || $session->state === CameraSession::STATE_PARTIAL) {
+        if (in_array($session->state, self::CLOSED_AS, true)) {
             return $this->refuse(409, 'session_closed', 'This copy is over already.');
         }
 
