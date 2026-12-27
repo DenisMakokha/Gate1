@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\SystemSetting;
 use App\Services\EmailService;
+use App\Support\TagForm;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -66,6 +67,11 @@ class SettingsController extends Controller
             'settings.*.value' => 'nullable',
         ]);
 
+        // The tag form is checked before anything is saved, so that a mistake in one key leaves every key as it was
+        if ($error = $this->tagFormError($request->settings)) {
+            return response()->json(['error' => 'invalid_setting'] + $error, 422);
+        }
+
         foreach ($request->settings as $item) {
             $setting = SystemSetting::where('key', $item['key'])->first();
             
@@ -75,7 +81,7 @@ class SettingsController extends Controller
                     continue;
                 }
                 
-                SystemSetting::set($item['key'], $item['value'], $setting->type, $setting->group);
+                SystemSetting::set($item['key'], $this->valueToKeep($item['key'], $item['value']), $setting->type, $setting->group);
             }
         }
 
@@ -84,6 +90,45 @@ class SettingsController extends Controller
         ]);
 
         return response()->json(['message' => 'Settings updated successfully']);
+    }
+
+    /**
+     * What is wrong with the tag form's settings among these, if anything: the key and a
+     * sentence for the person. The tag form is what a clip's name is made from, so a template
+     * that cannot name a file, or a list without values, is refused rather than kept.
+     */
+    private function tagFormError(array $settings): ?array
+    {
+        foreach ($settings as $item) {
+            if (!is_string($item['key'] ?? null) || !str_starts_with($item['key'], 'tag_form.')) {
+                continue;
+            }
+
+            $value = $item['value'] ?? null;
+            $error = match ($item['key']) {
+                TagForm::TEMPLATE => TagForm::templateError(is_string($value) ? $value : null),
+                TagForm::REQUIRED => TagForm::requiredError($value),
+                TagForm::CONDITIONS, TagForm::REGIONS, TagForm::DISCARD_REASONS => TagForm::optionsError($value),
+                default => 'There is no setting named ' . $item['key'] . '.',
+            };
+
+            if ($error !== null) {
+                return ['key' => $item['key'], 'message' => $error];
+            }
+        }
+
+        return null;
+    }
+
+    /** A setting's value as it is kept: the tag form's lists and flags trimmed to their shape. */
+    private function valueToKeep(string $key, mixed $value): mixed
+    {
+        return match ($key) {
+            TagForm::TEMPLATE => trim((string) $value),
+            TagForm::REQUIRED => TagForm::cleanRequired($value),
+            TagForm::CONDITIONS, TagForm::REGIONS, TagForm::DISCARD_REASONS => TagForm::cleanOptions($value),
+            default => $value,
+        };
     }
 
     public function getSmtp(): JsonResponse

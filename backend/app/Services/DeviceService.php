@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\TagForm;
 use App\Support\UploadPolicy;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -156,6 +157,8 @@ class DeviceService
             ],
             'event' => $this->activeMeeting(),
             'policies' => $this->policies(),
+            // The form an editor fills for a clip (03, section 5); part of the version, so that a change is heard of
+            'tag_form' => TagForm::current()->config(),
         ];
     }
 
@@ -274,7 +277,7 @@ class DeviceService
      */
     private function versionedParts(): array
     {
-        return ['event' => $this->activeMeeting(), 'policies' => $this->policies()];
+        return ['event' => $this->activeMeeting(), 'policies' => $this->policies(), 'tag_form' => TagForm::current()->config()];
     }
 
     /**

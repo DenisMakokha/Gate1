@@ -24,8 +24,8 @@ use Tests\ApiTestCase;
  */
 class Phase1SchemaTest extends ApiTestCase
 {
-    /** Migrations of Phase 1, counted from the end of the list; extend when one is added. */
-    private const PHASE_ONE_MIGRATIONS = 12;
+    /** The first migration of the new schema. It and everything after it are rolled back here, however many follow. */
+    private const FIRST_NEW_SCHEMA_MIGRATION = '2026_12_27_100004_add_closeout_fields_to_events';
 
     public function test_rows_that_predate_the_schema_are_set_aside(): void
     {
@@ -180,13 +180,19 @@ class Phase1SchemaTest extends ApiTestCase
         $this->assertNotNull(Role::where('slug', 'broadcast')->first());
     }
 
+    /** How many migrations have run since the new schema began. */
+    private function migrationsOfTheNewSchema(): int
+    {
+        return DB::table('migrations')->where('migration', '>=', self::FIRST_NEW_SCHEMA_MIGRATION)->count();
+    }
+
     /**
      * Rows in the shape they had before this schema, written with the new
      * columns absent. Returns their ids.
      */
     private function rowsAsTheyWereBefore(): array
     {
-        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => self::PHASE_ONE_MIGRATIONS, '--force' => true]));
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--step' => $this->migrationsOfTheNewSchema(), '--force' => true]));
 
         $editor = User::factory()->create();
 
