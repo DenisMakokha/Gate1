@@ -194,6 +194,7 @@ export default {
   tagging: {
     title: 'Tagging',
     back: 'Back to Today',
+    close: 'Close',
     dismiss: 'Dismiss',
     saving: 'Saving…',
     settingAside: 'Setting aside…',
@@ -260,6 +261,8 @@ export default {
       unknownFormat: 'a format',
       open: 'Open in my video player', openAgain: 'Open it again',
       opened: 'Playing in your video player. The form is here.',
+      beside: 'The small form is beside your video player, naming this clip. Finish it there.',
+      showForm: 'Show the form',
       couldNotOpen: 'The file could not be opened: {message}',
       failed: 'This clip did not play here. Open it in your video player.',
       missing: 'The file is not on this computer any more. It can still be named.',
@@ -271,6 +274,7 @@ export default {
     failedToList: 'The clips on this computer could not be read. Try again.',
     couldNotOpen: 'This clip could not be opened.',
     shortcuts: 'Enter in a field or {mod} + Enter saves · Space plays · ← → seeks 5 s · Shift + ← → other clips · {mod} + D sets aside',
+    floatingShortcuts: 'Enter saves · Shift + ← → other clips · {mod} + D sets aside',
   },
 
   sync: {

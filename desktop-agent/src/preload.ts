@@ -26,6 +26,7 @@ const allowedEventChannels = new Set<string>([
   'card:cleared',
   'ui:toast',
   'issues:updated',
+  'tagging:floating',
 ]);
 
 const gate1 = {
@@ -102,6 +103,13 @@ const gate1 = {
     discard: (payload: { mediaId: string; reason: string; note?: string | null }) => ipcRenderer.invoke('tagging:discard', payload) as Promise<any>,
     undiscard: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:undiscard', payload) as Promise<any>,
     openExternal: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:open-external', payload) as Promise<any>,
+  },
+  // The small form beside the system's player (core/tagging/floating.ts): the window opens it with
+  // the clip in the player; the form says when it is done, and hears when the window asks for it
+  floating: {
+    open: (payload: { mediaId: string }) => ipcRenderer.invoke('floating:open', payload) as Promise<any>,
+    done: (payload: { mediaId: string | null }) => ipcRenderer.invoke('floating:done', payload) as Promise<any>,
+    onShow: (handler: (payload: { mediaId: string }) => void) => on('floating:show', handler),
   },
   ui: {
     pickFolder: () => ipcRenderer.invoke('ui:pick-folder') as Promise<any>,

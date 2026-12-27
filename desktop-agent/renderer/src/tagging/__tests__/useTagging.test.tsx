@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTagging } from '../useTagging';
 import type { ClipView, Playback, TagForm, TagValues } from '../types';
+import type { Floating } from '../useTagging';
 
 afterEach(() => {
   cleanup();
@@ -365,3 +366,158 @@ describe('the tagging screen', () => {
     expect(api.tagging.list).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the small form beside the system’s player', () => {
+  const hevc: Playback = { how: 'system', container: 'mp4', video: 'hvc1', audio: 'mp4a', reason: 'video' };
+
+  /** A stand-in whose player choice follows the clip: MED-2 plays in the window's own player, the rest elsewhere */
+  function beside(onDone: Floating['onDone'], clips: ClipView[] = [clip(1), clip(2), clip(3)]) {
+    const api = bridge(clips);
+
+    api.tagging.get = vi.fn(async ({ mediaId }: { mediaId: string }) => {
+      const found = clips.find((here) => here.mediaId === mediaId) ?? null;
+
+      return found
+        ? { ok: true, clip: found, form, draft: null, playback: mediaId === 'MED-2' ? plays : hevc, src: mediaId === 'MED-2' ? 'gate1-clip://clip/MED-2' : '' }
+        : { ok: false, reason: 'unknown', message: '' };
+    });
+
+    const hook = renderHook(() => useTagging(api, true, { onDone }));
+
+    return { hook, tagging: api.tagging };
+  }
+
+  it('opens on the clip it was asked for, and opens it in the system’s player', async () => {
+    const onDone = vi.fn();
+    const { hook, tagging } = beside(onDone, [clip(1, { status: 'tagged' }), clip(2), clip(3)]);
+
+    await act(async () => { await hook.result.current.openAt('MED-3'); });
+
+    expect(hook.result.current.current?.mediaId).toBe('MED-3');
+    expect(tagging.openExternal).toHaveBeenCalledWith({ mediaId: 'MED-3' });
+    expect(hook.result.current.openedExternal).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('a save opens the next clip in the player by itself', async () => {
+    const onDone = vi.fn();
+    const { hook, tagging } = beside(onDone, [clip(1), clip(2, { status: 'discarded', discard: { reason: 'duplicate', note: null } }), clip(3)]);
+
+    await act(async () => { await hook.result.current.openAt('MED-1'); });
+    expect(tagging.openExternal).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await hook.result.current.save(); });
+    expect(hook.result.current.current?.mediaId).toBe('MED-3');
+    expect(tagging.openExternal).toHaveBeenLastCalledWith({ mediaId: 'MED-3' });
+    expect(tagging.openExternal).toHaveBeenCalledTimes(2);
+  });
+
+  it('a clip the window’s own player can play is handed back to the window, not shown', async () => {
+    const onDone = vi.fn();
+    const { hook, tagging } = beside(onDone);
+
+    await act(async () => { await hook.result.current.openAt('MED-1'); });
+    await act(async () => { await hook.result.current.next(true); });
+
+    expect(onDone).toHaveBeenCalledWith('MED-2');
+    expect(hook.result.current.current?.mediaId).toBe('MED-1');
+    expect(tagging.get).toHaveBeenCalledWith({ mediaId: 'MED-2' });
+  });
+
+  it('past the last clip: done, with nothing named; asked for a clip that is not there, the first waiting one opens', async () => {
+    const onDone = vi.fn();
+    const { hook } = beside(onDone, [clip(1)]);
+
+    await act(async () => { await hook.result.current.openAt('MED-1'); });
+    await act(async () => { await hook.result.current.save(); });
+    expect(onDone).toHaveBeenLastCalledWith(null);
+
+    cleanup();
+    const other = beside(onDone);
+    await act(async () => { await other.hook.result.current.openAt('MED-404'); });
+    expect(other.hook.result.current.current?.mediaId).toBe('MED-1');
+  });
+
+  it('nothing waiting at all: done at once', async () => {
+    const onDone = vi.fn();
+    const { hook } = beside(onDone, [clip(1, { status: 'tagged' })]);
+
+    await act(async () => { await hook.result.current.openAt('MED-404'); });
+    expect(onDone).toHaveBeenCalledWith(null);
+    expect(hook.result.current.current).toBeNull();
+  });
+});
+
+describe('the window while the small form is away beside the player', () => {
+  const hevc: Playback = { how: 'system', container: 'mp4', video: 'hvc1', audio: 'mp4a', reason: 'video' };
+
+  /** The bridge with the main process's say-so, so that the window can be told things */
+  function told() {
+    const api = bridge([clip(1), clip(2), clip(3)]);
+    const heard: Record<string, Array<(payload: unknown) => void>> = {};
+    const on = (channel: string) => (handler: (payload: unknown) => void) => { heard[channel] = [...(heard[channel] ?? []), handler]; return () => undefined; };
+
+    (api as any).events = { on: (channel: string, handler: (payload: unknown) => void) => on(channel)(handler) };
+
+    return { api, say: (channel: string, payload: unknown) => { for (const handler of heard[channel] ?? []) handler(payload); } };
+  }
+
+  it('is told the form is open, and opens the clip in the player with it', async () => {
+    const { api, say } = told();
+    const open = vi.fn(async () => ({ ok: true as const }));
+
+    (api as any).floating = { open };
+    const hook = renderHook(() => useTagging(api));
+
+    await act(async () => { await hook.result.current.open(); });
+    await act(async () => { say('tagging:floating', { open: true, mediaId: 'MED-1' }); });
+    await act(async () => { await hook.result.current.openExternal(); });
+
+    expect(open).toHaveBeenCalledWith({ mediaId: 'MED-1' });
+    expect(api.tagging.openExternal).not.toHaveBeenCalled();
+    expect(hook.result.current.floating).toBe(true);
+  });
+
+  it('when the form goes, the list is read again and the clip it was on opens here with what was saved there', async () => {
+    const { api, say } = told();
+    const saved = clip(1, { status: 'tagged', revision: 2, values: savedValues, displayFilename: 'AMINA_OTIENO_STABLE_KISUMU__C0001.mp4' });
+    let clips = [clip(1), clip(2), clip(3)];
+    const hook = renderHook(() => useTagging(api));
+
+    api.tagging.list = vi.fn(async () => ({ ok: true, clips, from: 'server' as const, atIso: '' }));
+    await act(async () => { await hook.result.current.open(); });
+    expect(hook.result.current.current?.mediaId).toBe('MED-1');
+
+    // The form saved the clip and was closed on it
+    clips = [saved, clip(2), clip(3)];
+    api.tagging.get = vi.fn(async ({ mediaId }: { mediaId: string }) => ({ ok: true, clip: clips.find((here) => here.mediaId === mediaId), form, draft: null, playback: hevc, src: '' }));
+    await act(async () => { say('tagging:floating', { open: false, mediaId: 'MED-1' }); await settled(); });
+
+    expect(hook.result.current.floating).toBe(false);
+    expect(hook.result.current.current?.status).toBe('tagged');
+    expect(hook.result.current.values).toEqual(savedValues);
+    expect(hook.result.current.left).toBe(2);
+  });
+
+  it('told nothing of the clip it was on, the next one waiting opens; a clip the window can play, handed back, opens in its player', async () => {
+    const { api, say } = told();
+    const saved = clip(1, { status: 'tagged', revision: 2, values: savedValues, displayFilename: 'AMINA_OTIENO_STABLE_KISUMU__C0001.mp4' });
+    let clips = [clip(1), clip(2, { status: 'discarded', discard: { reason: 'duplicate', note: null } }), clip(3)];
+    const hook = renderHook(() => useTagging(api));
+
+    api.tagging.list = vi.fn(async () => ({ ok: true, clips, from: 'server' as const, atIso: '' }));
+    await act(async () => { await hook.result.current.open(); });
+
+    clips = [saved, clips[1], clip(3)];
+    api.tagging.get = vi.fn(async ({ mediaId }: { mediaId: string }) => ({ ok: true, clip: clips.find((here) => here.mediaId === mediaId), form, draft: null, playback: plays, src: `gate1-clip://clip/${mediaId}` }));
+    await act(async () => { say('tagging:floating', { open: false, mediaId: null }); await settled(); });
+    expect(hook.result.current.current?.mediaId).toBe('MED-3');
+
+    await act(async () => { say('tagging:floating', { open: false, mediaId: 'MED-2' }); await settled(); });
+    expect(hook.result.current.current?.mediaId).toBe('MED-2');
+    expect(hook.result.current.src).toBe('gate1-clip://clip/MED-2');
+  });
+});
+
+const savedValues: TagValues = { full_name: 'Amina Otieno', age: '34', condition: 'stable', region: 'kisumu', consent_status: 'yes' };
+

@@ -146,6 +146,8 @@ export function installTaggingPreview(params: URLSearchParams) {
     ...before,
     core: { ...before.core, getStatus: async () => ({ ...(await before.core.getStatus()), undecided: clips.filter((here) => here.status === 'undecided').length, undecidedKnownBy: state === 'offline' ? 'this-computer' : 'server', platform: 'darwin' }) },
     tagging,
+    // The small form beside the player: in a browser it is its own page (?preview&floating=tagging&clip=MED-2)
+    floating: { open: async () => ({ ok: true as const }), done: async () => ({ ok: true as const }), onShow: () => () => undefined },
     ui: { ...before.ui, setWorkspace: async () => ({ ok: true as const }) },
   } as NonNullable<Window['gate1']>;
 }

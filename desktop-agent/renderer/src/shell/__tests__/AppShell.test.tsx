@@ -170,7 +170,7 @@ describe('the tagging screen', () => {
   const clips = [1, 2].map((at) => ({ mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false }));
   /** Today's stand-in, with the tagging work and the window's sizes added */
   function withTagging() {
-    const { asked } = bridge({ status: () => status({ undecided: 2, undecidedKnownBy: 'server', platform: 'darwin' }) });
+    const { asked, say } = bridge({ status: () => status({ undecided: 2, undecidedKnownBy: 'server', platform: 'darwin' }) });
     const api = window.gate1 as any;
 
     api.ui.setWorkspace = vi.fn(async () => ({ ok: true }));
@@ -181,7 +181,7 @@ describe('the tagging screen', () => {
       discard: vi.fn(async () => ({ ok: true, clip: clips[0] })), undiscard: vi.fn(async () => ({ ok: true, clip: clips[0] })), openExternal: vi.fn(async () => ({ ok: true })),
     };
 
-    return { asked, api };
+    return { asked, api, say };
   }
 
   it('Start tagging: the window grows for it, the clips are listed, and no sections are around it', async () => {
@@ -213,6 +213,25 @@ describe('the tagging screen', () => {
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Today');
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(document.querySelector('video')).toBeNull();
+  });
+
+  it('the small form beside the player: said so while it is open; when it goes, the clip it was on is read again here', async () => {
+    const { api, say } = withTagging();
+    const saved = { ...clips[0], status: 'tagged', revision: 2, values: { full_name: 'Amina Otieno' }, displayFilename: 'AMINA_OTIENO__C0001.mp4' };
+
+    render(<AppShell />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start tagging' }));
+    await screen.findByRole('textbox', { name: 'Full name' });
+
+    await act(async () => { say('tagging:floating', { open: true, mediaId: 'MED-1' }); });
+    // The clip on screen plays in the window; the form beside the player is for the others, so nothing is said here of it
+    expect(window.gate1!.core.getStatus).toHaveBeenCalled();
+
+    api.tagging.get = vi.fn(async ({ mediaId }: { mediaId: string }) => ({ ok: true, clip: mediaId === 'MED-1' ? saved : clips[1], form, draft: null, playback: { how: 'system', container: 'mp4', video: 'hvc1', audio: 'mp4a', reason: 'video' }, src: '' }));
+    await act(async () => { say('tagging:floating', { open: false, mediaId: 'MED-1' }); });
+
+    expect(await screen.findByText('Saved before as AMINA_OTIENO__C0001.mp4. Saving again makes a new version.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveValue('Amina Otieno');
   });
 
   it('while the window is built, the tagging screen opens straight from the address', async () => {

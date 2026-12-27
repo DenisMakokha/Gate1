@@ -3,6 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FloatingTagWindow } from '../FloatingTagWindow';
 import { formatNamed, reasonLabel, TaggingPage, whyElsewhere } from '../TaggingPage';
 import type { useTagging } from '../useTagging';
 import type { ClipView, FieldErrors, Playback, TagForm, TagValues } from '../types';
@@ -32,8 +33,8 @@ function clip(at: number, over: Partial<ClipView> = {}): ClipView {
 function tagging(over: Partial<Tagging> = {}): Tagging {
   return {
     phase: 'ready', from: 'server', order: ['MED-1', 'MED-2'], clips: { 'MED-1': clip(1), 'MED-2': clip(2) }, at: 0, form, values: {}, dirty: false, errors: null, playback: plays, src: 'gate1-clip://clip/MED-1',
-    busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0,
-    current: clip(1), left: 2, open: vi.fn(async () => undefined), refresh: vi.fn(async () => undefined), goTo: vi.fn(async () => undefined), goToFirstWaiting: vi.fn(),
+    busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0, floating: false,
+    current: clip(1), left: 2, open: vi.fn(async () => undefined), openAt: vi.fn(async () => undefined), refresh: vi.fn(async () => null), resume: vi.fn(async () => undefined), goTo: vi.fn(async () => undefined), goToFirstWaiting: vi.fn(),
     next: vi.fn(async () => undefined), previous: vi.fn(async () => undefined), keep: vi.fn(), save: vi.fn(async () => undefined), discard: vi.fn(async () => undefined), takeBack: vi.fn(async () => undefined),
     openExternal: vi.fn(async () => undefined), reload: vi.fn(async () => undefined), dropTyping: vi.fn(async () => undefined), retry: vi.fn(), flush: vi.fn(async () => undefined),
     askDiscard: vi.fn(), askLeave: vi.fn(), closeDialog: vi.fn(), dismissNotice: vi.fn(), ...over,
@@ -491,5 +492,136 @@ describe('a clip saved from another computer meanwhile', () => {
     expect(screen.queryByText('Amina Otieno')).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Use their values' }));
     expect(state.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the small form is beside the player', () => {
+  it('the window says where the clip is being named, and offers to show the form', () => {
+    const state = tagging({ playback: hevc, src: '', floating: true, openedExternal: true });
+
+    show(state);
+    expect(screen.getByText('The small form is beside your video player, naming this clip. Finish it there.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the form' }));
+    expect(state.openExternal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the small form itself', () => {
+  const open = (state: Tagging) => {
+    const onLeave = vi.fn();
+
+    render(<TaggingPage tagging={state} platform="darwin" onLeave={onLeave} floating />);
+
+    return onLeave;
+  };
+
+  it('is the form alone: no player, Close for Back, the clips around it in the header, and the decision in a bar of its own', () => {
+    const state = tagging({ order: ['MED-1', 'MED-2', 'MED-3'], clips: all([clip(1), clip(2), clip(3)]), at: 1, current: clip(2), left: 3, playback: hevc, src: '' });
+
+    open(state);
+    expect(document.querySelector('video')).toBeNull();
+    expect(screen.queryByText('It is filmed in HEVC, which this window cannot play.')).not.toBeInTheDocument();
+    expect(screen.getByText('SD-014 · Clip 2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('3 left')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Back to Today/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(state.previous).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Next clip' }));
+    expect(state.next).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Save and next/ }));
+    expect(state.save).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Enter saves · Shift + ← → other clips · ⌘ + D sets aside')).toBeInTheDocument();
+  });
+
+  it('Enter in a field saves there as it does in the window', () => {
+    const state = tagging({ playback: hevc, src: '' });
+
+    open(state);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Full name' }), { key: 'Enter' });
+    expect(state.save).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: 'd', metaKey: true });
+    expect(state.askDiscard).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the small form’s window', () => {
+  const form = {
+    required: { full_name: true, age: false, condition: true, region: true, consent: true }, conditions: [], regions: [], discard_reasons: [], filename_template: '{FULLNAME}__{CLIPTAG}',
+  };
+  const hevc = { how: 'system' as const, container: 'mp4' as const, video: 'hvc1', audio: 'mp4a', reason: 'video' as const };
+  const plays = { how: 'window' as const, container: 'mp4' as const, video: 'avc1', audio: 'mp4a' };
+  const clip = (at: number, over: Partial<ClipView> = {}): ClipView => ({ mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: null, cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: `/c/${at}.MP4`, sizeBytes: 1, originalFilename: '', hasDraft: false, ...over });
+
+  /** The main process as the small form talks to it */
+  function bridge() {
+    const api = {
+      core: { getStatus: async () => ({ platform: 'win32' }) },
+      tagging: {
+        list: vi.fn(async () => ({ ok: true as const, clips: [clip(1), clip(2), clip(3)], from: 'server' as const, atIso: '' })),
+        get: vi.fn(async ({ mediaId }: { mediaId: string }) => ({ ok: true as const, clip: clip(Number(mediaId.slice(4))), form, draft: null, playback: mediaId === 'MED-2' ? plays : hevc, src: mediaId === 'MED-2' ? 'gate1-clip://clip/MED-2' : '' })),
+        draft: vi.fn(async () => ({ ok: true as const })), dropDraft: vi.fn(async () => ({ ok: true as const })),
+        save: vi.fn(async () => ({ ok: true as const, clip: clip(1, { status: 'tagged', revision: 2 }), renamed: 'yes' as const })),
+        discard: vi.fn(async () => ({ ok: true as const, clip: clip(1) })), undiscard: vi.fn(async () => ({ ok: true as const, clip: clip(1) })),
+        openExternal: vi.fn(async () => ({ ok: true as const })),
+      },
+      floating: { open: vi.fn(async () => ({ ok: true as const })), done: vi.fn(async () => ({ ok: true as const })), onShow: vi.fn((_handler: unknown) => () => undefined) },
+    };
+
+    window.gate1 = api as any;
+
+    return api;
+  }
+
+  it('opens on the clip it was asked for, in the player, with this computer’s key on the shortcuts', async () => {
+    const api = bridge();
+
+    render(<FloatingTagWindow clipId="MED-3" />);
+    expect(await screen.findByText('SD-014 · Clip 3 of 3')).toBeInTheDocument();
+    expect(api.tagging.openExternal).toHaveBeenCalledWith({ mediaId: 'MED-3' });
+    expect(screen.getByText('Enter saves · Shift + ← → other clips · Ctrl + D sets aside')).toBeInTheDocument();
+  });
+
+  it('closed by the person: what was typed is written as the draft first, then the main process is told the clip it was on', async () => {
+    const api = bridge();
+
+    render(<FloatingTagWindow clipId="MED-1" />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Full name' }), { target: { value: 'Amina' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(api.floating.done).toHaveBeenCalledWith({ mediaId: 'MED-1' }));
+    expect(api.tagging.draft).toHaveBeenCalledWith({ mediaId: 'MED-1', values: { full_name: 'Amina' } });
+    expect(api.tagging.draft.mock.invocationCallOrder[0]).toBeLessThan(api.floating.done.mock.invocationCallOrder[0]);
+  });
+
+  it('a save whose next clip the window can play hands the clip back; the last clip saved is the end of the form', async () => {
+    const api = bridge();
+
+    render(<FloatingTagWindow clipId="MED-1" />);
+    await screen.findByText('SD-014 · Clip 1 of 3');
+    fireEvent.click(screen.getByRole('button', { name: /Save and next/ }));
+    await waitFor(() => expect(api.floating.done).toHaveBeenCalledWith({ mediaId: 'MED-2' }));
+    expect(screen.queryByText('SD-014 · Clip 2 of 3')).not.toBeInTheDocument();
+
+    cleanup();
+    api.tagging.list = vi.fn(async () => ({ ok: true as const, clips: [clip(3)], from: 'server' as const, atIso: '' }));
+    render(<FloatingTagWindow clipId="MED-3" />);
+    await screen.findByText('SD-014 · Clip 1 of 1');
+    fireEvent.click(screen.getByRole('button', { name: /Save and next/ }));
+    await waitFor(() => expect(api.floating.done).toHaveBeenCalledWith({ mediaId: null }));
+  });
+
+  it('asked for again by the window while open: the form goes to that clip', async () => {
+    const api = bridge();
+    let shown: ((payload: { mediaId: string }) => void) | null = null;
+
+    api.floating.onShow = vi.fn((handler: (payload: { mediaId: string }) => void) => { shown = handler; return () => undefined; });
+    render(<FloatingTagWindow clipId="MED-1" />);
+    await screen.findByText('SD-014 · Clip 1 of 3');
+
+    await act(async () => { shown!({ mediaId: 'MED-3' }); });
+    expect(await screen.findByText('SD-014 · Clip 3 of 3')).toBeInTheDocument();
   });
 });

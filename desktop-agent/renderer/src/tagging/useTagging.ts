@@ -38,7 +38,16 @@ export type TaggingState = {
   openedExternal: boolean;
   /** How many clips were named in this sitting, for the ending */
   named: number;
+  /** The small form beside the system's player (FloatingTagWindow) is open for the clip on screen */
+  floating: boolean;
 };
+
+/**
+ * The small form beside the system's player (04, section 7.3) runs this hook too, without a player
+ * of its own: a clip the window's player can play is handed back to the window, and at the end the
+ * form is done.
+ */
+export type Floating = { onDone: (mediaId: string | null) => void };
 
 type Action =
   | { type: 'listing' }
@@ -57,11 +66,12 @@ type Action =
   | { type: 'errors'; errors: FieldErrors | null }
   | { type: 'closed'; message: string }
   | { type: 'conflict'; currentRevision: number; currentValues: TagValues | null }
-  | { type: 'openedExternal'; opened: boolean };
+  | { type: 'openedExternal'; opened: boolean }
+  | { type: 'floating'; open: boolean };
 
 const initial: TaggingState = {
   phase: 'listing', from: null, order: [], clips: {}, at: 0, form: null, values: {}, dirty: false, errors: null, playback: null, src: null,
-  busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0,
+  busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0, floating: false,
 };
 
 const undecidedLeft = (clips: Record<string, ClipView>, order: string[]): number => order.filter((id) => clips[id]?.status === 'undecided').length;
@@ -132,6 +142,8 @@ function reduce(state: TaggingState, action: Action): TaggingState {
       return { ...state, conflict: { currentRevision: action.currentRevision, currentValues: action.currentValues }, dialog: 'conflict' };
     case 'openedExternal':
       return { ...state, openedExternal: action.opened };
+    case 'floating':
+      return { ...state, floating: action.open };
     default:
       return state;
   }
@@ -143,12 +155,19 @@ const REFRESH_MS = 30000;
 /** The clip on screen */
 export const currentOf = (state: TaggingState): ClipView | null => state.clips[state.order[state.at]] ?? null;
 
-type Bridge = Pick<NonNullable<Window['gate1']>, 'tagging'>;
+type Bridge = Partial<Pick<NonNullable<Window['gate1']>, 'tagging' | 'events' | 'floating'>>;
 
-/** `shown`: the tagging screen is on; only then is the list read again now and then */
-export function useTagging(api: Bridge | undefined, shown = true) {
+/**
+ * `shown`: the tagging screen is on; only then is the list read again now and then.
+ * `floating`: this is the small form beside the system's player, which has no player of its own.
+ */
+export function useTagging(api: Bridge | undefined, shown = true, floating: Floating | null = null) {
   const [state, dispatch] = useReducer(reduce, initial);
   const tagging = api?.tagging;
+  const events = api?.events;
+  const floatingApi = api?.floating;
+  const inTheSmallForm = useRef(floating);
+  inTheSmallForm.current = floating;
   /** What is typed for the clip on screen, before the draft is written: flushed when the clip changes or the person leaves */
   const typed = useRef<{ mediaId: string | null; values: TagValues | null; timer: number | null }>({ mediaId: null, values: null, timer: null });
   const latest = useRef(state);
@@ -184,23 +203,46 @@ export function useTagging(api: Bridge | undefined, shown = true) {
 
     if (!mediaId) return;
 
+    // The small form has no player: it asks first whether the window's own player can play the clip,
+    // and hands the clip back to the window before anything on its own screen changes
+    const ahead = inTheSmallForm.current ? await tagging.get({ mediaId }).catch(() => null) : null;
+
+    if (ahead?.ok && ahead.playback.how === 'window') {
+      inTheSmallForm.current?.onDone(mediaId);
+
+      return;
+    }
+
     await flush();
     dispatch({ type: 'show', at, keepNotice });
     dispatch({ type: 'opening', mediaId });
     typed.current = { mediaId, values: null, timer: null };
 
     try {
-      const answer = await tagging.get({ mediaId });
+      const answer = ahead ?? await tagging.get({ mediaId });
 
-      if (answer.ok) dispatch({ type: 'opened', answer });
-      else dispatch({ type: 'notOpened', message: answer.message || t('tagging.couldNotOpen') });
+      if (!answer.ok) {
+        dispatch({ type: 'notOpened', message: answer.message || t('tagging.couldNotOpen') });
+
+        return;
+      }
+
+      dispatch({ type: 'opened', answer });
+
+      // There, each clip that comes on screen is opened in the system's player at once
+      if (inTheSmallForm.current && answer.playback.how === 'system') {
+        tagging.openExternal({ mediaId }).then((result) => dispatch({ type: 'openedExternal', opened: result.ok })).catch(() => undefined);
+      }
     } catch {
       dispatch({ type: 'notOpened', message: t('tagging.couldNotOpen') });
     }
   }, [tagging, flush]);
 
-  /** Lists the clips waiting for a name and opens the first of them. */
-  const open = useCallback(async () => {
+  /**
+   * Lists the clips waiting for a name and opens one: the one named (the small form opens on the
+   * clip the window was on), else the first of them. With none waiting, the screen says the sitting is over.
+   */
+  const openAt = useCallback(async (mediaId: string | null) => {
     if (!tagging) return;
 
     dispatch({ type: 'listing' });
@@ -210,11 +252,27 @@ export function useTagging(api: Bridge | undefined, shown = true) {
 
       dispatch({ type: 'listed', answer });
 
-      if (answer.ok) await openClip(nextUndecided(answer.clips.map((clip) => clip.mediaId), Object.fromEntries(answer.clips.map((clip) => [clip.mediaId, clip])), -1), false, answer.clips.map((clip) => clip.mediaId));
+      if (!answer.ok) return;
+
+      const order = answer.clips.map((clip) => clip.mediaId);
+      const clips = Object.fromEntries(answer.clips.map((clip) => [clip.mediaId, clip]));
+      const asked = mediaId ? order.indexOf(mediaId) : -1;
+      const first = asked >= 0 ? asked : nextUndecided(order, clips, -1);
+
+      if (first === -1 && inTheSmallForm.current) {
+        inTheSmallForm.current.onDone(null);
+
+        return;
+      }
+
+      await openClip(first, false, order);
     } catch {
       dispatch({ type: 'listed', answer: { ok: false, reason: 'unreachable', message: '' } });
     }
   }, [tagging, openClip]);
+
+  /** Lists the clips waiting for a name and opens the first of them. */
+  const open = useCallback(async () => { await openAt(null); }, [openAt]);
 
   /** What the person types: kept in the window at once, written as a draft shortly after the last keystroke. */
   const keep = useCallback((values: TagValues) => {
@@ -238,26 +296,34 @@ export function useTagging(api: Bridge | undefined, shown = true) {
   }, [state.values, state.dirty, flush]);
 
   /** Reads the list again, and keeps the clip on screen as it is. */
-  const refresh = useCallback(async () => {
-    if (!tagging) return;
+  const refresh = useCallback(async (): Promise<Extract<ListAnswer, { ok: true }> | null> => {
+    if (!tagging) return null;
 
     try {
       const answer = await tagging.list();
 
       // Who knows the list is said again: the server may have come back, or gone away
-      if (answer.ok) dispatch({ type: 'clips', clips: answer.clips, from: answer.from });
+      if (answer.ok) {
+        dispatch({ type: 'clips', clips: answer.clips, from: answer.from });
+
+        return answer;
+      }
     } catch {
       // The list as it was stands
     }
+
+    return null;
   }, [tagging]);
 
   const goTo = useCallback(async (at: number, keepNotice = false) => {
     const here = latest.current;
 
-    // Past the last clip waiting: the screen says the sitting is over
+    // Past the last clip waiting: the screen says the sitting is over; the small form is done
     if (at === -1) {
       await flush();
       dispatch({ type: 'show', at: -1, keepNotice });
+
+      if (inTheSmallForm.current) inTheSmallForm.current.onDone(null);
 
       return;
     }
@@ -402,6 +468,7 @@ export function useTagging(api: Bridge | undefined, shown = true) {
     }
   }, [tagging, tell]);
 
+  /** The clip in the system's player. In the window, the small form opens beside it (04, section 7.3); the small form itself only opens the clip. */
   const openExternal = useCallback(async () => {
     const clip = currentOf(latest.current);
 
@@ -409,18 +476,22 @@ export function useTagging(api: Bridge | undefined, shown = true) {
 
     dispatch({ type: 'busy', busy: 'opening-external' });
 
+    const smallForm = !inTheSmallForm.current && Boolean(floatingApi?.open);
+
     try {
-      const answer = await tagging.openExternal({ mediaId: clip.mediaId });
+      const answer = smallForm ? await floatingApi!.open({ mediaId: clip.mediaId }) : await tagging.openExternal({ mediaId: clip.mediaId });
 
       dispatch({ type: 'busy', busy: null });
 
-      if (answer.ok) dispatch({ type: 'openedExternal', opened: true });
-      else say('warning', answer.reason === 'missing' ? t('tagging.player.missing') : t('tagging.player.couldNotOpen', { message: answer.message }));
+      if (answer.ok) {
+        dispatch({ type: 'openedExternal', opened: true });
+        if (smallForm) dispatch({ type: 'floating', open: true });
+      } else say('warning', answer.reason === 'missing' ? t('tagging.player.missing') : t('tagging.player.couldNotOpen', { message: answer.message }));
     } catch {
       dispatch({ type: 'busy', busy: null });
       say('warning', t('tagging.player.couldNotOpen', { message: '' }));
     }
-  }, [tagging, say]);
+  }, [tagging, say, floatingApi]);
 
   /** The clip as the server has it now: the person's typing is dropped for it. */
   const reload = useCallback(async () => {
@@ -444,6 +515,32 @@ export function useTagging(api: Bridge | undefined, shown = true) {
     await tagging.dropDraft({ mediaId: clip.mediaId }).catch(() => undefined);
     await openClip(latest.current.at);
   }, [tagging, openClip]);
+
+  /**
+   * The small form beside the system's player went: the list is read again, and the clip it was on
+   * opens here (a clip the window's player can play, handed back), else the next one waiting.
+   */
+  const resume = useCallback(async (mediaId: string | null) => {
+    const answer = await refresh();
+    const here = latest.current;
+
+    if (!answer) return;
+
+    const clips = { ...here.clips, ...Object.fromEntries(answer.clips.map((clip) => [clip.mediaId, clip])) };
+    const at = mediaId ? here.order.indexOf(mediaId) : nextUndecided(here.order, clips, here.at);
+
+    await goTo(at >= 0 ? at : -1, true);
+  }, [refresh, goTo]);
+
+  // The main process says when the small form opens and goes
+  useEffect(() => {
+    if (!events?.on) return undefined;
+
+    return events.on('tagging:floating', (payload: { open: boolean; mediaId: string | null }) => {
+      dispatch({ type: 'floating', open: payload.open });
+      if (!payload.open) void resume(payload.mediaId);
+    });
+  }, [events, resume]);
 
   const closeDialog = () => dispatch({ type: 'dialog', dialog: null });
   const dismissNotice = () => dispatch({ type: 'notice', notice: null });
@@ -478,7 +575,9 @@ export function useTagging(api: Bridge | undefined, shown = true) {
     current: currentOf(state),
     left: undecidedLeft(state.clips, state.order),
     open,
+    openAt,
     refresh,
+    resume,
     goTo,
     goToFirstWaiting: () => { void goTo(firstUndecided(state.order, state.clips)); },
     next,

@@ -1,15 +1,17 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { FloatingTagWindow } from './tagging/FloatingTagWindow';
 // The look: the tokens both surfaces share, then the page's base on the kit
 import './ui/tokens.css';
 import './kit.css';
 
 async function start() {
+  const params = new URLSearchParams(window.location.search);
+
   // The first run, seen in a browser while it is built: a stand-in for the main process, let in
   // only by the development server and an address that asks for it (dev/previewBridge.ts)
   if (import.meta.env.DEV) {
-    const params = new URLSearchParams(window.location.search);
 
     if (params.has('preview') && params.has('step')) {
       const { installPreview } = await import('./dev/previewBridge');
@@ -20,8 +22,9 @@ async function start() {
 
       installTodayPreview(params);
 
-      // The tagging screen, on Today's stand-in: ?preview&tagging=… (dev/previewTagging.ts)
-      if (params.has('tagging')) {
+      // The tagging screen on Today's stand-in (?preview&tagging=…), and the small form beside the
+      // player as its own page (?preview&floating=tagging&clip=…) (dev/previewTagging.ts)
+      if (params.has('tagging') || params.get('floating') === 'tagging') {
         const { installTaggingPreview } = await import('./dev/previewTagging');
 
         installTaggingPreview(params);
@@ -29,9 +32,14 @@ async function start() {
     }
   }
 
+  // The small form beside the system's player is this window, with no sections around it (tagging/FloatingTagWindow.tsx)
+  const screen = params.get('floating') === 'tagging'
+    ? <FloatingTagWindow clipId={params.get('clip')} />
+    : <App />;
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <App />
+      {screen}
     </React.StrictMode>,
   );
 }

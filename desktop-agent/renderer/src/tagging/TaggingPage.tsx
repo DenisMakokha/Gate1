@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clapperboard, ExternalLink, Play } from 'lucide-react';
-import { Button, Dialog, EmptyState, Field, InlineNotice, Loading, Select, Skeleton, TextInput } from '@gate1/ui';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clapperboard, ExternalLink, Play, X } from 'lucide-react';
+import { Button, Dialog, EmptyState, Field, InlineNotice, Loading, Select, Skeleton, TextInput, cx } from '@gate1/ui';
 import { extensionOf, filename } from '../../../src/core/tagging/template';
 import { t } from '../messages';
 import { TagFormFields } from './TagFormFields';
@@ -39,8 +39,11 @@ const seekBy = (player: HTMLVideoElement, seconds: number) => {
  * The tagging screen (docs/upgrade/04-editor-agent.md, section 7; 08, section 8.2): the clip
  * playing on the left, its form on the right, clip n of m, and one thing to do: Save and next.
  * The shortcuts are printed at the bottom, and the same words are the buttons in the header.
+ *
+ * `floating`: this is the small form beside the system's player (section 7.3), which has no player
+ * of its own: the form alone, the clips moved between from its header, and Close for Back.
  */
-export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; platform: string; onLeave: () => void }) {
+export function TaggingPage({ tagging, platform, onLeave, floating = false }: { tagging: Tagging; platform: string; onLeave: () => void; floating?: boolean }) {
   const mod = platform === 'darwin' ? '⌘' : 'Ctrl';
   const video = useRef<HTMLVideoElement>(null);
   /** The clip whose file the window's player could not play: it opens in the system's player instead */
@@ -120,29 +123,32 @@ export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; 
   const clip = tagging.current;
   const readOnly = tagging.closed !== null;
   const previous = () => { void (clip ? tagging.previous() : tagging.goTo(tagging.order.length - 1)); };
+  // The window's way back is Today; the small form's is to close
+  const back = floating
+    ? <Button size="sm" variant="quiet" icon={X} onClick={onLeave} aria-label={t('tagging.close')}>{t('tagging.close')}</Button>
+    : <Button size="sm" variant="quiet" onClick={onLeave}>← {t('tagging.back')}</Button>;
+  const skeleton = (
+    <Loading label={t('tagging.opening')}>
+      <div className={floating ? 'flex min-h-0 flex-1 flex-col gap-5 p-5' : 'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)]'} aria-busy="true">
+        {!floating && <div className="bg-black p-4"><Skeleton kind="card" className="h-full" /></div>}
+        <div className="flex flex-col gap-5 border-l border-line bg-surface p-5">
+          <Skeleton kind="title" />
+          <Skeleton kind="card" className="h-[var(--control-height)]" />
+          <Skeleton kind="card" className="h-[var(--control-height)]" />
+          <Skeleton kind="card" className="h-[var(--control-height)]" />
+          <Skeleton kind="card" className="h-[var(--control-height)]" />
+        </div>
+      </div>
+    </Loading>
+  );
 
   if (tagging.phase === 'listing' || tagging.phase === 'opening') {
-    return (
-      <Frame onLeave={onLeave}>
-        <Loading label={t('tagging.opening')}>
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)]" aria-busy="true">
-            <div className="bg-black p-4"><Skeleton kind="card" className="h-full" /></div>
-            <div className="flex flex-col gap-5 border-l border-line bg-surface p-5">
-              <Skeleton kind="title" />
-              <Skeleton kind="card" className="h-[var(--control-height)]" />
-              <Skeleton kind="card" className="h-[var(--control-height)]" />
-              <Skeleton kind="card" className="h-[var(--control-height)]" />
-              <Skeleton kind="card" className="h-[var(--control-height)]" />
-            </div>
-          </div>
-        </Loading>
-      </Frame>
-    );
+    return <Frame back={back}>{skeleton}</Frame>;
   }
 
   if (tagging.phase === 'failed') {
     return (
-      <Frame onLeave={onLeave}>
+      <Frame back={back}>
         <div className="flex flex-1 items-center justify-center p-6">
           <InlineNotice role="alert" tone="danger" className="max-w-md" action={<Button size="sm" variant="quiet" onClick={() => { void tagging.open(); }}>{t('shell.couldNotRead.tryAgain')}</Button>}>
             {t('tagging.failedToList')}
@@ -163,7 +169,7 @@ export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; 
 
     return (
       <Frame
-        onLeave={onLeave}
+        back={back}
         actions={tagging.order.length > 0 && <Button size="sm" variant="quiet" onClick={previous}>{t('tagging.previous')}</Button>}
       >
         <EmptyState icon={ending.Icon} title={ending.title} className="m-6 w-full max-w-md self-center" action={(
@@ -183,32 +189,65 @@ export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; 
   // What is said when the clip does not play here: a file the window's player refused is spoken of as unreadable
   const elsewhere: SystemPlayback = playback.how === 'system' ? playback : { how: 'system', container: playback.container, video: playback.video, audio: playback.audio, reason: 'unreadable' };
   const name = tagging.form ? filename(tagging.form, tagging.values, clip.clipTag ?? '', extensionOf(clip.localPath ?? '')) : '';
+  const position = (
+    <div className="flex min-w-0 flex-col">
+      <span className="truncate text-label text-ink">{t(clip.cardLabel ? 'tagging.position' : 'tagging.positionNoCard', { card: clip.cardLabel ?? '', n: tagging.at + 1, m: tagging.order.length })}</span>
+      <span className="truncate text-caption text-ink-secondary">
+        {t('tagging.left', { n: tagging.left })}
+        {clip.status === 'discarded' && clip.discard?.reason ? ` · ${t('tagging.setAsideDone', { reason: reasonLabel(tagging.form, clip.discard.reason) })}` : ''}
+      </span>
+    </div>
+  );
+  // The clips around this one: beside the position in the window's header, in the small form's header too
+  const around = (
+    <>
+      <Button size="sm" variant="quiet" aria-label={floating ? t('tagging.previous') : undefined} disabled={tagging.busy !== null || tagging.at <= 0} onClick={previous}>{floating ? <ChevronLeft className="h-4 w-4" aria-hidden="true" /> : t('tagging.previous')}</Button>
+      <Button size="sm" variant="quiet" aria-label={floating ? t('tagging.next') : undefined} disabled={tagging.busy !== null || tagging.at >= tagging.order.length - 1} onClick={() => { void tagging.next(); }}>{floating ? <ChevronRight className="h-4 w-4" aria-hidden="true" /> : t('tagging.next')}</Button>
+    </>
+  );
+  // The person's decision on this clip: the one thing to do
+  const decision = (
+    <>
+      {clip.status === 'discarded'
+        ? <Button size="sm" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'taking-back'} busyLabel={t('tagging.takingBack')} onClick={() => { void tagging.takeBack(); }}>{t('tagging.takeBack')}</Button>
+        : <Button size="sm" disabled={readOnly || tagging.from !== 'server' || tagging.busy !== null} onClick={tagging.askDiscard}>{t('tagging.setAside')}</Button>}
+      <Button size="sm" variant="primary" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'saving'} busyLabel={t('tagging.saving')} onClick={() => { void tagging.save(); }}>
+        {t('tagging.save')} <kbd className="ml-1 rounded-control bg-primary-hover/40 px-1 font-sans text-caption">{mod}↵</kbd>
+      </Button>
+    </>
+  );
+  const form = (
+    <section aria-labelledby="tag-form-title" className={cx('flex min-h-0 flex-col bg-surface', !floating && 'border-l border-line')}>
+      <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 pb-3" onSubmit={(event) => { event.preventDefault(); if (!readOnly) void tagging.save(); }} noValidate aria-busy={tagging.busy !== null}>
+        <h2 id="tag-form-title" className="text-body font-semibold text-ink">{t('tagging.form.title')}</h2>
+        {tagging.form && (
+          <TagFormFields form={tagging.form} values={tagging.values} errors={tagging.errors} readOnly={readOnly || tagging.busy === 'saving'} onChange={tagging.keep} focusKey={clip.mediaId} />
+        )}
+      </form>
+
+      {/* The name the clip will be given stays in view, whatever the form's height */}
+      <div className="shrink-0 border-t border-line bg-canvas px-5 py-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-caption text-ink-secondary">{t('tagging.savedAs')}</p>
+          {tagging.dirty && !readOnly && (
+            <Button type="button" size="sm" variant="quiet" onClick={() => { void tagging.dropTyping(); }}>{t('tagging.clearTyping')}</Button>
+          )}
+        </div>
+        {clip.status === 'tagged' && clip.displayFilename && <p className="text-caption text-ink-secondary">{t('tagging.savedAsTagged', { name: clip.displayFilename })}</p>}
+        <code className="block break-all font-mono text-caption text-ink">{name}</code>
+      </div>
+    </section>
+  );
 
   return (
     <Frame
-      onLeave={onLeave}
+      back={back}
       mod={mod}
-      position={(
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-label text-ink">{t(clip.cardLabel ? 'tagging.position' : 'tagging.positionNoCard', { card: clip.cardLabel ?? '', n: tagging.at + 1, m: tagging.order.length })}</span>
-          <span className="truncate text-caption text-ink-secondary">
-            {t('tagging.left', { n: tagging.left })}
-            {clip.status === 'discarded' && clip.discard?.reason ? ` · ${t('tagging.setAsideDone', { reason: reasonLabel(tagging.form, clip.discard.reason) })}` : ''}
-          </span>
-        </div>
-      )}
-      actions={(
-        <>
-          <Button size="sm" variant="quiet" disabled={tagging.busy !== null || tagging.at <= 0} onClick={previous}>{t('tagging.previous')}</Button>
-          <Button size="sm" variant="quiet" disabled={tagging.busy !== null || tagging.at >= tagging.order.length - 1} onClick={() => { void tagging.next(); }}>{t('tagging.next')}</Button>
-          {clip.status === 'discarded'
-            ? <Button size="sm" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'taking-back'} busyLabel={t('tagging.takingBack')} onClick={() => { void tagging.takeBack(); }}>{t('tagging.takeBack')}</Button>
-            : <Button size="sm" disabled={readOnly || tagging.from !== 'server' || tagging.busy !== null} onClick={tagging.askDiscard}>{t('tagging.setAside')}</Button>}
-          <Button size="sm" variant="primary" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'saving'} busyLabel={t('tagging.saving')} onClick={() => { void tagging.save(); }}>
-            {t('tagging.save')} <kbd className="ml-1 rounded-control bg-primary-hover/40 px-1 font-sans text-caption">{mod}↵</kbd>
-          </Button>
-        </>
-      )}
+      shortcuts={floating ? t('tagging.floatingShortcuts', { mod }) : t('tagging.shortcuts', { mod })}
+      position={position}
+      before={floating ? around : undefined}
+      actions={floating ? undefined : <>{around}{decision}</>}
+      bar={floating ? decision : undefined}
     >
       {(tagging.from === 'this-computer' || readOnly || tagging.notice) && (
         <div className="flex shrink-0 flex-col gap-2 px-4 pt-3">
@@ -228,51 +267,33 @@ export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; 
         </div>
       )}
 
-      <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)]">
-        <section aria-label={t('tagging.player.label')} className="flex min-h-0 flex-col overflow-hidden bg-black">
-          {inTheWindow ? (
-            <video
-              key={clip.mediaId}
-              ref={video}
-              src={tagging.src ?? undefined}
-              controls
-              autoPlay
-              playsInline
-              preload="metadata"
-              className="h-full w-full object-contain"
-              onError={() => setFailedFor(clip.mediaId)}
-            />
-          ) : (
-            <SystemPlayer
-              kind={!clip.localPath && elsewhere.reason === 'unreadable' ? 'missing' : failedFor === clip.mediaId ? 'failed' : tagging.openedExternal ? 'opened' : 'system'}
-              why={whyElsewhere(elsewhere)}
-              busy={tagging.busy === 'opening-external'}
-              onOpen={() => { void tagging.openExternal(); }}
-            />
-          )}
-        </section>
-
-        <section aria-labelledby="tag-form-title" className="flex min-h-0 flex-col border-l border-line bg-surface">
-          <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 pb-3" onSubmit={(event) => { event.preventDefault(); if (!readOnly) void tagging.save(); }} noValidate aria-busy={tagging.busy !== null}>
-            <h2 id="tag-form-title" className="text-body font-semibold text-ink">{t('tagging.form.title')}</h2>
-            {tagging.form && (
-              <TagFormFields form={tagging.form} values={tagging.values} errors={tagging.errors} readOnly={readOnly || tagging.busy === 'saving'} onChange={tagging.keep} focusKey={clip.mediaId} />
+      {floating ? form : (
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_25rem] grid-rows-[minmax(0,1fr)]">
+          <section aria-label={t('tagging.player.label')} className="flex min-h-0 flex-col overflow-hidden bg-black">
+            {inTheWindow ? (
+              <video
+                key={clip.mediaId}
+                ref={video}
+                src={tagging.src ?? undefined}
+                controls
+                autoPlay
+                playsInline
+                preload="metadata"
+                className="h-full w-full object-contain"
+                onError={() => setFailedFor(clip.mediaId)}
+              />
+            ) : (
+              <SystemPlayer
+                kind={!clip.localPath && elsewhere.reason === 'unreadable' ? 'missing' : failedFor === clip.mediaId ? 'failed' : tagging.floating ? 'beside' : tagging.openedExternal ? 'opened' : 'system'}
+                why={whyElsewhere(elsewhere)}
+                busy={tagging.busy === 'opening-external'}
+                onOpen={() => { void tagging.openExternal(); }}
+              />
             )}
-          </form>
-
-          {/* The name the clip will be given stays in view, whatever the form's height */}
-          <div className="shrink-0 border-t border-line bg-canvas px-5 py-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-caption text-ink-secondary">{t('tagging.savedAs')}</p>
-              {tagging.dirty && !readOnly && (
-                <Button type="button" size="sm" variant="quiet" onClick={() => { void tagging.dropTyping(); }}>{t('tagging.clearTyping')}</Button>
-              )}
-            </div>
-            {clip.status === 'tagged' && clip.displayFilename && <p className="text-caption text-ink-secondary">{t('tagging.savedAsTagged', { name: clip.displayFilename })}</p>}
-            <code className="block break-all font-mono text-caption text-ink">{name}</code>
-          </div>
-        </section>
-      </main>
+          </section>
+          {form}
+        </main>
+      )}
 
       {tagging.dialog === 'discard' && <DiscardDialog tagging={tagging} />}
       {tagging.dialog === 'leave' && <LeaveDialog tagging={tagging} />}
@@ -281,20 +302,34 @@ export function TaggingPage({ tagging, platform, onLeave }: { tagging: Tagging; 
   );
 }
 
-/** The frame of the tagging screen: the way back, where we are, the person's words, and the shortcuts. */
-/** `mod` is given while a clip is on screen: the shortcuts are printed for it alone */
-function Frame({ onLeave, mod, position, actions, children }: { onLeave: () => void; mod?: string; position?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+/**
+ * The frame of the tagging screen: the way back, where we are, the clips around, the person's
+ * words, and the shortcuts. In the small form the decision on the clip is a bar of its own above
+ * the shortcuts, for want of room in the header.
+ */
+function Frame({ back, mod, shortcuts, position, before, actions, bar, children }: {
+  back: React.ReactNode;
+  mod?: string;
+  shortcuts?: string;
+  position?: React.ReactNode;
+  before?: React.ReactNode;
+  actions?: React.ReactNode;
+  bar?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          <Button size="sm" variant="quiet" onClick={onLeave}>← {t('tagging.back')}</Button>
+          {back}
+          {before}
           {position}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </header>
       {children}
-      {mod && <footer className="shrink-0 border-t border-line bg-surface px-4 py-1.5 text-caption text-ink-secondary">{t('tagging.shortcuts', { mod })}</footer>}
+      {bar && <div className="flex shrink-0 justify-end gap-2 border-t border-line bg-surface px-4 py-2.5">{bar}</div>}
+      {shortcuts && <footer className="shrink-0 border-t border-line bg-surface px-4 py-1.5 text-caption text-ink-secondary">{shortcuts}</footer>}
     </div>
   );
 }
@@ -303,8 +338,8 @@ function Frame({ onLeave, mod, position, actions, children }: { onLeave: () => v
  * In the place of the player, when the clip does not play here: where it plays, why, and the way to
  * open it. A file that is gone from this computer has no way to open: it can still be named.
  */
-function SystemPlayer({ kind, why, busy, onOpen }: { kind: 'system' | 'opened' | 'failed' | 'missing'; why: string; busy: boolean; onOpen: () => void }) {
-  const lead = { system: t('tagging.player.system'), opened: t('tagging.player.opened'), failed: t('tagging.player.failed'), missing: t('tagging.player.missing') }[kind];
+function SystemPlayer({ kind, why, busy, onOpen }: { kind: 'system' | 'opened' | 'beside' | 'failed' | 'missing'; why: string; busy: boolean; onOpen: () => void }) {
+  const lead = { system: t('tagging.player.system'), opened: t('tagging.player.opened'), beside: t('tagging.player.beside'), failed: t('tagging.player.failed'), missing: t('tagging.player.missing') }[kind];
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -313,7 +348,7 @@ function SystemPlayer({ kind, why, busy, onOpen }: { kind: 'system' | 'opened' |
       {kind !== 'missing' && <p className="max-w-sm text-caption text-surface opacity-80">{why}</p>}
       {kind !== 'missing' && (
         <Button icon={kind === 'opened' ? Play : ExternalLink} busy={busy} busyLabel={t('tagging.opening')} onClick={onOpen}>
-          {kind === 'opened' ? t('tagging.player.openAgain') : t('tagging.player.open')}
+          {kind === 'beside' ? t('tagging.player.showForm') : kind === 'opened' ? t('tagging.player.openAgain') : t('tagging.player.open')}
         </Button>
       )}
     </div>

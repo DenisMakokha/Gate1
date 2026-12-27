@@ -75,6 +75,12 @@ declare global {
         undiscard: (payload: { mediaId: string }) => Promise<import('./tagging/types').UndiscardAnswer>;
         openExternal: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
       };
+      /** The small form beside the system's player (core/tagging/floating.ts): the window opens it, the form says when it is done */
+      floating?: {
+        open: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
+        done: (payload: { mediaId: string | null }) => Promise<{ ok: true }>;
+        onShow: (handler: (payload: { mediaId: string }) => void) => () => void;
+      };
       ui?: {
         pickFolder: () => Promise<{ ok: boolean; canceled: boolean; path: string | null }>;
         toast?: (payload: { kind: string; title: string; message?: string }) => Promise<any>;

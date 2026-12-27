@@ -44,6 +44,7 @@ import { playbackOf } from './core/tagging/playback';
 import { readForm, extensionOf } from './core/tagging/template';
 import { fileResponse } from './core/tagging/serve';
 import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
+import { FLOATING_FORM, floatingBounds } from './core/tagging/floating';
 
 // The clips the window plays come through a way of the agent's own (core/tagging/serve.ts): the
 // window asks for a clip by its id and never reads the disk itself. Said before the app is ready,
@@ -359,6 +360,9 @@ let clearing: Clearing | null = null;
 let clips: ClipRegistry | null = null;
 /** Tagging those clips: the list, the drafts, a save (core/tagging) */
 let tagging: Tagging | null = null;
+/** The small form beside the system's player (core/tagging/floating.ts): one at a time; the form says when it is done */
+let floatingForm: BrowserWindow | null = null;
+let floatingFormClip: string | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
 
@@ -845,6 +849,61 @@ function setWorkspace(workspace: Workspace): void {
   mainWindow.setMinimumSize(made.minWidth, made.minHeight);
   mainWindow.setBounds(workspaceBounds(workspace, mainWindow.getBounds(), workArea), true);
   mainWindow.setResizable(made.resizable);
+}
+
+/**
+ * The small form beside the system's player (04, section 7.3), opened for a clip the window's own
+ * player cannot play. One at a time: asked for again, it is shown and goes to that clip. When it
+ * goes, the window is told which clip it was on, and takes the work up from there.
+ */
+function openFloatingForm(mediaId: string): void {
+  if (floatingForm) {
+    floatingFormClip = mediaId;
+    floatingForm.webContents.send('floating:show', { mediaId });
+    floatingForm.show();
+    floatingForm.focus();
+
+    return;
+  }
+
+  const display = mainWindow ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay();
+  const query = { floating: 'tagging', clip: mediaId };
+
+  floatingFormClip = mediaId;
+  floatingForm = new BrowserWindow({
+    ...floatingBounds(display.workArea),
+    minWidth: FLOATING_FORM.minWidth,
+    minHeight: FLOATING_FORM.minHeight,
+    title: `${APP_NAME} — Tagging`,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  // Above the player, a fullscreen one too
+  floatingForm.setAlwaysOnTop(true, 'floating');
+  floatingForm.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+
+  if (devUrl) void floatingForm.loadURL(`${devUrl.replace(/\/$/, '')}/?floating=tagging&clip=${encodeURIComponent(mediaId)}`);
+  else void floatingForm.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query });
+
+  floatingForm.once('ready-to-show', () => floatingForm?.show());
+  floatingForm.on('closed', () => {
+    floatingForm = null;
+
+    const wasOn = floatingFormClip;
+
+    floatingFormClip = null;
+    mainWindow?.webContents.send('tagging:floating', { open: false, mediaId: wasOn });
+  });
+  mainWindow?.webContents.send('tagging:floating', { open: true, mediaId });
 }
 
 function createMainWindow() {
@@ -1386,6 +1445,29 @@ function registerIpc() {
   });
   ipcMain.handle('ui:set-workspace', async (_evt: IpcMainInvokeEvent, { workspace }: { workspace: Workspace }) => {
     setWorkspace(workspace);
+
+    return { ok: true as const };
+  });
+
+  // The small form beside the system's player (core/tagging/floating.ts): the window opens it with
+  // the clip in the player; the form says when it is done, and on which clip it was
+  ipcMain.handle('floating:open', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
+    const clip = await clipHere(mediaId);
+
+    if (!clip?.localPath) return { ok: false as const, reason: 'missing' as const, message: 'The file is not on this computer any more.' };
+
+    const complaint = await shell.openPath(clip.localPath);
+
+    if (complaint) return { ok: false as const, reason: 'failed' as const, message: complaint };
+
+    openFloatingForm(mediaId);
+
+    return { ok: true as const };
+  });
+  ipcMain.handle('floating:done', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string | null }) => {
+    // Which clip the form was on, for the window to take up; then the window's closing says so
+    floatingFormClip = mediaId ?? null;
+    floatingForm?.close();
 
     return { ok: true as const };
   });
