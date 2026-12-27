@@ -14,7 +14,7 @@
 import { createHash } from 'crypto';
 import { createReadStream } from 'fs';
 import { readdir, readFile, stat, writeFile } from 'fs/promises';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
 
@@ -64,10 +64,10 @@ export async function list(folder) {
   for (const name of (await readdir(folder)).sort()) {
     if (BESIDE.test(name)) continue;
     const file = join(folder, name);
-    if (!(await stat(file)).isFile()) continue;
+    const info = await stat(file);
+    if (!info.isFile()) continue;
     const what = describe(name);
     if (what.error) throw new Error(`${name} ${what.error}.`);
-    const info = await stat(file);
     files.push({ name, ...what, size: info.size, sha256: await sha256(file), modified: info.mtimeMs });
   }
   const versions = [...new Set(files.map((file) => file.version))].sort();

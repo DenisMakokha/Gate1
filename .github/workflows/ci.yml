@@ -444,6 +444,10 @@ jobs:
             tar xzf "$RUNNER_TEMP/gate1-agent-installers-$1.tar.gz" -C "$RUNNER_TEMP/agent/$1"
           }
           served() { curl --cacert "$CA" -s -o /dev/null -w '%{http_code}' "https://localhost/installers/$1"; }
+          expect() {
+            got=$(served "$1")
+            [ "$got" = "$2" ] || { echo "Asking for /installers/$1 got $got, not $2"; exit 1; }
+          }
           CA=$RUNNER_TEMP/gate1-ca.crt
           WWW=$(sudo grep -E '^GATE1_WWW_PATH=' "$STACK/.env" | cut -d= -f2)
 
@@ -454,13 +458,13 @@ jobs:
           printf 'x' >> "$RUNNER_TEMP/agent/changed/installers/Gate 1 Agent-Setup-2.0.0-x64.exe"
 
           # Nothing is on the page yet
-          [ "$(served manifest.json)" = 404 ]
+          expect manifest.json 404
           cd "$STACK"
           if sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/changed" > "$RUNNER_TEMP/publish.log" 2>&1; then
             echo "A changed installer was published"; exit 1
           fi
           grep -q 'were not touched' "$RUNNER_TEMP/publish.log"
-          [ "$(served manifest.json)" = 404 ]
+          expect manifest.json 404
           # And nothing was left half-done in the folder of the welcome page
           if sudo ls -A "$WWW/installers" | grep -v -x index.html > /dev/null; then echo "Something was left behind"; exit 1; fi
 
@@ -470,7 +474,7 @@ jobs:
           # The list as the page reads it: three systems, six files, the time of the build
           curl --cacert "$CA" -fsS https://localhost/installers/manifest.json > "$RUNNER_TEMP/served.json"
           jq -e '.version == "2.0.0" and (.files | length == 6) and ([.files[].system] | unique | length == 3) and (.builtAtIso | test("^20[0-9]{2}-"))' \
-            "$RUNNER_TEMP/served.json" > /dev/null
+            "$RUNNER_TEMP/served.json" > /dev/null || { echo "The list served is not as expected:"; cat "$RUNNER_TEMP/served.json"; exit 1; }
           # Every file served with the hash and the size its list names
           jq -r '.files[] | [.sha256, (.size | tostring), .file] | join(" ")' "$RUNNER_TEMP/served.json" > "$RUNNER_TEMP/served.list"
           while read -r hash size file; do
@@ -479,20 +483,24 @@ jobs:
             [ "$(stat -c %s "$RUNNER_TEMP/served.bin")" = "$size" ] || { echo "$file came back with another size"; exit 1; }
           done < "$RUNNER_TEMP/served.list"
           # The page with its steps, and the same list through it
-          [ "$(served '')" = 200 ]
+          expect '' 200
           curl --cacert "$CA" -fsS https://localhost/installers/ | grep -q 'installers/manifest.json'
-          # The folder and every file in it: the server's owner, readable by all, as the rest of the welcome page
-          sudo find "$WWW/installers" -maxdepth 1 -printf '%m %u\n' > "$RUNNER_TEMP/modes"
-          [ "$(wc -l < "$RUNNER_TEMP/modes")" = 8 ]
-          [ "$(grep -c '^755 root$' "$RUNNER_TEMP/modes")" = 1 ]
-          [ "$(grep -c '^644 root$' "$RUNNER_TEMP/modes")" = 7 ]
+          # The folder and every file in it, the server's owner and readable by all, as the rest of the welcome page:
+          # the folder, the page, the list and six installers
+          sudo find "$WWW/installers" -maxdepth 1 -printf '%m %u %f\n' | tee "$RUNNER_TEMP/modes"
+          [ "$(wc -l < "$RUNNER_TEMP/modes")" = 9 ]
+          [ "$(grep -c '^755 root ' "$RUNNER_TEMP/modes")" = 1 ]
+          [ "$(grep -c '^644 root ' "$RUNNER_TEMP/modes")" = 8 ]
 
           # A later version takes its place: the files of the first are gone
-          sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/2.0.1" | tee "$RUNNER_TEMP/publish.log" | grep -q 'On the server until now: 2.0.0'
-          [ "$(grep -c 'Removed Gate 1 Agent-2.0.0' "$RUNNER_TEMP/publish.log")" = 6 ]
+          sudo env "PATH=$PATH" ./publish-installers.sh "$RUNNER_TEMP/agent/2.0.1" > "$RUNNER_TEMP/publish.log" 2>&1
+          cat "$RUNNER_TEMP/publish.log"
+          grep -q 'On the server until now: 2.0.0' "$RUNNER_TEMP/publish.log"
+          # Six installers of the first version made room (the Windows one is named "Agent-Setup")
+          [ "$(grep -c '^ *Removed Gate 1 Agent' "$RUNNER_TEMP/publish.log")" = 6 ]
           curl --cacert "$CA" -fsS https://localhost/installers/manifest.json | jq -e '.version == "2.0.1"' > /dev/null
-          [ "$(served 'Gate%201%20Agent-Setup-2.0.0-x64.exe')" = 404 ]
-          [ "$(served 'Gate%201%20Agent-Setup-2.0.1-x64.exe')" = 200 ]
+          expect 'Gate%201%20Agent-Setup-2.0.0-x64.exe' 404
+          expect 'Gate%201%20Agent-Setup-2.0.1-x64.exe' 200
 
       - name: Installing again keeps what exists
         run: |
