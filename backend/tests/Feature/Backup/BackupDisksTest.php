@@ -151,7 +151,7 @@ class BackupDisksTest extends ApiTestCase
 
         $bound = $this->ask($this->janesDevice, 'POST', '/api/agent/backup/disk/bind', ['code' => $code] + $facts)->assertStatus(200);
 
-        $bound->assertJsonPath('usable', true)->assertJsonPath('state', 'in_service')->assertJsonPath('disk.label', 'ARCHIVE-1')->assertJsonPath('current_for_me', false);
+        $bound->assertJsonPath('usable', true)->assertJsonPath('state', 'in_service')->assertJsonPath('disk.label', 'ARCHIVE-1')->assertJsonPath('current_for_me', false)->assertJsonPath('has_current', false);
         $this->assertNotEmpty($bound->json('disk.token'));
         $this->assertNull($this->theDisk()->registration_code, 'the code is used once');
         $this->assertDatabaseHas('audit_logs', ['action' => 'backup_disk.marked', 'user_id' => $this->jane->id]);

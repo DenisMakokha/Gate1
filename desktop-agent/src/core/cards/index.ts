@@ -4,6 +4,7 @@
 import { EventEmitter } from 'events';
 import { readdir } from 'fs/promises';
 import type { Drive, DriveWatcher } from '../drives';
+import { ROOT_FOLDER } from '../backup/server';
 import { describeDrive, looksLikeCameraCard } from './identity';
 import { nameCard, quarantineCard, relinkCard, sayCustody, seeCard, type Answer, type Card, type CardsApi, type CustodyType, type Seen, type Sighting } from './registry';
 
@@ -61,6 +62,9 @@ export class Cards extends EventEmitter {
 
       return null;
     }
+
+    // Gate 1's own folder at the root: a backup disk, whatever else is on it
+    if (!asked && folders.includes(ROOT_FOLDER)) return null;
 
     if (!asked && !looksLikeCameraCard(drive, folders)) return null;
 

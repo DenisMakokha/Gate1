@@ -36,6 +36,13 @@ async function start() {
 
         installSyncPreview(params);
       }
+
+      // A backup disk at this desk on that stand-in (?preview&tab=sync&sync=empty&backup=…; dev/previewBackup.ts)
+      if (params.has('backup')) {
+        const { installBackupPreview } = await import('./dev/previewBackup');
+
+        installBackupPreview(params);
+      }
     }
   }
 

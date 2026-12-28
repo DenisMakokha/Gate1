@@ -6,6 +6,8 @@ import { formatBytes, formatRate } from '../today/format';
 import type { Diagnostics } from '../today/types';
 import type { Sync } from '../sync/useSync';
 import type { SyncView } from '../sync/types';
+import { BackupDiskCard } from '../backup/BackupDiskCard';
+import type { Backup } from '../backup/useBackup';
 import { badgeOf, canRetry, forTheScreen, stateText, whyText } from '../sync/parts';
 
 /**
@@ -16,7 +18,7 @@ import { badgeOf, canRetry, forTheScreen, stateText, whyText } from '../sync/par
  */
 const glyphs = { check: Check, alert: AlertTriangle, dash: Minus, cloud: UploadCloud };
 
-export function SyncPage({ sync, diagnostics }: { sync: Sync; diagnostics?: Diagnostics | null }) {
+export function SyncPage({ sync, diagnostics, backup }: { sync: Sync; diagnostics?: Diagnostics | null; backup?: Backup }) {
   const { view, bytesPerSecond } = sync;
   const [showStored, setShowStored] = useState(false);
 
@@ -56,6 +58,8 @@ export function SyncPage({ sync, diagnostics }: { sync: Sync; diagnostics?: Diag
             </Button>
           )}
       </header>
+
+      {backup && <BackupDiskCard backup={backup} />}
 
       {total === 0 ? (
         <EmptyState icon={UploadCloud} title={t('sync.none')}>{t('sync.noneYet')}</EmptyState>

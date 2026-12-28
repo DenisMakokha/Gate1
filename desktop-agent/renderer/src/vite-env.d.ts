@@ -85,6 +85,14 @@ declare global {
         resume: () => Promise<import('./sync/types').SyncQueueView | null>;
         onProgress: (handler: (view: import('./sync/types').SyncQueueView) => void) => () => void;
       };
+      /** The backup disk at this desk (core/backup); the shapes are backup/types.ts */
+      backup?: {
+        status: () => Promise<import('./backup/types').BackupView | null>;
+        bind: (payload: { code: string }) => Promise<import('./backup/types').BindAnswer>;
+        start: () => Promise<boolean>;
+        stop: () => Promise<boolean>;
+        onChanged: (handler: (view: import('./backup/types').BackupView) => void) => () => void;
+      };
       /** What the server counts for this editor, and what it has told them (core/oversight/own.ts); the shapes are today/types.ts */
       oversight?: {
         onMe: (handler: (mine: import('./today/types').OwnCounts) => void) => () => void;

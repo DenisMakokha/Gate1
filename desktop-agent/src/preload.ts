@@ -28,6 +28,7 @@ const allowedEventChannels = new Set<string>([
   'issues:updated',
   'tagging:floating',
   'sync:progress',
+  'backup:changed',
   'oversight:me',
   'notify:note',
 ]);
@@ -115,6 +116,14 @@ const gate1 = {
     pause: () => ipcRenderer.invoke('sync:pause') as Promise<any>,
     resume: () => ipcRenderer.invoke('sync:resume') as Promise<any>,
     onProgress: (handler: (view: any) => void) => on('sync:progress', handler),
+  },
+  // The backup disk at this desk (core/backup; 04, section 16): where it stands, its code, and the person's word on it
+  backup: {
+    status: () => ipcRenderer.invoke('backup:status') as Promise<any>,
+    bind: (payload: { code: string }) => ipcRenderer.invoke('backup:bind', payload) as Promise<any>,
+    start: () => ipcRenderer.invoke('backup:start') as Promise<boolean>,
+    stop: () => ipcRenderer.invoke('backup:stop') as Promise<boolean>,
+    onChanged: (handler: (view: any) => void) => on('backup:changed', handler),
   },
   // What the server counts for this editor (core/oversight/own.ts), and what it has told them
   oversight: {

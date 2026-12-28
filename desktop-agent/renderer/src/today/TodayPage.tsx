@@ -27,9 +27,12 @@ type Props = {
   notes?: Note[];
   onNoteDismiss?: (id: number) => void;
   onStartTagging?: () => void;
+  /** What the backup disk at this desk asks of this person, when anything does (04, section 16); the way to Sync, where it is done */
+  backupNotice?: { tone: 'warning' | 'primary'; text: string } | null;
+  onGoSync?: () => void;
 };
 
-export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = null, own = null, notes = [], onNoteDismiss, onStartTagging }: Props) {
+export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = null, own = null, notes = [], onNoteDismiss, onStartTagging, backupNotice = null, onGoSync }: Props) {
   const live = today.ingest && today.ingest.state !== 'done' ? today.ingest : null;
   const session = today.ingest?.state === 'done' ? today.ingest : null;
   const sessionCard = today.cards.find((here) => here.drive.mountPoint === session?.mountPoint)?.card ?? null;
@@ -61,6 +64,13 @@ export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = nu
         <Count label={t('today.numbers.waiting')} value={today.waiting} className={cx('rounded-control border border-line bg-surface p-3', today.waiting > 0 && 'border-warning')} />
       </section>
       {today.waiting > 0 && <p className="-mt-2 text-caption text-ink-secondary">{t('today.numbers.waitingHelp', { n: today.waiting })}</p>}
+
+      {/* The backup disk at this desk, when it asks something: its code on Sync, or that it is not the usual one (04, section 16) */}
+      {backupNotice && (
+        <InlineNotice role="status" tone={backupNotice.tone} action={onGoSync && backupNotice.tone === 'primary' ? <Button size="sm" variant="quiet" onClick={onGoSync}>{t('backup.today.goSync')}</Button> : undefined}>
+          {backupNotice.text}
+        </InlineNotice>
+      )}
 
       {/* The close-out of the meeting as it asks something of this person (05, section 6) */}
       {own?.closeout && <CloseoutBanner closeout={own.closeout} onStartTagging={own.closeout.undecided > 0 && onStartTagging ? onStartTagging : undefined} />}

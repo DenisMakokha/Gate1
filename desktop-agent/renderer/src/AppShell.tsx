@@ -6,6 +6,8 @@ import { TodayPage } from './today/TodayPage';
 import type { Note, OwnCounts } from './today/types';
 import { useToday } from './today/useToday';
 import { useSync } from './sync/useSync';
+import { useBackup } from './backup/useBackup';
+import { backupNotice } from './backup/BackupDiskCard';
 import type { Diagnostics } from './today/types';
 import { IssuesPage } from './pages/IssuesPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -48,6 +50,8 @@ export default function AppShell() {
   const today = useToday(api);
   // The queue of clips going to the server, told again with every change: the tab's badge and the Sync screen
   const sync = useSync(api?.sync);
+  // The backup disk at this desk (04, section 16): Sync's card, and Today's line when it asks something
+  const backup = useBackup(api?.backup);
   const tagging = useTagging(api, workspace === 'tagging');
 
   const read = useCallback(async () => {
@@ -206,9 +210,9 @@ export default function AppShell() {
     : notLetIn
       ? <OnboardingPage onDone={() => { void read(); }} startAt={4} />
       : tab === 'today'
-        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} own={own} notes={notes} onNoteDismiss={(id) => setNotes((shown) => shown.filter((here) => here.id !== id))} onStartTagging={enterTagging} />
+        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} own={own} notes={notes} onNoteDismiss={(id) => setNotes((shown) => shown.filter((here) => here.id !== id))} onStartTagging={enterTagging} backupNotice={backupNotice(backup.view)} onGoSync={() => setTab('sync')} />
         : tab === 'sync'
-          ? <SyncPage sync={sync} diagnostics={diagnostics} />
+          ? <SyncPage sync={sync} diagnostics={diagnostics} backup={backup} />
           : tab === 'issues'
             ? <IssuesPage />
             : <SettingsPage coreStatus={status} diagnostics={diagnostics} onSaved={() => { void read(); }} />;

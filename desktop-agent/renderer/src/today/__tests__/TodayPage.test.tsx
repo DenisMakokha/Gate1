@@ -396,3 +396,23 @@ describe('clips waiting for a name', () => {
     expect(cardWorkDue(today())).toBe(false);
   });
 });
+
+describe('the backup disk at the desk', () => {
+  it('when it asks something of the person, Today says it with the way to Sync; otherwise nothing', () => {
+    const { rerender } = render(<TodayPage today={today()} meeting="Nairobi 2027" />);
+
+    expect(screen.queryByText(/backup disk/i)).not.toBeInTheDocument();
+
+    const onGoSync = vi.fn();
+
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" backupNotice={{ tone: 'primary', text: 'A new backup disk is plugged in. Mark it on Sync.' }} onGoSync={onGoSync} />);
+    expect(screen.getByRole('status')).toHaveTextContent('A new backup disk is plugged in. Mark it on Sync.');
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Sync' }));
+    expect(onGoSync).toHaveBeenCalled();
+
+    // Something only to know: said, with no button
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" backupNotice={{ tone: 'warning', text: 'ARCHIVE-2 is full. The backup team will see it.' }} onGoSync={onGoSync} />);
+    expect(screen.getByRole('status')).toHaveTextContent('ARCHIVE-2 is full. The backup team will see it.');
+    expect(screen.queryByRole('button', { name: 'Go to Sync' })).not.toBeInTheDocument();
+  });
+});

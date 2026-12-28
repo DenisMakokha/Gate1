@@ -46,6 +46,8 @@ import { fileResponse } from './core/tagging/serve';
 import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
 import { UploadQueue, policyOf } from './core/sync/uploadQueue';
 import { Uploads } from './core/sync/resume';
+import { Backup, workerVerifier } from './core/backup';
+import { ReportLine } from './core/ingest/reports';
 import { Observation, hashInWorker } from './core/observe/observation';
 import { OwnOversight } from './core/oversight/own';
 import { DEFAULT_EXTENSIONS } from './core/ingest/listFiles';
@@ -376,6 +378,9 @@ let floatingForm: BrowserWindow | null = null;
 let floatingFormClip: string | null = null;
 /** Which of them are camera cards, as the server knows them (core/cards) */
 let cards: Cards | null = null;
+
+/** A backup disk at this desk (core/backup; 04, section 16) */
+let backup: Backup | null = null;
 
 let issueEngine: IssueEngine | null = null;
 
@@ -847,6 +852,9 @@ async function drainQueueOnce(): Promise<void> {
   // What a copy session still owes the server goes first, in its order
   void ingest?.flush();
 
+  // A backup disk that is here is asked about again, and what its run wrote is sent
+  void backup?.back();
+
   // And what waits to go up is asked for again
   sync?.kick();
 
@@ -1313,6 +1321,30 @@ async function initCore() {
   sync.on('trouble', (here) => audit.warn('sync.trouble', { mediaId: here.mediaId, reason: here.message ?? 'unknown' }));
   await sync.load();
 
+  // A backup disk at this desk (core/backup; 04, section 16): plugged in, asked about, and taking
+  // what is new of the named copies, each file held against the server's hash. What it wrote is
+  // said through a line of its own, in order, and waits on this computer while the server is away.
+  const backupReports = new ReportLine({
+    file: path.join(dataDir, 'backup-reports.json'),
+    send: (report) => api.request({ method: 'POST', url: report.endpoint, data: report.payload, timeoutMs: 8000 }),
+  });
+  await backupReports.load();
+  backup = new Backup({
+    api: { request: (params) => api.request({ method: params.method, url: params.url, data: params.data, timeoutMs: 8000 }) },
+    held: async () => clips?.all() ?? [],
+    reports: backupReports,
+    // The copy and the read-back in threads of their own, as a card's copy is
+    runner: workerRunner(path.join(__dirname, 'core', 'ingest', 'worker.js')),
+    verifier: workerVerifier(path.join(__dirname, 'core', 'backup', 'verifyWorker.js')),
+    copying: () => ingest?.view()?.state === 'copying',
+    log: (action, detail) => audit.info(action, detail),
+    onError: (error, what) => audit.warn(what, { reason: (error as Error)?.message ?? 'unknown' }),
+  });
+  backup.on('changed', (view) => mainWindow?.webContents?.send('backup:changed', view));
+  backup.on('done', (here) => audit.info('backup.done', { disk: here.seen?.disk?.label ?? here.drive.label, ...here.last }));
+  // Asked about as it comes, among the other volumes; a disk already in at the start is seen by the first look
+  backup.attach(driveWatcher);
+
   // The working folder watched (core/observe; 04, sections 7.5 and 9): on every tick a look at
   // what is there against what this computer holds. A file a person put in is hashed in a thread
   // of its own and taken in; a copy gone is raised among the issues at once and told to the server
@@ -1515,6 +1547,17 @@ function registerIpc() {
   ipcMain.handle('sync:retry', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => sync?.retry(mediaId) ?? false);
   ipcMain.handle('sync:pause', async () => { sync?.pause(); return sync?.view() ?? null; });
   ipcMain.handle('sync:resume', async () => { sync?.resume(); return sync?.view() ?? null; });
+  // The backup disk at this desk (core/backup): where it stands, its code, and the person's word to start or stop
+  ipcMain.handle('backup:status', async () => backup?.view() ?? null);
+  ipcMain.handle('backup:bind', async (_evt: IpcMainInvokeEvent, { code }: { code: string }) => {
+    try {
+      return await backup?.bind(String(code ?? '')) ?? { ok: false, error: 'not_waiting', message: 'No disk is waiting for a code.' };
+    } catch {
+      return { ok: false, error: 'offline', message: 'The server cannot be reached right now. The code can be given again once it is back.' };
+    }
+  });
+  ipcMain.handle('backup:start', async () => backup?.start() ?? false);
+  ipcMain.handle('backup:stop', async () => backup?.stop() ?? false);
   ipcMain.handle('tagging:get', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
     if (!tagging) return noTagging;
 

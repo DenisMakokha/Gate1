@@ -27,6 +27,7 @@ The agent is where the editor's day is won or lost. Everything in this section s
 | `src/core/ingest/session.ts` · `copyEngine.ts` · `verify.ts` · `freeSpace.ts` · `clearCard.ts` | new, built from `backupEngine.ts` | The copy session, hashing, verification, clearing |
 | `src/core/tagging/queue.ts` · `rename.ts` · `template.ts` · `drafts.ts` · `playback.ts` | new | Undecided list, save and rename, drafts, player choice |
 | `src/core/sync/uploadQueue.ts` · `chunker.ts` · `throttle.ts` · `resume.ts` | new | Upload renamed clips with resume and fair share |
+| `src/core/backup/index.ts` · `server.ts` · `copy.ts` · `verify.ts` · `verifyWorker.ts` | new (6.3c) | The backup disk at the desk: seen, marked with its code, read back, and the run that copies what is new onto it (section 16) |
 | `src/core/observe/copyWatcher.ts` · `deleteWatcher.ts` | rewrite of `copyObserver.ts` | Manual copies, local deletions |
 | `src/core/clipRegistry.ts` | new, replaces `snapshotEngine.ts` | Local record of every clip: id, path, hash, states |
 | `src/core/apiClient.ts`, `offlineQueue.ts`, `connectivityMonitor.ts`, `auditLogger.ts`, `issueEngine.ts` | keep, extend | Existing, sound code (`policyCache.ts` and `filenameRules.ts` went with what read them, 2.8) |
@@ -326,6 +327,8 @@ As implemented (6.1c): the same event carries `closeout`, the meeting's close-ou
 
 As implemented (3.4): `sync:status` answers the queue's view (`SyncQueueView` in `core/sync/uploadQueue.ts`: the person's word, the counts by state, each clip's state, offset, size, percent, the server's word on a failure and its place in the queue, whether the server can be reached and whether a copy is under way), and the event `sync:progress` carries it with every change; `sync:retry` (`{mediaId}`) sends a failed clip again from zero; `sync:pause` and `sync:resume` are the person's word. The heartbeat's `counts` say what goes up and what waits from the queue.
 
+As implemented (6.3c): `backup:status` answers the disk at this desk as the window shows it (`BackupView` in `core/backup/types.ts`: its state, its name, the server's word, what is to go on it, the run under way with its numbers, the last run, a read-back under way), or null when none is; `backup:bind` (`{ code }`) marks a registered disk with a lead's code and answers the server's word on a refusal; `backup:start` and `backup:stop` are the person's word on the run. The event `backup:changed` carries the view with every change.
+
 As implemented (2.4): `ingest:plan` answers what copying the card would be (clips, bytes, unreadable, folders skipped, and an estimate once the card's speed is known) without asking the server; `ingest:status` answers the session under way or the last one, which is how the window after a restart learns that a copy waits for its card. Every `ingest:*` event carries the session's view (`IngestView` in `core/ingest/session.ts`); `ingest:file-verified` and `ingest:file-failed` carry the clip.
 
 ## 12. Local data
@@ -343,6 +346,7 @@ As implemented (2.4): `ingest:plan` answers what copying the card would be (clip
 | Durable report queue | `offlineQueue.ts` | Replayed in order on reconnect |
 | Open copy session | `ingest-session.json` in the user data folder, written atomically | One at a time; kept until the server has the session's last word |
 | A session's reports, in order | `ingest-reports.json`, same folder | The first waiting is sent and nothing passes it (2.4) |
+| A backup run's reports, in order | `backup-reports.json`, same folder | Each copy with its hash, then the run's end (section 16); the same line as a session's |
 | Measured speed of a card | `copy-rates.json`, same folder | By volume id; from a copy of 64 MB or more |
 | Local audit log | `auditLogger.ts` | Kept |
 
@@ -413,3 +417,38 @@ Electron version: stay on the current major during the upgrade; bump after the p
 | A-8 | An upload interrupted at any point resumes from the server's offset and passes the server's hash check |
 | A-9 | With the server off, copy, verify and tag continue locally and nothing is lost on reconnect |
 | A-10 | Deleting a registered clip in the file manager raises a critical issue within one minute |
+| A-11 | A registered disk plugged in at a desk takes what is new of that editor's clips, each file held against the server's hash; a file that hashes otherwise is never left on the disk; pulled out mid-run, what was written is reported and nothing is half-written; with the server away, the reports wait and are sent in order when it is back |
+
+## 16. The backup disk at the desk
+
+As built (6.3c). The second copy of every renamed clip, and of every clip kept without a name, is made here: on a disk the backup team registered, plugged into the editor's computer, a little at a time, for what is new only (07, 6.3; 03, the backup disks; 02, sections 1.8 to 1.10). The first copy is the NAS sync the moment a clip is named (section 8); this one is so that no clip is lost if the editor's computer and the NAS are lost together. The server is the one record: it says which disk this is, what is to go on it and what each file must hash to. The computer copies, reads back and reports, and the server counts.
+
+`core/backup` (`index.ts` the disk at the desk, `server.ts` the calls and the marker file, `copy.ts` one file, `verify.ts` and `verifyWorker.ts` the read-back):
+
+- **Seen.** A volume that can leave the computer comes (`DriveWatcher`, section 4). `Gate 1/disk.json` at its root is the marker (`{ gate1: 1, token, label }`), written when the disk is marked and read first; the computer's facts go with it (`hardware_id` is the volume id of section 4, `fs_uuid` its key). `POST /agent/backup/disk/seen` says which disk it is. A volume nobody registered is forgotten at once and nothing is shown. A disk with `Gate 1` at its root is never taken for a card (`Cards`).
+- **The code.** A registered disk that was never marked asks for the code: Sync's card takes six characters, as capital letters and digits, and `POST /agent/backup/disk/bind` marks the disk; the marker is then written and the disk is this editor's first one, so the run starts at once. A wrong code is said in the server's own reason under the field; the server away is said so, and the code can be given again.
+- **The run.** A disk in service starts by itself when it is the one the team brings to this editor's desk (`current_for_me`) or the editor has none (`has_current` false); another in-service disk waits on the card for the person's *Start*, since a run on it makes it the disk to bring next. The plan (`seen.plan`, or `GET …/plan` when the person starts later) names each clip's file on the disk: `Gate 1/<meeting>/<editor>/[Kept without a name/]<the master's name>`. Each clip is looked up in the clip registry by media id: one not on this computer (cleared, deleted, another computer's) is skipped. A file already there and right (a run that ended before the server heard of it) is read and reported, not written again.
+- **One file.** The ingest engine's `bringIn` in its own thread: copied and hashed as it goes, read back from the disk and hashed again, flushed, and given its name only once the two agree. The hash is then held against the server's (`sha256` of the plan); otherwise the file is taken off the disk and made once more, and still otherwise it is not left there and *what was written* is reported, so the server keeps it on record and never counts it. Without room for the file and a 2 GB margin, the run ends `disk_full`.
+- **Reports.** Each copy is `POST /agent/backup/replicas` with its hash and path, and the run's end follows: all through a `ReportLine` of their own (`backup-reports.json`), in order, waiting on this computer while the server is away and sent when it is back. The numbers as the computer counts them go with each file (`progress`), best effort.
+- **While a card is copied** the run waits, as the upload does, and goes on when the copy has ended.
+- **Pulled out.** The run ends `disk_removed`; what was written and reported counts. *Stop* ends it `stopped`.
+- **The read-back.** A disk due (`verify_every_days`) or found again (`needs_check`) is read first: `GET …/checklist` names every copy the server believes is on it; each is hashed in a thread (`verifyWorker.ts`) and said `ok`, `missing`, `mismatch` or `unreadable` by `POST …/checked`. A disk found again is asked about once more after it, and is in service only then.
+
+**The window.** Sync's card, first on the page (`BackupDiskCard`), and one line on Today when the person has something to do or to know:
+
+| The disk | Sync says | Today says |
+|---|---|---|
+| Registered, never marked | *Mark this backup disk*: the code | *A new backup disk is plugged in. Mark it on Sync*, with *Go to Sync* |
+| In service, the usual one, nothing new | *ARCHIVE-2 is plugged in. Nothing is new to go on it.* | nothing |
+| Copying | *Copying to ARCHIVE-2 · 12 of 48 clips*, the bytes so far, *Stop* | nothing |
+| Reading back | *Reading ARCHIVE-2 back · 1,204 of 5,311 files*, and how many did not read right | nothing |
+| Done | *Done. 12 clips are now on ARCHIVE-2, and everything new is on it. You can unplug it.* | nothing |
+| Some did not copy | *1 clip did not copy. The backup team will see it; nothing to do here.* | the same |
+| Full | *ARCHIVE-2 is full. Tell the backup team; they will bring another disk.* | the same |
+| Not the usual one | *Start a backup on ARCHIVE-4?* and what would go on it, *Start* | *ARCHIVE-4 is plugged in, but it is not the disk the backup team brings to your desk.* |
+| Lost, retired | the server's word | the server's word |
+| The server away | *A backup disk is plugged in. The server has not said which it is…* | nothing |
+
+The window never counts a copy: every number is the run's own as the computer made it, and the server's word is what the team's dashboard shows (08).
+
+Seen in the renderer's preview at 460×680 (`?preview&today=caughtup&tab=sync&sync=empty&backup=code|copying|reading|done|failed|full|ask|lost|offline`); not yet in the built app against a server built from this branch, nor with a real disk.

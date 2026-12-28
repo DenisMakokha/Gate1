@@ -252,6 +252,7 @@ class BackupService
         return [
             'registered' => true, 'marked' => true, 'usable' => true, 'state' => 'in_service', 'disk' => $disk,
             'current_for_me' => $this->currentDisk((int) $device->user_id)?->id === $drive->id,
+            'has_current' => $this->currentDisk((int) $device->user_id) !== null,
             'verify_due' => $this->verificationDue($drive),
             'plan' => $this->plan($device, $drive),
         ];
@@ -370,7 +371,7 @@ class BackupService
         $disk = $this->describeDisk($drive);
         $disk['token'] = $drive->marker_token;
 
-        return ['ok' => true, 'registered' => true, 'marked' => true, 'usable' => true, 'state' => 'in_service', 'disk' => $disk, 'current_for_me' => $this->currentDisk((int) $device->user_id)?->id === $drive->id, 'verify_due' => false, 'plan' => $this->plan($device, $drive)];
+        return ['ok' => true, 'registered' => true, 'marked' => true, 'usable' => true, 'state' => 'in_service', 'disk' => $disk, 'current_for_me' => $this->currentDisk((int) $device->user_id)?->id === $drive->id, 'has_current' => $this->currentDisk((int) $device->user_id) !== null, 'verify_due' => false, 'plan' => $this->plan($device, $drive)];
     }
 
     /** An editor's current disk: the last one used at their desk, which the team brings next. Null when it is lost, retired or none was ever used. */

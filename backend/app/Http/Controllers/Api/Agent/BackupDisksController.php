@@ -84,7 +84,7 @@ class BackupDisksController extends Controller
             return response()->json(['ok' => false, 'error' => 'disk_not_in_service', 'message' => "{$drive->display_label} cannot be written to.", 'state' => $drive->state], 409);
         }
 
-        return response()->json(['ok' => true, 'disk' => ['id' => $drive->id, 'label' => $drive->display_label], 'current_for_me' => $this->backup->currentDisk((int) $this->device($request)->user_id)?->id === $drive->id, 'verify_due' => $this->backup->verificationDue($drive)] + $this->backup->plan($this->device($request), $drive));
+        return response()->json(['ok' => true, 'disk' => ['id' => $drive->id, 'label' => $drive->display_label], 'current_for_me' => $this->backup->currentDisk((int) $this->device($request)->user_id)?->id === $drive->id, 'has_current' => $this->backup->currentDisk((int) $this->device($request)->user_id) !== null, 'verify_due' => $this->backup->verificationDue($drive)] + $this->backup->plan($this->device($request), $drive));
     }
 
     /** Every copy the server believes is on the disk, to be read back. */
