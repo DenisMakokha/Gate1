@@ -67,12 +67,20 @@ const undecidedClips = {
 const leader = { id: 9, name: 'Leader East', email: 'leader@example.com', roles: ['group-leader'] };
 const event = { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' };
 
+// The second copy as the server sums it up for this leader (07, 6.3e): Jane half on a disk and overdue, Peter complete, Mary three of four
+const backupLine = (user_id, clips, on_disk, group_ids, extra = {}) => ({ user_id, name: ['', 'Jane W.', 'Peter K.', 'Mary N.'][user_id], groups: group_ids.map((id) => ['', 'Nairobi East', 'Coast'][id]), group_ids, clips, on_disk, percent: Math.round((on_disk / clips) * 100), new_clips: clips - on_disk, current_disk: null, last_backup_at: null, overdue: false, running: null, ...extra });
+const backupSummary = {
+  event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' },
+  team: { editors: 3, clips: 10, on_disk: 7, percent: 70, not_yet: 3, overdue: 1, disks_in_use: 2, next_round: '13:00' },
+  editors: [backupLine(1, 4, 2, [1], { overdue: true }), backupLine(2, 2, 2, [1]), backupLine(3, 4, 3, [2])],
+};
+
 const answer = (config, status, data, headers = {}) => ({ status, data, statusText: '', headers, config });
 const hourLabel = (hour) => new Date(hour).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const refuse = (config, status, data) => { throw new AxiosError(`Request failed with status code ${status}`, String(status), config, {}, answer(config, status, data)); };
 
 /** What the server answers each address, and a record of what was asked. `onRequest` may take over an answer. */
-function oversightServer({ onRequest, event: active = event } = {}) {
+function oversightServer({ onRequest, event: active = event, who = leader } = {}) {
   const calls = [];
   const asked = [];
 
@@ -87,7 +95,7 @@ function oversightServer({ onRequest, event: active = event } = {}) {
     const taken = onRequest?.(call);
     if (taken) return taken(config);
 
-    if (url === '/auth/me') return answer(config, 200, { user: leader });
+    if (url === '/auth/me') return answer(config, 200, { user: who });
     if (url === '/events/active') return answer(config, 200, { event: active });
     if (url === '/oversight/overview') return answer(config, 200, overview);
     if (url === '/oversight/groups') return answer(config, 200, groups);
@@ -106,7 +114,7 @@ function oversightServer({ onRequest, event: active = event } = {}) {
 
   localStorage.clear();
   localStorage.setItem('token', 'stored');
-  localStorage.setItem('user', JSON.stringify(leader));
+  localStorage.setItem('user', JSON.stringify(who));
 
   api.defaults.adapter = async (config) => {
     calls.push(config.url);
@@ -136,6 +144,58 @@ describe('the Oversight page', () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
+  });
+
+  it('the second copy on the board: the meeting’s share, who is overdue and the next round in the headline, a group’s share on its row, an editor’s on theirs; and no way to the Backup page for a group leader', async () => {
+    oversightServer({ onRequest: (call) => call.url === '/backup/summary' && ((config) => answer(config, 200, backupSummary)) });
+
+    open();
+
+    const headline = await screen.findByRole('region', { name: 'Right now' });
+
+    expect(await within(headline).findByText('On a backup disk: 7 of 10 · 70%')).toBeInTheDocument();
+    expect(within(headline).getByText('1 editor overdue')).toHaveClass('text-warning');
+    expect(within(headline).getByText('Next round 13:00')).toBeInTheDocument();
+    expect(within(headline).queryByRole('button', { name: 'Open Backup' })).not.toBeInTheDocument();
+
+    // A group's share is its editors' numbers, added
+    const groupRows = within(await findBoard()).getAllByRole('row');
+
+    expect(groupRows[1]).toHaveTextContent('4 · 67%');
+    expect(groupRows[2]).toHaveTextContent('3 · 75%');
+
+    await waitFor(() => expect(editorNames()).toEqual(['Jane W.', 'Peter K.', 'Mary N.']));
+    const rows = within(editorBoard()).getAllByRole('row');
+
+    expect(rows[1]).toHaveTextContent('2 · 50%');
+    expect(rows[2]).toHaveTextContent('2 · 100%');
+    expect(rows[3]).toHaveTextContent('3 · 75%');
+
+    // The column sorts, the least backed up first, and the other way when asked again
+    fireEvent.click(within(editorBoard()).getByRole('button', { name: 'Sort by Backup' }));
+
+    await waitFor(() => expect(editorNames()).toEqual(['Jane W.', 'Mary N.', 'Peter K.']));
+    expect(within(editorBoard()).getByRole('columnheader', { name: 'Backup' })).toHaveAttribute('aria-sort', 'ascending');
+    fireEvent.click(within(editorBoard()).getByRole('columnheader', { name: 'Backup' }).querySelector('button'));
+    await waitFor(() => expect(editorNames()).toEqual(['Peter K.', 'Mary N.', 'Jane W.']));
+  });
+
+  it('the coordinator has the way from the board to the Backup page; a summary that does not come leaves the board as it was, without its columns', async () => {
+    oversightServer({ who: { ...leader, name: 'Coordinator', roles: ['team-lead'] }, onRequest: (call) => call.url === '/backup/summary' && ((config) => answer(config, 200, backupSummary)) });
+
+    open();
+
+    expect(await screen.findByRole('button', { name: 'Open Backup' })).toBeInTheDocument();
+
+    cleanup();
+    oversightServer({ onRequest: (call) => call.url === '/backup/summary' && ((config) => refuse(config, 500, { message: 'Server Error' })) });
+    open();
+
+    await findBoard();
+    await waitFor(() => expect(editorNames()).toEqual(['Jane W.', 'Peter K.', 'Mary N.']));
+    expect(screen.queryByText(/On a backup disk/)).not.toBeInTheDocument();
+    expect(within(editorBoard()).queryByRole('columnheader', { name: 'Backup' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Groups' })).queryByRole('columnheader', { name: 'Backup' })).not.toBeInTheDocument();
   });
 
   it('shows the meeting as the server counted it: the headline, the groups with the most to act on first, the editors who need help first', async () => {
@@ -175,7 +235,11 @@ describe('the Oversight page', () => {
     expect(within(rows[1]).getByLabelText('overdue')).toHaveTextContent('!');
     expect(rows[1]).toHaveTextContent('Card overdue');
     expect(rows[2]).toHaveTextContent('Away');
-    expect(rows[2]).toHaveTextContent('hard disk · 10 GB · lock off');
+    // The computer's disk and its lock are two lines, so one computer without a lock does not widen the column for all
+    expect(within(rows[2]).getByText('hard disk · 10 GB')).toHaveClass('text-warning');
+    expect(within(rows[2]).getByText('lock off')).toHaveClass('text-danger');
+    expect(within(rows[1]).getByText('SSD · 380 GB')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('lock on')).toHaveClass('text-ink-secondary');
     expect(within(rows[2]).getByText('lock off')).toHaveClass('text-danger');
     expect(rows[2]).toHaveTextContent(/Away · last seen/);
     expect(rows[3]).toHaveTextContent('Off');

@@ -28,7 +28,7 @@ const groupsOfBoard = (rows) => {
  * (an administrator, with a reason for each), and closes the meeting.
  */
 export default function Closeout() {
-  const { activeEvent, user } = useAuth();
+  const { activeEvent, user, loading: signingIn } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const eventId = activeEvent?.id ?? null;
@@ -243,6 +243,21 @@ export default function Closeout() {
     }
   };
 
+  // The shapes of the board, while the sign-in itself is still being read
+  const shapes = (
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+      <h1 className="text-display text-ink">{say('title')}</h1>
+      <Loading>
+        <div className="flex flex-col gap-4">
+          <Skeleton kind="card" />
+          <Skeleton kind="card" className="h-72" />
+        </div>
+      </Loading>
+    </div>
+  );
+
+  if (signingIn) return shapes;
+
   if (eventId == null) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -275,14 +290,7 @@ export default function Closeout() {
         </div>
       </header>
 
-      {loading && (
-        <Loading>
-          <div className="flex flex-col gap-4">
-            <Skeleton kind="card" />
-            <Skeleton kind="card" className="h-72" />
-          </div>
-        </Loading>
-      )}
+      {loading && shapes.props.children[1]}
 
       {failed && !board && (
         <Banner tone="danger" title={say('loadFailed')} action={<Button onClick={() => read()}>{say('retry')}</Button>} />

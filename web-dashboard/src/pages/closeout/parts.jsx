@@ -48,6 +48,8 @@ export function Headline({ board, readyInScope, busy, onStart, onBulkSign, onClo
         {event.closeout_started_at
           ? <>{say('startedAt')} {absoluteTime(event.closeout_started_at)}{event.minutes_since_start != null && ` (${minutes(event.minutes_since_start)})`}</>
           : say('endDate', { date: event.end_date ? calendarDay(event.end_date) : '—' })}
+        {/* The second copy (07, 6.3e): said here and on each row, since a leader signs an editor knowing whether their clips are also on a disk */}
+        {(totals.backup_clips ?? 0) > 0 && ` · ${say('headline.backup', { on: formatCount(totals.backup_on_disk), total: formatCount(totals.backup_clips), percent: totals.backup_percent })}`}
       </p>
 
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-control bg-canvas p-4">
@@ -107,6 +109,16 @@ export function EditorTable({ rows, onSign, onExempt, onKeep }) {
     },
     { key: 'undecided', header: say('editors.undecided'), align: 'end', width: 'w-28', compact: true, render: (row) => <span className={cx(number, row.undecided > 0 ? 'font-semibold text-warning' : 'text-ink')}>{formatCount(row.undecided)}</span> },
     { key: 'sync_pending', header: say('editors.syncPending'), align: 'end', width: 'w-28', compact: true, render: (row) => <span className={cx(number, row.sync_pending > 0 ? 'font-semibold text-warning' : 'text-ink')}>{formatCount(row.sync_pending)}</span> },
+    {
+      key: 'backup',
+      header: say('editors.backup'),
+      align: 'end',
+      width: 'w-28',
+      compact: true,
+      render: (row) => (row.backup && row.backup.clips > 0
+        ? <span className={cx(number, 'whitespace-nowrap text-ink')}>{formatCount(row.backup.on_disk)} <span className={row.backup.percent === 100 ? 'text-success' : 'text-ink-secondary'}>· {row.backup.percent}%</span></span>
+        : <span className="text-caption text-ink-muted">—</span>),
+    },
     {
       key: 'problems',
       header: say('editors.problems'),

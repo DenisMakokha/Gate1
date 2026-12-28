@@ -55,7 +55,7 @@ function Hourly({ hourly }) {
 }
 
 /** The meeting headline (05, section 3.1): the five numbers everyone fixes what they can see, and the lines under them. */
-export function Headline({ overview, nasKnown = true }) {
+export function Headline({ overview, nasKnown = true, backup = null, onOpenBackup = undefined }) {
   const id = useId();
   const h = overview.headline;
   const nas = overview.nas;
@@ -83,6 +83,15 @@ export function Headline({ overview, nasKnown = true }) {
             ? <>{say('headline.nasFree', { share: percent(nas.free_share) })}{nas.hours_left != null && ` ${say('headline.nasHours', { hours: nas.hours_left })}`}</>
             : say('headline.nasUnknown')}
         </span>
+        {/* The second copy (07, 6.3e): the meeting's share, who is overdue and the next round, with the way to the team's page for those who may open it */}
+        {backup?.team && (
+          <span className="flex flex-wrap items-center gap-2">
+            <span>{say('headline.backup', { on: formatCount(backup.team.on_disk), total: formatCount(backup.team.clips), percent: backup.team.percent })}</span>
+            {backup.team.overdue > 0 && <span className="rounded-pill bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning">{say(backup.team.overdue === 1 ? 'headline.backupOverdue' : 'headline.backupOverdueMany', { count: formatCount(backup.team.overdue) })}</span>}
+            {backup.team.next_round && <span className="text-ink-muted">{say('headline.nextRound', { hour: backup.team.next_round })}</span>}
+            {onOpenBackup && <Button variant="quiet" size="sm" className="h-7 px-2" onClick={onOpenBackup}>{say('headline.openBackup')}</Button>}
+          </span>
+        )}
       </p>
 
       <Hourly hourly={overview.hourly} />
@@ -91,7 +100,7 @@ export function Headline({ overview, nasKnown = true }) {
 }
 
 /** One row per group, the groups with the most to act on first (05, section 3.2). Choosing one narrows the editor board. */
-export function GroupBoard({ groups, chosen, onChoose, big = false }) {
+export function GroupBoard({ groups, chosen, onChoose, big = false, backupOf = null }) {
   const columns = [
     {
       key: 'name',
@@ -117,6 +126,20 @@ export function GroupBoard({ groups, chosen, onChoose, big = false }) {
     { key: 'renamed', header: say('groups.renamed'), align: 'end', render: (group) => <span className={cellNumber}>{formatCount(group.renamed)}</span> },
     { key: 'undecided', header: say('groups.undecided'), align: 'end', render: (group) => <span className={cx(cellNumber, group.undecided > 0 && 'font-semibold text-warning')}>{formatCount(group.undecided)}</span> },
     { key: 'on_nas', header: say('groups.onNas'), align: 'end', render: (group) => <span className={cellNumber}>{formatCount(group.on_nas)}</span> },
+    // The share on a backup disk of the group's editors, once the summary has come
+    backupOf && {
+      key: 'backup',
+      header: say('groups.backup'),
+      align: 'end',
+      compact: true,
+      render: (group) => {
+        const share = backupOf(group.group_id);
+
+        return share.clips > 0
+          ? <span className={cx(cellNumber, 'whitespace-nowrap')}>{formatCount(share.on_disk)} <span className="text-ink-secondary">· {share.percent}%</span></span>
+          : <span className="text-caption text-ink-muted">—</span>;
+      },
+    },
     { key: 'failed', header: say('groups.failed'), align: 'end', render: (group) => <span className={cx(cellNumber, group.failed > 0 && 'font-semibold text-danger')}>{formatCount(group.failed)}</span> },
     {
       key: 'decided',
@@ -132,7 +155,10 @@ export function GroupBoard({ groups, chosen, onChoose, big = false }) {
   ];
 
   // On a wall, the few numbers a room can read; at a desk, the whole board
-  const shown = big ? columns.filter((column) => ['name', 'editors', 'cards', 'undecided', 'failed'].includes(column.key)) : columns;
+  // On a wall, the few numbers a room can read; at a desk, the whole board. A column that is not
+  // there yet (the summary has not come) is left out before it is looked into
+  const present = columns.filter(Boolean);
+  const shown = big ? present.filter((column) => ['name', 'editors', 'cards', 'undecided', 'failed'].includes(column.key)) : present;
 
   return (
     <section className="flex flex-col gap-3" aria-label={say('groups.title')}>
@@ -169,7 +195,10 @@ function ListNumber({ count, status, onOpen, label }) {
   );
 }
 
-/** The disk as a line: "SSD · 380 GB free · lock on", with what is wrong said in a colour and a word. */
+/**
+ * The disk as two lines: "SSD · 380 GB", then its lock, "lock on" or, in red, "lock off". The lock has
+ * its own line so that one computer without one does not make the column wider for every row.
+ */
 export function DiskLine({ disk }) {
   if (!disk) return <span className="text-caption text-ink-muted">{say('disk.unknown')}</span>;
 
@@ -177,21 +206,18 @@ export function DiskLine({ disk }) {
   const free = disk.free_mb != null ? `${Math.round(disk.free_mb / 1024)} GB` : null;
 
   return (
-    <span className={cx('whitespace-nowrap text-caption text-ink', disk.type === 'hdd' && 'text-warning')}>
-      {type}
-      {free && ` · ${free}`}
-      {disk.encryption != null && (
-        <>
-          {' · '}
-          <span className={cx(disk.encryption === false && 'font-semibold text-danger')}>{disk.encryption ? say('disk.lockOn') : say('disk.lockOff')}</span>
-        </>
-      )}
+    <span className="flex flex-col text-caption text-ink">
+      <span className={cx('whitespace-nowrap', disk.type === 'hdd' && 'text-warning')}>
+        {type}
+        {free && ` · ${free}`}
+      </span>
+      {disk.encryption != null && <span className={cx('whitespace-nowrap', disk.encryption ? 'text-ink-secondary' : 'font-semibold text-danger')}>{disk.encryption ? say('disk.lockOn') : say('disk.lockOff')}</span>}
     </span>
   );
 }
 
 /** The editor board (05, section 3.3): who needs help first, every number a list behind it, a nudge at the end of the row. */
-export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, query, onQuery, onOpen, onNudge }) {
+export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, query, onQuery, onOpen, onNudge, backup = null }) {
   const id = useId();
   const columns = [
     {
@@ -241,6 +267,7 @@ export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, quer
       key: 'card',
       header: say('editors.card'),
       width: 'w-48',
+      compact: true,
       sortable: true,
       render: (row) => (row.card
         ? (
@@ -280,6 +307,24 @@ export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, quer
       render: (row) => <ListNumber count={queuedOf(row.counts)} onOpen={(status) => onOpen(row, status)} label={say('list.unsynced', { count: queuedOf(row.counts) })} status="queued" />,
     },
     { key: 'on_nas', header: say('editors.onNas'), align: 'end', width: 'w-24', compact: true, sortable: true, render: (row) => <span className={cx(cellNumber, 'whitespace-nowrap')}>{formatCount(row.counts.on_nas)}</span> },
+    // The share of the editor's renamed clips on a backup disk (07, 6.3e), once the summary has come: the number, and a bar under it
+    backup && {
+      key: 'backup',
+      header: say('editors.backup'),
+      align: 'end',
+      width: 'w-28',
+      compact: true,
+      sortable: true,
+      render: (row) => (row.backup && row.backup.clips > 0
+        ? (
+          // Stretched, so that the bar under the number has the cell's whole width to fill
+          <span className="flex flex-col gap-0.5">
+            <span className={cx(cellNumber, 'whitespace-nowrap text-right')}>{formatCount(row.backup.on_disk)} <span className="text-ink-secondary">· {row.backup.percent}%</span></span>
+            <Progress value={row.backup.on_disk} max={row.backup.clips} show="none" tone={row.backup.percent === 100 ? 'success' : 'primary'} label={say('editors.backup')} className="[&>div:first-of-type]:sr-only [&>div:last-of-type]:h-1.5" />
+          </span>
+        )
+        : <span className="text-caption text-ink-muted">—</span>),
+    },
     {
       key: 'failed',
       header: say('editors.failed'),
@@ -289,7 +334,7 @@ export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, quer
       sortable: true,
       render: (row) => <ListNumber count={failedOf(row.counts)} onOpen={(status) => onOpen(row, status)} label={say('list.failed', { count: failedOf(row.counts) })} status="failed" />,
     },
-    { key: 'disk', header: say('editors.disk'), width: 'w-52', render: (row) => <DiskLine disk={row.disk} /> },
+    { key: 'disk', header: say('editors.disk'), width: 'w-44', compact: true, render: (row) => <DiskLine disk={row.disk} /> },
   ];
 
   const found = rows.length === 0 && query;
@@ -328,7 +373,7 @@ export function EditorBoard({ rows, sort, onSort, groupId, groups, onGroup, quer
         : (
           <DataTable
             caption={say('editors.title')}
-            columns={columns}
+            columns={columns.filter(Boolean)}
             rows={rows}
             rowKey={(row) => row.user_id}
             sort={sort}

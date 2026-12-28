@@ -21,7 +21,7 @@ export default {
   by: 'by',
   starting: 'Starting…',
   signing: 'Signing…',
-  headline: { editors: 'Editors with clips', undecided: 'Clips to name', syncPending: 'On the way to the server', open: 'Sign-offs open', ready: 'Ready to sign' },
+  headline: { backup: 'On a backup disk: {on} of {total} ({percent}%)', editors: 'Editors with clips', undecided: 'Clips to name', syncPending: 'On the way to the server', open: 'Sign-offs open', ready: 'Ready to sign' },
   state: {
     not_started: {
       title: 'The close-out has not started.',
@@ -51,7 +51,7 @@ export default {
   groupLabel: 'Group',
   allGroups: 'All groups',
   editors: {
-    title: 'Editors', name: 'Editor', undecided: 'To name', syncPending: 'On the way', problems: 'Problems', signoff: 'Sign-off', actions: 'Actions',
+    title: 'Editors', name: 'Editor', undecided: 'To name', syncPending: 'On the way', backup: 'Backup', problems: 'Problems', signoff: 'Sign-off', actions: 'Actions',
     keptOne: '1 clip kept without a name', keptMany: '{count} clips kept without a name', keptStoredOne: '1 on the server', keptStoredMany: '{count} on the server',
   },
   problems: { sync_failed: '{count} failed to reach the server', copy_failed: '{count} could not be copied', deleted_locally: '{count} deleted from the computer' },

@@ -16,7 +16,15 @@ describe('the order of the editor board', () => {
     expect(sortEditors(rows, { key: null, dir: 'asc' })).toBe(rows);
     expect(sortEditors(rows, { key: 'nonsense', dir: 'asc' })).toBe(rows);
     expect(sortEditors(rows, null)).toBe(rows);
-    expect(EDITOR_SORTS).toEqual(['name', 'card', 'loaded', 'renamed', 'undecided', 'queued', 'on_nas', 'failed']);
+    expect(EDITOR_SORTS).toEqual(['name', 'card', 'loaded', 'renamed', 'undecided', 'queued', 'on_nas', 'backup', 'failed']);
+  });
+
+  it('sorts by the share on a backup disk, an editor the summary does not list last, with the name as the tie-break', () => {
+    const rows = [{ ...jane, backup: { percent: 50 } }, { ...peter, backup: { percent: 100 } }, { ...mary, backup: { percent: 50 } }];
+
+    expect(sortEditors(rows, { key: 'backup', dir: 'asc' }).map((row) => row.name)).toEqual(['Jane W.', 'Mary N.', 'Peter K.']);
+    expect(sortEditors(rows, { key: 'backup', dir: 'desc' }).map((row) => row.name)).toEqual(['Peter K.', 'Jane W.', 'Mary N.']);
+    expect(sortEditors([{ ...jane, backup: null }, mary], { key: 'backup', dir: 'asc' }).map((row) => row.name)).toEqual(['Jane W.', 'Mary N.']);
   });
 
   it('sorts by a number either way, with the name as the tie-break', () => {

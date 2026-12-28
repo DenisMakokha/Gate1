@@ -17,6 +17,8 @@ export const LINE_STATES = ['backing_up', 'pending', 'partial', 'done', 'skipped
 
 export const backupService = {
   report: (eventId) => api.get('/backup', { params: eventId != null ? { event_id: eventId } : {} }),
+  /** What leaders need (05, section 7): the numbers of the editors the server lets them see, one line per editor */
+  summary: (eventId) => api.get('/backup/summary', { params: eventId != null ? { event_id: eventId } : {} }),
   /** One editor's clips: those not yet on any disk, or those on one */
   clips: (userId, status) => api.get(`/backup/editors/${userId}/clips`, { params: { status } }),
   register: (disk) => api.post('/backup/disks', disk),
@@ -50,6 +52,18 @@ export function sizeOf(bytes) {
 
 /** Whole percent, 100 when there is nothing to do */
 export const percentOf = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 100);
+
+/** The summary's editors by id, for the rows of a leader's board */
+export const backupByEditor = (summary) => new Map((summary?.editors ?? []).map((row) => [row.user_id, row]));
+
+/** A group's share on a disk: the summary's numbers of the editors in it, added */
+export function backupOfGroup(summary, groupId) {
+  const rows = (summary?.editors ?? []).filter((row) => (row.group_ids ?? []).includes(groupId));
+  const clips = rows.reduce((sum, row) => sum + (row.clips ?? 0), 0);
+  const on_disk = rows.reduce((sum, row) => sum + (row.on_disk ?? 0), 0);
+
+  return { clips, on_disk, percent: percentOf(on_disk, clips) };
+}
 
 /** The round of the day that is open now, if any */
 export const currentRound = (rounds) => (rounds?.rounds ?? []).find((round) => round.state === 'open') ?? null;

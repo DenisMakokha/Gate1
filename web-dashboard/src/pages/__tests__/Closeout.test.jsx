@@ -18,6 +18,8 @@ const signoff = (id, state, over = {}) => ({ id, state, undecided_count: 0, sync
 const editor = (n, over = {}) => ({
   user_id: n, name: ['Jane Wanjiru', 'Peter Kamau', 'Mary Njeri'][n - 1], phone: null, agent_id: `EDT-00${n}`, group_ids: n === 3 ? [2] : [1], groups: n === 3 ? ['Coast'] : ['Nairobi East'], presence: n === 2 ? 'off' : 'online',
   undecided: 2, sync_pending: 1, untagged: { count: 0, stored: 0, pending: 0 }, sync_failed: 1, copy_failed: 0, deleted_locally: 0, loaded: 7, renamed: 3, discarded: 1, on_nas: 1,
+  // The second copy (07, 6.3e): Jane a quarter on a disk, Peter none, Mary complete
+  backup: n === 1 ? { clips: 4, on_disk: 1, percent: 25 } : n === 2 ? { clips: 2, on_disk: 0, percent: 0 } : { clips: 5, on_disk: 5, percent: 100 },
   signoff: signoff(10 + n, 'open'), may_sign: false, may_exempt: true, ...over,
 });
 
@@ -57,7 +59,7 @@ function closeoutServer({ state: first = 'in_progress', who = 'admin', keeping =
         closed_at: state === 'closed' ? '2026-12-28T11:30:00.000000Z' : null, closed_by: state === 'closed' ? 'Administrator' : null, end_date: '2027-01-03',
         minutes_since_start: live() ? 90 : null, open_signoffs: open, block_close: true, may_close: who === 'admin' && live() && state !== 'closed' && open === 0, untagged_allowed: allowed,
       },
-      totals: { editors: shown.length, without_signoff: live() ? 0 : shown.length, open, ready, signed_off: shown.filter((row) => row.signoff?.state === 'signed_off').length, exempt: shown.filter((row) => row.signoff?.state === 'exempt').length, undecided: 4, sync_pending: 2, uploaded_untagged: shown.reduce((sum, row) => sum + (row.untagged?.count ?? 0), 0) },
+      totals: { editors: shown.length, without_signoff: live() ? 0 : shown.length, open, ready, signed_off: shown.filter((row) => row.signoff?.state === 'signed_off').length, exempt: shown.filter((row) => row.signoff?.state === 'exempt').length, undecided: 4, sync_pending: 2, uploaded_untagged: shown.reduce((sum, row) => sum + (row.untagged?.count ?? 0), 0), backup_on_disk: shown.reduce((sum, row) => sum + row.backup.on_disk, 0), backup_clips: shown.reduce((sum, row) => sum + row.backup.clips, 0), backup_percent: Math.round((shown.reduce((sum, row) => sum + row.backup.on_disk, 0) / shown.reduce((sum, row) => sum + row.backup.clips, 0)) * 100) },
       editors: shown,
       may_start: who !== 'group-leader' && state === 'not_started',
       updated_at: '2026-12-28T10:31:00.000000Z',
@@ -179,6 +181,20 @@ const toastWith = async (text) => {
 const rowOf = (name) => screen.getByText(name).closest('tr');
 
 describe('the Close-out page', () => {
+  it('says what is on a backup disk, for the meeting and on each editor’s row, since a leader signs knowing whether the second copy is made', async () => {
+    closeoutServer({ state: 'not_started' });
+
+    open();
+
+    expect(await screen.findByText('The close-out has not started.')).toBeInTheDocument();
+    expect(screen.getByText(/On a backup disk: 6 of 11 \(55%\)/)).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Editors' })).getByRole('columnheader', { name: 'Backup' })).toBeInTheDocument();
+    expect(rowOf('Jane Wanjiru')).toHaveTextContent('1 · 25%');
+    expect(rowOf('Peter Kamau')).toHaveTextContent('0 · 0%');
+    expect(within(rowOf('Peter Kamau')).getByText('· 0%')).not.toHaveClass('text-success');
+    expect(within(rowOf('Mary Njeri')).getByText('· 100%')).toHaveClass('text-success');
+  });
+
   it('before anything starts, says what starting does, and the administrator starts it', async () => {
     const mine = closeoutServer({ state: 'not_started' });
 

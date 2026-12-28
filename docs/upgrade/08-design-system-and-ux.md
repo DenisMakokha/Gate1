@@ -460,6 +460,18 @@ A screen is not finished until all of these exist for it.
   as a step of its own with one way out, *Done*, since the code is the one thing
   of the page that must not be lost by a key. The earlier Backups page, on a
   table nothing writes any more, is gone; its address leads here.
+- **The second copy is on the leaders' boards, in the places they already read**
+  (6.3f; 05, section 7): not a page of its own for leaders, but one line under the
+  headline numbers (*On a backup disk: 197 of 282 · 70%*, who is overdue, the next
+  round, and the way to the team's page for those who may open it), and one column
+  on each board they scan, a group's share and an editor's, *102 · 55%*, with a bar
+  under an editor's and the number green when all of it is on a disk. A group leader
+  sees their own editors only, and the close-out board says the same on an editor's
+  row, since a leader signs knowing whether the second copy is made. The editor board
+  keeps its width at 1440 by tightening what was already there (8 px in a compact
+  number column, the computer's lock on its own line), not by a column fewer or by
+  an affordance hidden until hovered: a sort that cannot be seen is a sort nobody
+  uses.
 - **Keeping a clip without a name is a choice per clip, with a reason** (6.2c): the
   action sits on an administrator's row of the Close-out board, and the dialog
   lists that editor's clips still to name with nothing chosen for them, since a

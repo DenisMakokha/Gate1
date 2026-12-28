@@ -28,7 +28,8 @@ export const oversightService = {
 
 /** "20261228-1042": the moment of an export, in the server's way (UTC) */
 export function stampOf(at = new Date()) {
-  return at.toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
+  // The hyphen is written last in the class: written first, the whole class reads to Tailwind like a class name, and it made a broken rule
+  return at.toISOString().slice(0, 16).replace(/[:T-]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$2');
 }
 
 /** A file the server sent, saved the way a browser saves one. */
@@ -52,7 +53,7 @@ export const failedOf = (counts) => counts.copy_failed + counts.sync_failed;
 export const queuedOf = (counts) => counts.sync_queued + counts.syncing;
 
 /** The columns of the editor board a person can sort by */
-export const EDITOR_SORTS = ['name', 'card', 'loaded', 'renamed', 'undecided', 'queued', 'on_nas', 'failed'];
+export const EDITOR_SORTS = ['name', 'card', 'loaded', 'renamed', 'undecided', 'queued', 'on_nas', 'backup', 'failed'];
 
 const valueFor = {
   name: (row) => row.name.toLowerCase(),
@@ -62,6 +63,8 @@ const valueFor = {
   undecided: (row) => row.counts.undecided,
   queued: (row) => queuedOf(row.counts),
   on_nas: (row) => row.counts.on_nas,
+  // The second copy (07, 6.3): the share of an editor's renamed clips on a backup disk; an editor the summary does not list sorts last
+  backup: (row) => row.backup?.percent ?? -1,
   failed: (row) => failedOf(row.counts),
 };
 

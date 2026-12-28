@@ -58,7 +58,7 @@ export function DataTable({ columns, rows, rowKey, pageSize = 50, caption, empty
                     key={column.key}
                     scope="col"
                     aria-sort={sorted ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={cx('whitespace-nowrap border-b border-line py-2 text-label text-ink-secondary', column.compact ? 'px-3' : 'px-4', column.align === 'end' && 'text-right', column.width)}
+                    className={cx('whitespace-nowrap border-b border-line py-2 text-label text-ink-secondary', column.compact ? 'px-2' : 'px-4', column.align === 'end' && 'text-right', column.width)}
                   >
                     {column.sortable && onSort
                       ? (
@@ -81,7 +81,7 @@ export function DataTable({ columns, rows, rowKey, pageSize = 50, caption, empty
             {shown.map((row) => (
               <tr key={rowKey(row)} className="border-b border-line last:border-b-0 hover:bg-canvas">
                 {columns.map((column) => (
-                  <td key={column.key} className={cx('py-2 align-top text-ink', column.compact ? 'px-3' : 'px-4', column.align === 'end' && 'text-right', column.width)}>
+                  <td key={column.key} className={cx('py-2 align-top text-ink', column.compact ? 'px-2' : 'px-4', column.align === 'end' && 'text-right', column.width)}>
                     {column.render ? column.render(row) : row[column.key]}
                   </td>
                 ))}

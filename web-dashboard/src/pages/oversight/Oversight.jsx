@@ -4,6 +4,7 @@ import { CalendarClock, Download, MonitorUp, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { words } from '../../messages';
 import oversightWords from '../../messages/oversight';
+import { backupByEditor, backupOfGroup, backupService } from '../../services/backup';
 import { LIST_STATUS, REFRESH_MS, oversightService, searchEditors, sortEditors, toggleSort } from '../../services/oversight';
 import { Banner, Button, EmptyState, InlineNotice, Loading, Skeleton, Timestamp, useToast, cx } from '../../ui';
 import { EditorBoard, Exceptions, GroupBoard, Headline } from './parts';
@@ -21,7 +22,7 @@ const editorFrom = (who) => ({ user_id: who.id, name: who.name, agent_id: who.ag
  * and leaves the names out, for a wall.
  */
 export default function Oversight() {
-  const { activeEvent } = useAuth();
+  const { activeEvent, user, loading: signingIn } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const eventId = activeEvent?.id ?? null;
@@ -46,6 +47,8 @@ export default function Oversight() {
   const [nudgeRefused, setNudgeRefused] = useState(false);
   const [call, setCall] = useState(null);
   const [device, setDevice] = useState(null);
+  // The second copy as the server sums it up for this person (07, 6.3e): absent until it comes, and a read that fails leaves what is shown
+  const [backup, setBackup] = useState(null);
   const reading = useRef(false);
 
   const readBoard = useCallback(async ({ quiet = false } = {}) => {
@@ -81,6 +84,18 @@ export default function Oversight() {
     }
   }, [eventId]);
 
+  const readBackup = useCallback(async () => {
+    if (eventId == null) return;
+
+    try {
+      const answer = await backupService.summary(eventId);
+
+      setBackup(answer?.team ? answer : null);
+    } catch {
+      // The board stands as it is; the numbers come with the next read
+    }
+  }, [eventId]);
+
   // The meeting and the editors of the chosen group are read at once, then again every ten
   // seconds while the page is on screen (05, section 4); a page in a background tab asks nothing
   useEffect(() => {
@@ -92,12 +107,14 @@ export default function Oversight() {
 
     void readBoard();
     void readEditors(groupId);
+    void readBackup();
 
     const again = () => {
       if (document.visibilityState === 'hidden') return;
 
       void readBoard({ quiet: true });
       void readEditors(groupId);
+      void readBackup();
     };
     const timer = setInterval(again, REFRESH_MS);
 
@@ -107,7 +124,7 @@ export default function Oversight() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [readBoard, readEditors, eventId, groupId]);
+  }, [readBoard, readEditors, readBackup, eventId, groupId]);
 
   const openList = (editor, key) => setList({ editor, status: LIST_STATUS[key] });
 
@@ -173,7 +190,32 @@ export default function Oversight() {
     }
   };
 
-  const shown = useMemo(() => sortEditors(searchEditors(editors, query), sort), [editors, query, sort]);
+  // Each editor with their share on a disk, the summary's line found by id
+  const shown = useMemo(() => {
+    const mine = backupByEditor(backup);
+
+    // Each editor with their share on a disk before the sort, since the column sorts by it
+    return sortEditors(searchEditors(editors, query).map((row) => ({ ...row, backup: mine.get(row.user_id) ?? null })), sort);
+  }, [editors, query, sort, backup]);
+
+  // The Backup page is the team's, the coordinator's and an administrator's (05, section 7)
+  const mayOpenBackup = Boolean(user?.roles?.some((role) => ['admin', 'team-lead'].includes(role)));
+
+  // The shapes of the board, while the sign-in itself is still being read
+  const shapes = (
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6">
+      <h1 className="text-display text-ink">{say('title')}</h1>
+      <Loading>
+        <div className="flex flex-col gap-4">
+          <Skeleton kind="card" />
+          <Skeleton kind="card" />
+          <Skeleton kind="card" />
+        </div>
+      </Loading>
+    </div>
+  );
+
+  if (signingIn) return shapes;
 
   if (eventId == null) {
     return (
@@ -214,15 +256,7 @@ export default function Oversight() {
 
       {presenting && <p className="text-caption text-ink-secondary">{say('presenting')}</p>}
 
-      {loading && (
-        <Loading>
-          <div className="flex flex-col gap-4">
-            <Skeleton kind="card" />
-            <Skeleton kind="card" />
-            <Skeleton kind="card" />
-          </div>
-        </Loading>
-      )}
+      {loading && shapes.props.children[1]}
 
       {failed && !board && (
         <Banner tone="danger" title={say('loadFailed')} action={<Button onClick={() => { void readBoard(); void readEditors(groupId); }}>{say('retry')}</Button>} />
@@ -232,8 +266,8 @@ export default function Oversight() {
 
       {board && (
         <div className={cx('flex flex-col gap-6', presenting && '[zoom:1.3]')}>
-          <Headline overview={board.overview} />
-          <GroupBoard groups={board.groups} chosen={groupId} onChoose={setGroupId} big={presenting} />
+          <Headline overview={board.overview} backup={backup} onOpenBackup={mayOpenBackup ? () => navigate('/backup') : undefined} />
+          <GroupBoard groups={board.groups} chosen={groupId} onChoose={setGroupId} big={presenting} backupOf={backup ? (groupIdOf) => backupOfGroup(backup, groupIdOf) : null} />
 
           {!presenting && (
             <>
@@ -249,6 +283,7 @@ export default function Oversight() {
                 onQuery={setQuery}
                 onOpen={openList}
                 onNudge={setNudge}
+                backup={backup}
               />
               <Exceptions exceptions={board.exceptions} onAct={act} />
             </>
