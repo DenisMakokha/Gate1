@@ -85,6 +85,14 @@ declare global {
         resume: () => Promise<import('./sync/types').SyncQueueView | null>;
         onProgress: (handler: (view: import('./sync/types').SyncQueueView) => void) => () => void;
       };
+      /** What the server counts for this editor, and what it has told them (core/oversight/own.ts); the shapes are today/types.ts */
+      oversight?: {
+        onMe: (handler: (mine: import('./today/types').OwnCounts) => void) => () => void;
+      };
+      notify?: {
+        onNote: (handler: (note: import('./today/types').Note) => void) => () => void;
+        shown: (payload: { id: number }) => Promise<void>;
+      };
       /** The small form beside the system's player (core/tagging/floating.ts): the window opens it, the form says when it is done */
       floating?: {
         open: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;

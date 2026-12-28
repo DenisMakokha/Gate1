@@ -1,13 +1,12 @@
 import {
   Activity, AlertTriangle, BarChart3, Calendar, Camera, CheckCircle2, Clock, FileText, Film, Gauge, HardDrive, Heart,
-  Eye, HelpCircle, Home, Radio, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
+  Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
 } from 'lucide-react';
-import Dashboard from './pages/Dashboard';
+import Home from './pages/Home';
 import Events from './pages/Events';
 import Groups from './pages/Groups';
 import Cameras from './pages/Cameras';
 import Operations from './pages/Operations';
-import LiveOperations from './pages/LiveOperations';
 import Oversight from './pages/oversight/Oversight';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
 import SearchPage from './pages/Search';
@@ -57,7 +56,7 @@ export const navigation = [
   {
     name: 'Home',
     items: [
-      { name: 'Home', path: '/', icon: Home, roles: everyone, page: Dashboard },
+      { name: 'Home', path: '/', icon: HomeIcon, roles: everyone, page: Home },
     ],
   },
   {
@@ -67,7 +66,6 @@ export const navigation = [
       { name: 'Events', path: '/events', icon: Calendar, roles: ['admin', 'team-lead'], page: Events },
       { name: 'Operations center', path: '/operations', icon: Gauge, roles: meeting, page: Operations },
       { name: 'Oversight', path: '/oversight', icon: Eye, roles: meeting, page: Oversight },
-      { name: 'Live operations', path: '/live-operations', icon: Radio, roles: meeting, page: LiveOperations },
       { name: 'Analytics', path: '/analytics-dashboard', icon: BarChart3, roles: meeting, page: AnalyticsDashboard },
       { name: 'Cameras', path: '/cameras', icon: Camera, roles: ['admin', 'team-lead'], page: Cameras },
     ],

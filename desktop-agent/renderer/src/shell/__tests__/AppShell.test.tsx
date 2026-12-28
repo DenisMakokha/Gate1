@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from '../../AppShell';
@@ -23,6 +23,9 @@ function status(over: Record<string, unknown> = {}) {
 }
 
 const MB = 1024 ** 2;
+
+const OWN = { ok: true, event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' }, updated_at: '2026-12-28T11:02:12.000000Z', counts: { loaded: 30, renamed: 21, undecided: 9, on_nas: 18, sync_queued: 3, syncing: 0, sync_failed: 0, copy_failed: 0, backlog_bytes: 0 }, card: null, alerts: [], presence: 'online' };
+const NUDGE = { id: 11, type: 'nudge', severity: 'info', title: 'A nudge from Leader East', body: 'Card SD-014 is needed at camera 4', created_at: '2026-12-28T11:00:00.000000Z', read_at: null };
 
 /** The queue of clips going to the server, with its clips counted */
 function queue(...clips: Array<{ state: SyncState; error?: string | null }>): SyncQueueView {
@@ -56,6 +59,8 @@ function bridge(answers: { status?: () => unknown; issues?: unknown[]; sync?: Sy
     settings: { setWorkingFolder: vi.fn(async () => ({ ok: true })), setStartAtLogin: vi.fn(async () => ({ ok: true })), signOut: vi.fn(async () => ({ ok: true })) },
     cards: { list: nothing, seen: async () => null, register: async () => ({ ok: false }), relink: async () => ({ ok: false }), lost: async () => true, releaseCheck: async () => ({ ok: false }), clear: async () => ({ ok: false }), onSeen: still, onGone: still, onNamed: still, onRelinked: still, onUnreadable: still, onClearProgress: still, onCleared: still },
     sync: { status: async () => answers.sync ?? null, retry: vi.fn(async () => true), pause: vi.fn(async () => answers.sync ?? null), resume: vi.fn(async () => answers.sync ?? null), onProgress: on('sync:progress') },
+    oversight: { onMe: on('oversight:me') },
+    notify: { onNote: on('notify:note'), shown: vi.fn(async () => undefined) },
     ingest: { plan: async () => ({ files: 0, bytes: 0, unreadable: 0, skipped: [], estimateSeconds: null }), status: async () => null, diagnostics: vi.fn(async () => ({ rates: [], workingRoot: '/Users/mary/Movies/Gate1', held: 12, reportsWaiting: 0, appVersion: '3.0.0' })), start: async () => ({ ok: false }), pause: async () => true, resume: async () => ({ ok: false }), cancel: async () => true, onProgress: still, onFileVerified: still, onFileFailed: still, onPaused: still, onResumed: still, onFinished: still, onCancelled: still },
   } as any;
 
@@ -161,6 +166,46 @@ describe('the window', () => {
     await act(async () => { vi.advanceTimersByTime(5000); });
     expect(screen.queryByText('Issue recorded — Saved for QA review.')).not.toBeInTheDocument();
     vi.useRealTimers();
+  });
+
+  it('what the server counts for this person is on Today, and a nudge is said at once, kept until dismissed, and marked read once', async () => {
+    const { say } = bridge();
+    const shown = vi.fn(async () => undefined);
+
+    window.gate1.notify.shown = shown;
+    const opened = render(<AppShell />);
+
+    await screen.findByRole('heading', { level: 1, name: 'Today' });
+    expect(screen.queryByText('Yours in Nairobi 2027')).not.toBeInTheDocument();
+
+    say('oversight:me', OWN);
+    expect(await screen.findByText('Yours in Nairobi 2027')).toBeInTheDocument();
+    expect(screen.getByText('Still to name').nextElementSibling).toHaveTextContent('9');
+    expect(screen.getByText('On the server').nextElementSibling).toHaveTextContent('18');
+
+    // The main process sends a note again until the window says it showed it
+    say('notify:note', NUDGE);
+    say('notify:note', NUDGE);
+
+    // Said once on Today, in a notice, though sent twice; said in passing once too
+    await waitFor(() => expect(screen.getAllByText('A nudge from your leader')).toHaveLength(1));
+    expect(screen.getByText('A nudge from your leader').closest('[role="status"]')).toHaveTextContent('A nudge from your leader — Card SD-014 is needed at camera 4');
+    const notice = screen.getByText('A nudge from your leader').closest('[role="status"]');
+
+    expect(screen.getByText('A nudge from Leader East — Card SD-014 is needed at camera 4')).toBeInTheDocument();
+    await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+    expect(shown).toHaveBeenCalledWith({ id: 11 });
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText('A nudge from your leader')).not.toBeInTheDocument());
+    expect(notice).not.toBeInTheDocument();
+
+    say('notify:note', NUDGE);
+    // Shown once in this run of the window: not again
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText('A nudge from your leader')).not.toBeInTheDocument();
+
+    opened.unmount();
   });
 
   it('this computer’s state could not be read: said so, and reading is tried again', async () => {

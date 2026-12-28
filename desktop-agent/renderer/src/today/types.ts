@@ -99,3 +99,26 @@ export function cameraNumberIn(label: string): number | null {
 
   return found ? Number(found[1]) : null;
 }
+
+/** What the server counts for this editor (05-oversight, section 3.6), as the agent's main process sends it */
+export type OwnCounts = {
+  ok: true;
+  event: { id: number; code: string; name: string };
+  updated_at: string;
+  counts: { loaded: number; renamed: number; undecided: number; on_nas: number; sync_queued: number; syncing: number; sync_failed: number; copy_failed: number; backlog_bytes: number };
+  card: { label: string; minutes: number; overdue: boolean } | null;
+  alerts: string[];
+  presence: string;
+};
+
+/** Something the server told this person: a leader's nudge, an alert of 05 section 5 */
+export type Note = {
+  id: number;
+  type: string;
+  severity: string;
+  title: string;
+  body: string;
+  data?: unknown;
+  created_at: string;
+  read_at?: string | null;
+};

@@ -337,6 +337,32 @@ class OversightTest extends ApiTestCase
         $this->assertSame(0, Notification::where('user_id', $this->jane->id)->where('id', $again)->whereNotNull('read_at')->count());
     }
 
+    public function test_an_editor_sees_their_own_numbers_as_the_board_counts_them(): void
+    {
+        $this->actingAs($this->jane, 'api');
+        $agentId = $this->postJson('/api/agent/enrol', [
+            'device_id' => 'DEVICE-JANE', 'device_name' => 'Jane’s Mac', 'os' => 'macos', 'os_version' => '15.1', 'app_version' => '3.0.0',
+            'working_root' => '/Volumes/Work/Gate1', 'disk_type' => 'ssd', 'encryption_enabled' => true,
+        ])->json('agent_id');
+
+        $answer = $this->getJson('/api/agent/oversight/me', ['X-Agent-Id' => $agentId]);
+
+        $answer->assertStatus(200);
+        $this->assertSame('NAIROBI-2027', $answer->json('event.code'));
+        $this->assertSame(7, $answer->json('counts.loaded'));
+        $this->assertSame(3, $answer->json('counts.renamed'));
+        $this->assertSame(2, $answer->json('counts.undecided'));
+        $this->assertSame(1, $answer->json('counts.on_nas'));
+        $this->assertSame(['card_overdue', 'sync_stuck', 'copy_failed'], $answer->json('alerts'));
+        $this->assertSame('SD-014', $answer->json('card.label'));
+
+        // Only this editor: Peter's and Mary's clips are not in it. The leader's board says the same of Jane
+        $this->actingAsRole('admin');
+        $board = collect($this->getJson('/api/oversight/editors?event_id='.$this->event->id)->json('editors'))->firstWhere('user_id', $this->jane->id);
+
+        $this->assertEquals($board['counts'], $answer->json('counts'));
+    }
+
     public function test_a_board_is_counted_once_every_five_seconds(): void
     {
         $this->actingAsRole('admin');

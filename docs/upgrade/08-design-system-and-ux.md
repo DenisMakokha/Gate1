@@ -393,6 +393,13 @@ A screen is not finished until all of these exist for it.
   server's timestamps, written with microseconds, in Safari too, which reads
   only three digits; `Timestamp`, `relativeTime` and `absoluteTime` use it.
 
+- **Home is the role's own screen** (section 3; 4.4): an administrator, the
+  coordinator and a group leader land on the Oversight page; everyone else keeps
+  the home they had. The dashboard's `LiveOperations` page, the live tab of the
+  Operations page, `EditorStatus` and `LiveActivityFeed` are removed with it: the
+  board is read every ten seconds from the server's own counts, so the server
+  answers one poller per open screen instead of three.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

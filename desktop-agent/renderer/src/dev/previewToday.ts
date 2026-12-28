@@ -9,7 +9,7 @@
 //          done (the clear prompt) | blocked | clearing | cleared | cleared-some | partial |
 //          stopped | offline | signedout
 //   tab    sync | issues | settings (the page to open)
-import type { Card, Diagnostics, IngestView, Plan, Seen } from '../today/types';
+import type { Card, Diagnostics, IngestView, Plan, Seen, Note, OwnCounts } from '../today/types';
 
 const pause = (ms = 250) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 let ISSUE_LIST: any[] = [
@@ -82,6 +82,23 @@ export function installTodayPreview(params: URLSearchParams) {
   if (today === 'copying') startTicking();
   if (today === 'clearing') { clearing = { done: 3, total: 12 }; timer = window.setInterval(() => { clearing = { done: Math.min(12, clearing!.done + 1), total: 12 }; emit('card:clear-progress', { card: { id: 31, label: 'SD-014' }, done: clearing.done, total: 12, path: files[clearing.done - 1].path, deleted: true, kept: false }); if (clearing.done === 12) { window.clearInterval(timer ?? undefined); emit('card:cleared', { ok: true, card: { id: 31, label: 'SD-014' }, deleted: files.map((file) => ({ mediaId: file.mediaId, path: file.path, sidecars: [] })), kept: [], saidToServer: true }); } }, 500); }
 
+  // The person's own numbers as the server counts them (05, section 3.6), and what it has told them (section 5):
+  // &own=0 hides the numbers; &nudge=1 brings a leader's nudge a moment after the screen is up, &nudge=alert a critical one
+  const ownOn = params.get('own') !== '0' && !signedOut;
+  const nudge = params.get('nudge');
+  const OWN = { ok: true as const, event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' }, updated_at: new Date().toISOString(), counts: { loaded: 30, renamed: 21, undecided: 9, on_nas: 18, sync_queued: 3, syncing: 0, sync_failed: 0, copy_failed: 0, backlog_bytes: 0 }, card: null, alerts: [], presence: 'online' };
+
+  if (ownOn || nudge) {
+    window.setTimeout(() => { if (ownOn) emit('oversight:me', OWN); }, 900);
+    if (nudge) window.setTimeout(() => emit('notify:note', nudge === 'alert'
+      ? { id: 12, type: 'deleted_locally', severity: 'critical', title: 'Clip deleted locally', body: '1 clip(s) of Mary were deleted from their computer before reaching the server.', created_at: new Date().toISOString(), read_at: null }
+      : { id: 11, type: 'nudge', severity: 'info', title: 'A nudge from Leader East', body: 'Card SD-014 is needed at camera 4', created_at: new Date().toISOString(), read_at: null }), 1800);
+    // As the main process does while the window has not said it showed the note
+    if (nudge) window.setInterval(() => emit('notify:note', nudge === 'alert'
+      ? { id: 12, type: 'deleted_locally', severity: 'critical', title: 'Clip deleted locally', body: '1 clip(s) of Mary were deleted from their computer before reaching the server.', created_at: new Date().toISOString(), read_at: null }
+      : { id: 11, type: 'nudge', severity: 'info', title: 'A nudge from Leader East', body: 'Card SD-014 is needed at camera 4', created_at: new Date().toISOString(), read_at: null }), 5000);
+  }
+
   const status = () => ({
     onboarded: true, serverUrl: 'https://gate1.local', hasToken: !signedOut, tokenExpired: signedOut ? null : false, signedOutReason: signedOut ? 'session-expired' : null,
     agentId: 'EDT-042', device: { agentId: 'EDT-042', state: 'approved', joinedAtIso: '2026-12-27T09:00:00.000Z' },
@@ -100,6 +117,8 @@ export function installTodayPreview(params: URLSearchParams) {
       clear: async () => ({ ok: true }),
     },
     ui: { pickFolder: async () => ({ ok: true, canceled: true, path: null }), toast: async ({ title }: { title: string }) => ({ ok: true, title }) },
+    notify: { onNote: (call: (note: Note) => void) => { listeners.set('notify:note', [...(listeners.get('notify:note') ?? []), call as (payload: unknown) => void]); return () => undefined; }, shown: async () => undefined },
+    oversight: { onMe: (call: (mine: OwnCounts) => void) => { listeners.set('oversight:me', [...(listeners.get('oversight:me') ?? []), call as (payload: unknown) => void]); return () => undefined; } },
     onboarding: { chooseFolder: async () => ({ ok: true, cancelled: true, folder: null }) } as unknown as NonNullable<Window['gate1']>['onboarding'],
     settings: { setWorkingFolder: async () => ({ ok: true, folder: { folder: '/Volumes/Video/Gate1', exists: true, freeGb: 412, diskType: 'ssd', encryption: 'on', problems: [], warnings: ['not-encrypted'], ok: true }, kept: true, said: true }), setStartAtLogin: async ({ enabled }: { enabled: boolean }) => ({ ok: enabled }), signOut: async () => ({ ok: true }) },
     ingest: {

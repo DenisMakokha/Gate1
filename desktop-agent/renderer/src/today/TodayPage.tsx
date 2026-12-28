@@ -5,6 +5,7 @@ import { t } from '../messages';
 import { fileName, formatBytes, formatDuration, formatRate, timeLeft } from './format';
 import { cameraNumberIn, type Blocked, type ClearCheck, type ClearFile, type ClearResult, type IngestView, type Plan, type Seen } from './types';
 import { blockedText, useToday } from './useToday';
+import type { Note, OwnCounts } from './types';
 
 /**
  * Today (docs/upgrade/08-design-system-and-ux.md, section 8.2): the card popup, the copy's
@@ -20,10 +21,15 @@ type Props = {
   undecided?: number;
   /** Who counted them: the server, or this computer because the server is away */
   undecidedKnownBy?: string | null;
+  /** The person's own numbers as the server counts them (05, section 3.6); nothing until the server has said */
+  own?: OwnCounts | null;
+  /** What the server has told this person, kept here until dismissed (05, section 5) */
+  notes?: Note[];
+  onNoteDismiss?: (id: number) => void;
   onStartTagging?: () => void;
 };
 
-export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = null, onStartTagging }: Props) {
+export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = null, own = null, notes = [], onNoteDismiss, onStartTagging }: Props) {
   const live = today.ingest && today.ingest.state !== 'done' ? today.ingest : null;
   const session = today.ingest?.state === 'done' ? today.ingest : null;
   const sessionCard = today.cards.find((here) => here.drive.mountPoint === session?.mountPoint)?.card ?? null;
@@ -55,6 +61,42 @@ export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = nu
         <Count label={t('today.numbers.waiting')} value={today.waiting} className={cx('rounded-control border border-line bg-surface p-3', today.waiting > 0 && 'border-warning')} />
       </section>
       {today.waiting > 0 && <p className="-mt-2 text-caption text-ink-secondary">{t('today.numbers.waitingHelp', { n: today.waiting })}</p>}
+
+      {/* What the server has told this person, newest last: said until dismissed */}
+      {notes.length > 0 && (
+        <div className="flex flex-col gap-2" aria-live="polite">
+          {notes.map((note) => (
+            <InlineNotice
+              key={note.id}
+              role="status"
+              tone={note.severity === 'critical' ? 'danger' : note.severity === 'warning' ? 'warning' : 'primary'}
+              action={(
+                <>
+                  {undecided > 0 && onStartTagging && <Button size="sm" variant="quiet" onClick={onStartTagging}>{t('today.note.goName')}</Button>}
+                  {onNoteDismiss && <Button size="sm" variant="quiet" onClick={() => onNoteDismiss(note.id)}>{t('today.note.dismiss')}</Button>}
+                </>
+              )}
+            >
+              <span className="font-semibold">{note.type === 'nudge' ? t('today.note.nudge') : note.severity === 'critical' ? t('today.note.critical') : note.title}</span>
+              {note.body ? ` — ${note.body}` : ''}
+            </InlineNotice>
+          ))}
+        </div>
+      )}
+
+      {/* The person's own numbers for the meeting, as the server counts them (05, section 3.6) */}
+      {own && (
+        <section aria-label={own.event.name ? t('today.own.titleCode', { name: own.event.name }) : t('today.own.title')} className="flex flex-col gap-2">
+          <h2 className="text-label text-ink">{own.event.name ? t('today.own.titleCode', { name: own.event.name }) : t('today.own.title')}</h2>
+          <div className="grid grid-cols-2 gap-2">
+            <Count label={t('today.own.loaded')} value={own.counts.loaded} className="rounded-control border border-line bg-surface p-3" />
+            <Count label={t('today.own.renamed')} value={own.counts.renamed} className="rounded-control border border-line bg-surface p-3" />
+            <Count label={t('today.own.undecided')} value={own.counts.undecided} className={cx('rounded-control border border-line bg-surface p-3', own.counts.undecided > 0 && 'border-warning')} />
+            <Count label={t('today.own.onNas')} value={own.counts.on_nas} className="rounded-control border border-line bg-surface p-3" />
+          </div>
+          <p className="text-caption text-ink-secondary">{t('today.own.help')}</p>
+        </section>
+      )}
 
       {today.notice && (
         <InlineNotice role="status" tone={today.notice.tone} action={<Button size="sm" variant="quiet" onClick={today.dismissNotice}>{t('today.card.dismiss')}</Button>}>

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Button, InlineNotice, StatusPill } from '@gate1/ui';
 import { t } from './messages';
 import OnboardingPage from './onboarding/OnboardingPage';
 import { TodayPage } from './today/TodayPage';
+import type { Note, OwnCounts } from './today/types';
 import { useToday } from './today/useToday';
 import { useSync } from './sync/useSync';
 import type { Diagnostics } from './today/types';
@@ -39,6 +40,10 @@ export default function AppShell() {
   const [couldNotRead, setCouldNotRead] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [issues, setIssues] = useState(0);
+  // What the server counts for this editor (05, section 3.6), and the notes it has told them that Today still shows
+  const [own, setOwn] = useState<OwnCounts | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const shownNotes = useRef(new Set<number>());
   const [toasts, setToasts] = useState<ShellToast[]>([]);
   const today = useToday(api);
   // The queue of clips going to the server, told again with every change: the tab's badge and the Sync screen
@@ -100,6 +105,22 @@ export default function AppShell() {
 
     unsubs.push(api.events.on('ui:toast', (payload: { kind?: string; title?: string; message?: string }) => say(payload?.kind, [payload?.title, payload?.message].filter(Boolean).join(' — '))));
     unsubs.push(api.events.on('issues:updated', (list: any) => setIssues(Array.isArray(list) ? list.filter((issue: any) => !issue?.acknowledged).length : 0)));
+
+    // The person's own numbers as the server counts them, told again on every tick
+    unsubs.push(api.events.on('oversight:me', (mine: OwnCounts) => { if (mine?.ok) setOwn(mine); }));
+
+    // A note the server told this person: said at once wherever they are, kept on Today until they dismiss
+    // it, and marked read because it was shown. It arrives again on every tick until then, so the shown ones are kept.
+    unsubs.push(api.events.on('notify:note', (note: Note) => {
+      if (!note || typeof note.id !== 'number' || shownNotes.current.has(note.id)) return;
+
+      shownNotes.current.add(note.id);
+      setNotes((kept) => [...kept, note].slice(-3));
+
+      // Shown: told so, so it is marked read and not sent again
+      void api.notify?.shown?.({ id: note.id }).catch(() => undefined);
+      say(note.severity === 'critical' ? 'warning' : 'info', [note.title, note.body].filter(Boolean).join(' — '));
+    }));
 
     return () => { for (const unsub of unsubs) unsub(); };
   }, [api]);
@@ -185,7 +206,7 @@ export default function AppShell() {
     : notLetIn
       ? <OnboardingPage onDone={() => { void read(); }} startAt={4} />
       : tab === 'today'
-        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} onStartTagging={enterTagging} />
+        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} own={own} notes={notes} onNoteDismiss={(id) => setNotes((shown) => shown.filter((here) => here.id !== id))} onStartTagging={enterTagging} />
         : tab === 'sync'
           ? <SyncPage sync={sync} diagnostics={diagnostics} />
           : tab === 'issues'

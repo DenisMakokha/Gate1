@@ -141,7 +141,6 @@ export const dashboardService = {
   getComparative: (eventId) => api.get('/dashboard/comparative', { params: { event_id: eventId } }),
   getPredictive: (eventId) => api.get('/dashboard/predictive', { params: { event_id: eventId } }),
   getAlerts: (eventId) => api.get('/dashboard/alerts', { params: { event_id: eventId } }),
-  getLiveOperations: (eventId) => api.get('/dashboard/live-operations', { params: { event_id: eventId } }),
 };
 
 export const eventService = {

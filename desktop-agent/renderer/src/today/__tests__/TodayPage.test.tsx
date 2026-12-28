@@ -67,6 +67,40 @@ describe('Today', () => {
     await waitFor(() => expect(state.start).toHaveBeenCalledWith(MOUNT));
   });
 
+  it('the person’s own numbers as the server counts them, and a nudge kept until dismissed', async () => {
+    const own = { ok: true as const, event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' }, updated_at: '2026-12-28T11:02:12.000000Z', counts: { loaded: 30, renamed: 21, undecided: 9, on_nas: 18, sync_queued: 3, syncing: 0, sync_failed: 0, copy_failed: 0, backlog_bytes: 0 }, card: null, alerts: [], presence: 'online' };
+    const nudge = { id: 11, type: 'nudge', severity: 'info', title: 'A nudge from Leader East', body: 'Card SD-014 is needed at camera 4', created_at: '2026-12-28T11:00:00.000000Z', read_at: null };
+    const alert = { id: 12, type: 'deleted_locally', severity: 'critical', title: 'Clip deleted locally', body: '1 clip(s) of Mary were deleted before reaching the server.', created_at: '2026-12-28T11:00:00.000000Z', read_at: null };
+    const dismiss = vi.fn();
+    const start = vi.fn();
+
+    const { rerender } = render(<TodayPage today={today()} meeting="Nairobi 2027" own={null} />);
+
+    // Nothing until the server has said
+    expect(screen.queryByText('Yours in Nairobi 2027')).not.toBeInTheDocument();
+
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={own} notes={[nudge, alert]} onNoteDismiss={dismiss} undecided={2} onStartTagging={start} />);
+
+    const section = screen.getByRole('region', { name: 'Yours in Nairobi 2027' });
+
+    expect(within(section).getByText('Loaded').nextElementSibling).toHaveTextContent('30');
+    expect(within(section).getByText('Renamed').nextElementSibling).toHaveTextContent('21');
+    expect(within(section).getByText('Still to name').nextElementSibling).toHaveTextContent('9');
+    expect(within(section).getByText('Still to name').closest('div')).toHaveClass('border-warning');
+    expect(within(section).getByText('On the server').nextElementSibling).toHaveTextContent('18');
+
+    const nudgeNotice = screen.getByText('A nudge from your leader').closest('[role="status"]');
+
+    expect(nudgeNotice).toHaveTextContent('A nudge from your leader — Card SD-014 is needed at camera 4');
+    expect(screen.getByText('Needs attention now').closest('[role="status"]')).toHaveTextContent('Needs attention now — 1 clip(s) of Mary were deleted before reaching the server.');
+    expect(screen.getAllByRole('button', { name: 'Name them now' })).toHaveLength(2);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss' })[0]);
+    expect(dismiss).toHaveBeenCalledWith(11);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Name them now' })[0]);
+    expect(start).toHaveBeenCalled();
+  });
+
   it('says a card is being read, and that the server could not be asked, in the window’s words', () => {
     const unanswered: Seen = { drive, sighting, card: null, answer: { status: 'unanswered', message: 'connect ECONNREFUSED 10.0.0.5:443' } };
 

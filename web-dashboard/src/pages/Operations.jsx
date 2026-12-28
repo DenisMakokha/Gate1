@@ -1,17 +1,13 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import LiveOperations from '../components/LiveOperations';
 import SdCardRegistry from '../components/SdCardRegistry';
 import BackupDriveStatus from '../components/BackupDriveStatus';
 import AttentionQueue from '../components/AttentionQueue';
 import EditorProductivity from '../components/EditorProductivity';
-import { 
-  Activity, HardDrive, Database, Bell, TrendingUp, 
-  Radio, LayoutGrid
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Activity, HardDrive, Database, Bell, TrendingUp, Eye } from 'lucide-react';
 
 const tabs = [
-  { id: 'live', label: 'Live Monitor', icon: Radio },
   { id: 'attention', label: 'Attention Queue', icon: Bell },
   { id: 'sdcards', label: 'SD Cards', icon: HardDrive },
   { id: 'backup', label: 'Backup Status', icon: Database },
@@ -20,7 +16,7 @@ const tabs = [
 
 export default function Operations() {
   const { activeEvent, isAdmin, isTeamLead, isGroupLeader } = useAuth();
-  const [activeTab, setActiveTab] = useState('live');
+  const [activeTab, setActiveTab] = useState('attention');
 
   const hasAccess = isAdmin() || isTeamLead() || isGroupLeader();
 
@@ -54,6 +50,15 @@ export default function Operations() {
         )}
       </div>
 
+      {/* What was the live monitor is now the Oversight page, read every ten seconds from the server's own counts */}
+      <Link to="/oversight" className="flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sky-700 hover:bg-sky-100">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          Cards, editors and what to do now: the Oversight page
+        </span>
+        <span className="text-sm" aria-hidden="true">→</span>
+      </Link>
+
       {/* Tab Navigation */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-1">
         <div className="flex gap-1">
@@ -79,7 +84,6 @@ export default function Operations() {
 
       {/* Tab Content */}
       <div>
-        {activeTab === 'live' && <LiveOperations eventId={eventId} />}
         {activeTab === 'attention' && <AttentionQueue eventId={eventId} />}
         {activeTab === 'sdcards' && <SdCardRegistry eventId={eventId} />}
         {activeTab === 'backup' && <BackupDriveStatus eventId={eventId} />}

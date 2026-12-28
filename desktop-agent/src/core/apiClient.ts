@@ -302,6 +302,23 @@ export class ApiClient {
     return res.data;
   }
 
+  /** The editor's own numbers, as the server counts them (05-oversight, section 3.6). */
+  async oversightMe(): Promise<any> {
+    const res = await this.client.get('/agent/oversight/me');
+    return res.data;
+  }
+
+  /** What the server has told this person, unread first (03-api, section 7). */
+  async notifications(): Promise<any> {
+    const res = await this.client.get('/notifications');
+    return res.data;
+  }
+
+  async notificationRead(id: number): Promise<any> {
+    const res = await this.client.post(`/notifications/${id}/read`);
+    return res.data;
+  }
+
   async userHeartbeat(payload: { activity?: string }): Promise<any> {
     const res = await this.client.post('/users/heartbeat', payload);
     return res.data;

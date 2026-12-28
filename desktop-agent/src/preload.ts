@@ -28,6 +28,8 @@ const allowedEventChannels = new Set<string>([
   'issues:updated',
   'tagging:floating',
   'sync:progress',
+  'oversight:me',
+  'notify:note',
 ]);
 
 const gate1 = {
@@ -113,6 +115,15 @@ const gate1 = {
     pause: () => ipcRenderer.invoke('sync:pause') as Promise<any>,
     resume: () => ipcRenderer.invoke('sync:resume') as Promise<any>,
     onProgress: (handler: (view: any) => void) => on('sync:progress', handler),
+  },
+  // What the server counts for this editor (core/oversight/own.ts), and what it has told them
+  oversight: {
+    onMe: (handler: (mine: any) => void) => on('oversight:me', handler),
+  },
+  notify: {
+    onNote: (handler: (note: any) => void) => on('notify:note', handler),
+    // The window says a note was shown; it is then marked read and not sent again
+    shown: (payload: { id: number }) => ipcRenderer.invoke('notify:shown', payload) as Promise<void>,
   },
   // The small form beside the system's player (core/tagging/floating.ts): the window opens it with
   // the clip in the player; the form says when it is done, and hears when the window asks for it

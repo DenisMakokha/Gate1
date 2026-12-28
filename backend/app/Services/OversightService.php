@@ -68,6 +68,28 @@ class OversightService
         return $this->board($meeting, $scope ?? $this->wholeMeeting($meeting));
     }
 
+    /**
+     * An editor's own numbers for the agent's home screen (05, section 3.6), counted exactly as the
+     * board counts them: the same query, the same definitions, only this one person.
+     *
+     * @return array{ok: true, event: array, updated_at: string, counts: array, card: ?array, alerts: array, presence: string}
+     */
+    public function mine(User $editor, Event $meeting): array
+    {
+        $board = $this->boardOf($meeting, $this->ownScope($editor));
+        $row = $board['editors'][0];
+
+        return [
+            'ok' => true,
+            'event' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name],
+            'updated_at' => $board['updated_at'],
+            'counts' => $row['counts'],
+            'card' => $row['card'],
+            'alerts' => $row['alerts'],
+            'presence' => $row['presence'],
+        ];
+    }
+
     /** The exceptions of the whole meeting, from its board (section 3.5): what the alerts are made of. */
     public function meetingExceptions(Event $meeting): array
     {

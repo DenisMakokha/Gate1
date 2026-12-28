@@ -182,6 +182,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::get('/device/config', [DeviceController::class, 'config']);
             Route::post('/device/heartbeat', [DeviceController::class, 'heartbeat']);
 
+            // The editor's own numbers, as the board counts them (05-oversight, section 3.6)
+            Route::get('/oversight/me', [OversightController::class, 'me']);
+
             // Cards and their custody (docs/upgrade/03-api.md, section 3)
             Route::post('/cards/seen', [CardController::class, 'seen']);
             Route::post('/cards', [CardController::class, 'register']);

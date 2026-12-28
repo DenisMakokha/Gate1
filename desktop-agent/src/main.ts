@@ -47,6 +47,7 @@ import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/wind
 import { UploadQueue, policyOf } from './core/sync/uploadQueue';
 import { Uploads } from './core/sync/resume';
 import { Observation, hashInWorker } from './core/observe/observation';
+import { OwnOversight } from './core/oversight/own';
 import { DEFAULT_EXTENSIONS } from './core/ingest/listFiles';
 import { FLOATING_FORM, floatingBounds } from './core/tagging/floating';
 
@@ -368,6 +369,8 @@ let tagging: Tagging | null = null;
 let sync: UploadQueue | null = null;
 /** The working folder watched (core/observe/observation.ts; 04, section 9): what appears in it, what is renamed, what is gone */
 let observation: Observation | null = null;
+/** What the server counts for this editor and what it has told them (core/oversight/own.ts; 05, sections 3.6 and 5) */
+let own: OwnOversight | null = null;
 /** The small form beside the system's player (core/tagging/floating.ts): one at a time; the form says when it is done */
 let floatingForm: BrowserWindow | null = null;
 let floatingFormClip: string | null = null;
@@ -813,6 +816,9 @@ async function tick(): Promise<void> {
 
     // The working folder looked at: a file put in, a file renamed in the folder, a copy gone (3.5)
     void observation?.look();
+
+    // The person's own numbers as the server counts them (05, section 3.6), and a leader's nudge shown at once
+    void own?.refresh();
 
     // The queue of what goes up follows the server's list of the meeting's clips (a clip it has is
     // stored, one it no longer queues goes for nothing), and is woken: what waits is asked for again
@@ -1328,6 +1334,17 @@ async function initCore() {
     takenIn: () => { void tagging?.list(); },
     log: (action, detail) => audit.info(action, detail),
   });
+
+  // The person's own numbers, counted by the server from the records, and what the server has told
+  // them since the window last showed a note (core/oversight/own.ts; 05, sections 3.6 and 5)
+  own = new OwnOversight({
+    api: { oversightMe: () => api.oversightMe(), notifications: () => api.notifications(), notificationRead: (id) => api.notificationRead(id) },
+    send: (channel, payload) => mainWindow?.webContents?.send(channel, payload),
+    lastShownNoteId: store.get('lastShownNoteId') ?? 0,
+    onShown: (id) => store.set('lastShownNoteId', id),
+    windowOpen: () => Boolean(mainWindow && !mainWindow.isDestroyed()),
+    log: { warn: (action, detail) => audit.warn(String(action), detail) },
+  });
   // A copy starting or ending changes what the queue may do (one at a time, slower, or held): the
   // queue is asked for its turn when that changes, not on every piece of the copy
   let copying = ingest.view()?.state === 'copying';
@@ -1493,6 +1510,8 @@ function registerIpc() {
   // Sync (core/sync; 04, section 8). The queue's view comes with every change as `sync:progress`,
   // and is asked for here when the screen opens.
   ipcMain.handle('sync:status', async () => sync?.view() ?? null);
+  // The window has shown a note: it is marked read and not sent again (core/oversight/own.ts)
+  ipcMain.handle('notify:shown', async (_evt: IpcMainInvokeEvent, { id }: { id: number }) => { await own?.shown(Number(id)); });
   ipcMain.handle('sync:retry', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => sync?.retry(mediaId) ?? false);
   ipcMain.handle('sync:pause', async () => { sync?.pause(); return sync?.view() ?? null; });
   ipcMain.handle('sync:resume', async () => { sync?.resume(); return sync?.view() ?? null; });

@@ -39,6 +39,8 @@ export type Gate1LocalState = {
   tokenLifetimeSec?: number;
   /** Why the server ended the last sign-in, until the person signs in again. */
   signedOutReason?: string | null;
+  /** The last note of the server (a leader's nudge, an alert) the window has shown, so none is shown twice (core/oversight/own.ts) */
+  lastShownNoteId?: number;
 };
 
 export const store = new Store<Gate1LocalState>({

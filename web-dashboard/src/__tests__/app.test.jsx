@@ -85,7 +85,7 @@ describe('where an address leads', () => {
     resetConnection();
     localStorage.clear();
     localStorage.setItem('token', 'stored');
-    localStorage.setItem('user', JSON.stringify(mary(['admin'])));
+    localStorage.setItem('user', JSON.stringify(mary(['editor'])));
 
     let answer;
     const gate = new Promise((resolve) => { answer = resolve; });
@@ -94,7 +94,7 @@ describe('where an address leads', () => {
 
       return {
         status: 200,
-        data: config.url === '/auth/me' ? { user: mary(['admin']) } : { event: null },
+        data: config.url === '/auth/me' ? { user: mary(['editor']) } : { event: null },
         statusText: '',
         headers: {},
         config,
@@ -112,6 +112,23 @@ describe('where an address leads', () => {
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had', async () => {
+    signedInAs(mary(['admin']), { answered: (url) => (url === '/events/active' ? answer(200, { event: { id: 7, name: 'Nairobi 2027', code: 'NAIROBI-2027' } }) : answer(200, {})) });
+
+    open('/');
+
+    expect(await screen.findByRole('heading', { name: 'Oversight' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Live operations' })).not.toBeInTheDocument();
+
+    cleanup();
+    signedInAs(mary(['editor']));
+
+    open('/');
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
   });
 
   it('a server that answers some calls and not others keeps the person and the menu', async () => {

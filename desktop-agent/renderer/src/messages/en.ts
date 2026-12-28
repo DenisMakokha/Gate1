@@ -70,6 +70,23 @@ export default {
       waiting: 'Waiting for the server',
       waitingHelp: '{n} reports have not reached the server yet. They go when it answers.',
     },
+    // The person's own numbers as the server counts them for the meeting (05, section 3.6): people fix what they can see
+    own: {
+      title: 'Yours in this meeting',
+      titleCode: 'Yours in {name}',
+      loaded: 'Loaded',
+      renamed: 'Renamed',
+      undecided: 'Still to name',
+      onNas: 'On the server',
+      help: 'Counted by the server from the records, as your leader sees them.',
+    },
+    // What the server told this person: a leader's nudge, an alert (05, section 5)
+    note: {
+      nudge: 'A nudge from your leader',
+      dismiss: 'Dismiss',
+      goName: 'Name them now',
+      critical: 'Needs attention now',
+    },
     caughtUp: { title: 'All caught up.', text: 'Put a camera card in this computer: its clips are copied and checked, you name them, and they go to the server.' },
     // Clips copied and verified, waiting for their names (the tagging screen is 04 section 7)
     tagging: {

@@ -57,6 +57,18 @@ class OversightController extends Controller
         return response()->json($this->oversight->exceptions($request->user(), $this->meeting($request)));
     }
 
+    /** The editor's own numbers, for the agent's home screen (05, section 3.6): the meeting in progress, or `404 no_active_event`. */
+    public function me(Request $request): JsonResponse
+    {
+        $meeting = Event::where('status', 'active')->orderByDesc('start_date')->first();
+
+        if (! $meeting) {
+            return response()->json(['ok' => false, 'error' => 'no_active_event', 'message' => 'No meeting is in progress.'], 404);
+        }
+
+        return response()->json($this->oversight->mine($request->user(), $meeting));
+    }
+
     /** The editor board as CSV: what is on screen, as a file for the daily review. */
     public function export(Request $request)
     {
