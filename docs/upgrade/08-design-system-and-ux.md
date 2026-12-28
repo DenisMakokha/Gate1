@@ -268,6 +268,12 @@ anything, and the second thing when a card does. A file renamed in the folder by
 is not put right behind their back (3.5): the box under the form says which name the file has
 and which it should have, with *Give it its name*.
 
+As implemented (3.6). A pass over the agent's words (04 section 7 and the rest of the window) found
+three names for who to ask and two for the server: an *administrator* is asked about the set-up
+and the server, a *group leader* about footage; the box is *the server* on every screen, the first
+run's included. The kit's progress bar says *38%* as the agent's badge does, with no space, on both
+surfaces.
+
 As implemented (3.4). Sync keeps the same rule: there is nothing to do unless a
 clip needs a look. A bar says how many named clips are on the server ("7 of 10
 clips"), three counts what goes up, waits and needs a look, and each clip says

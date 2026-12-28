@@ -111,7 +111,7 @@ describe('Sync', () => {
 
     rerender(<SyncPage sync={{ ...queue, view: view([clip(1, 'queued'), clip(2, 'queued')], { paused: true }) }} />);
 
-    expect(screen.getByText('Sync is paused. Clips go on from where they were when you say go on.')).toBeInTheDocument();
+    expect(screen.getByText('Sync is paused. When you say Go on, the clips continue from where they were.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument();
 
     // One way to let it go on, in the header

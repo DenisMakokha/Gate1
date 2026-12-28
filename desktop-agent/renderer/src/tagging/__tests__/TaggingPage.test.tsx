@@ -92,8 +92,8 @@ describe('the tagging screen', () => {
   it('nothing to name: says so, and the way back is the one thing to do', () => {
     const onLeave = show(tagging({ order: [], clips: {}, current: null, left: 0, playback: null, src: null }));
 
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Nothing to tag.');
-    expect(screen.getByText('Every clip on this computer has a name. Copy a card, and its clips wait here for you.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Nothing to name.');
+    expect(screen.getByText('Every clip on this computer already has a name. Copy a card, and its clips wait here for you.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Previous' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Today' }));
     expect(onLeave).toHaveBeenCalledTimes(1);
@@ -115,7 +115,7 @@ describe('the tagging screen', () => {
 
     show(state);
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('1 clip was left undecided.');
-    expect(screen.getByText('They are on your leader’s list until they are named.')).toBeInTheDocument();
+    expect(screen.getByText('They are on your group leader’s list until they are named.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Go to them' }));
     expect(state.goToFirstWaiting).toHaveBeenCalledTimes(1);
   });

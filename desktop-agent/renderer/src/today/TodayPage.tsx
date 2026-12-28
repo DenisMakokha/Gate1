@@ -380,7 +380,7 @@ function Clearing({ label, done, total }: { label: string; done: number; total: 
   );
 }
 
-/** "You can now remove SD-014." — the clean ending of a card (08, section 7, rule 3). */
+/** "You can now take SD-014 out." — the clean ending of a card (08, section 7, rule 3). */
 export function ClearedPanel({ result, onDismiss }: { result: ClearResult; onDismiss?: () => void }) {
   const away = onDismiss ? <Button size="sm" variant="quiet" onClick={onDismiss}>{t('today.card.dismiss')}</Button> : undefined;
 

@@ -15,7 +15,7 @@ describe('Progress', () => {
   it('can speak in percent, and never passes the end', () => {
     render(<Progress value={12} max={10} label="Copied" show="percent" />);
 
-    expect(screen.getByText('100 %')).toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
     expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ width: '100%' });
   });
 

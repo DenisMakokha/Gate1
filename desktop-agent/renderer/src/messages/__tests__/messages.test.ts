@@ -25,7 +25,7 @@ describe('the agent\'s words', () => {
     expect(t('today.card.doneSomeText', { failed: 3 })).toBe('3 clips were not copied. Look at Issues, and do not clear the card.');
     // A number nothing was given for is the plural, and a name inside the chosen form is filled
     expect(t('today.card.clearedText', { n: 0 })).toBe('0 clips cleared from the card. It can go back to the camera.');
-    expect(t('today.card.cleared', { label: 'SD-014' })).toBe('You can now remove SD-014.');
+    expect(t('today.card.cleared', { label: 'SD-014' })).toBe('You can now take SD-014 out.');
     // A number can have words of its own
     expect(t('tagging.left', { n: 0 })).toBe('none left');
     expect(t('tagging.left', { n: 1 })).toBe('1 left');

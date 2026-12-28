@@ -119,7 +119,7 @@ describe('Settings', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Start Gate 1 when I sign in' }));
 
     await waitFor(() => expect(asked.starts).toEqual([false]));
-    expect(await screen.findByRole('alert')).toHaveTextContent('That could not be set just now. Try again, or ask your coordinator.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That could not be set just now. Try again, or ask your administrator.');
   });
 
   it('signing out is asked of the main process, and the state is read again', async () => {

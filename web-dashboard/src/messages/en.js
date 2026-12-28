@@ -9,7 +9,7 @@ export default {
     next: 'Next',
     page: 'Page {page} of {pages}',
     of: '{value} of {max}',
-    percent: '{value} %',
+    percent: '{value}%',
   },
   nav: {
     main: 'Main',

@@ -219,7 +219,7 @@ describe('Today', () => {
 
     render(<TodayPage today={state} meeting={null} />);
 
-    expect(screen.getByText('You can now remove SD-014.')).toBeInTheDocument();
+    expect(screen.getByText('You can now take SD-014 out.')).toBeInTheDocument();
     expect(screen.getByText('12 clips cleared from the card. It can go back to the camera.')).toBeInTheDocument();
     expect(screen.getByText('SD-014 is empty and ready for the camera. Take it out when you like.')).toBeInTheDocument();
     expect(screen.queryByText('SD-014 can go back to the camera')).not.toBeInTheDocument();
@@ -246,7 +246,7 @@ describe('Today', () => {
 
     expect(screen.getByText('Clearing SD-014')).toBeInTheDocument();
     expect(screen.getAllByRole('progressbar')).toHaveLength(1);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '25 %');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '25%');
     expect(screen.queryByRole('button', { name: 'Clear card' })).not.toBeInTheDocument();
   });
 
@@ -254,7 +254,7 @@ describe('Today', () => {
     render(<TodayPage today={today({ unreadable: { drive, card: null, said: true }, waiting: 3 })} meeting={null} />);
 
     expect(screen.getByText('This card cannot be read')).toBeInTheDocument();
-    expect(screen.getByText('Gate 1 could not read SD-014. Take it out and put it back in. If that does not help, keep it apart and tell your coordinator.')).toBeInTheDocument();
+    expect(screen.getByText('Gate 1 could not read SD-014. Take it out and put it back in. If that does not help, keep it apart and tell your group leader.')).toBeInTheDocument();
     expect(screen.getByText('3 reports have not reached the server yet. They go when it answers.')).toBeInTheDocument();
   });
 
