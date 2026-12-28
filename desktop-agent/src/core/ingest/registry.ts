@@ -9,9 +9,10 @@ export type HeldSidecar = { path: string; localPath: string };
 
 export type HeldClip = {
   mediaId: string;
-  cardId: number;
-  cardLabel: string;
-  /** The volume the copy was made from: a card is cleared only when it is that volume still */
+  /** The card the copy was made from; null for a copy the person put in the folder (04, section 9) */
+  cardId: number | null;
+  cardLabel: string | null;
+  /** The volume the copy was made from: a card is cleared only when it is that volume still; empty for a copy put in the folder */
   volumeId: string;
   eventCode: string;
   /** From the root of the card, with forward slashes */
@@ -25,6 +26,13 @@ export type HeldClip = {
   copiedAtIso: string;
   /** When the file was deleted from its card; the copy stays */
   clearedFromCardAtIso?: string;
+  /**
+   * When the copy was deleted from this computer by the person (04, section 7.5; core/observe):
+   * the clip is not on the computer from then, and nothing more goes up from it.
+   * `deletionTold`: whether the server heard of it.
+   */
+  deletedByUserAtIso?: string;
+  deletionTold?: boolean;
   /**
    * What the person did with the copy here, as the server last said of it (core/tagging). Not
    * there until the clip was saved or set aside from this computer.

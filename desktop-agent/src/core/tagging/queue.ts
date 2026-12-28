@@ -165,7 +165,7 @@ export class Tagging {
       return { ok: true, clips: this.held.map((clip) => ({ ...clip })), from: 'server', atIso: this.knownAt };
     } catch {
       // The server is away: what this computer keeps of its clips, as it last knew them
-      const kept = await this.deps.registry.all();
+      const kept = (await this.deps.registry.all()).filter((here) => !here.deletedByUserAtIso);
 
       this.held = kept.map((held) => this.viewOfHeld(held, drafts));
       this.knownAt = this.now();

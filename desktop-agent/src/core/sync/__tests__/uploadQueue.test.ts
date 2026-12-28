@@ -522,6 +522,18 @@ describe('the queue of clips going to the server', () => {
     expect(queue.view().copy).toEqual({ underWay: true, hardDisk: true });
   });
 
+  it('a copy the person deleted from the computer goes for nothing, whatever the server’s list says of it', async () => {
+    const folder = await place(1000);
+    const { api, calls } = server();
+    const { queue } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z', { deletedByUserAtIso: '2026-12-28T10:00:00.000Z', deletionTold: true })], api);
+
+    await queue.rebuild([queued(1)]);
+    await queue.idle();
+
+    expect(queue.view().clips).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
   it('while the server is away the queue is the registry’s word, and the server says at the first ask what it has', async () => {
     const folder = await place(1000, 1000);
     const { api, stored } = server();

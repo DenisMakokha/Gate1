@@ -154,7 +154,7 @@ export class UploadQueue extends EventEmitter {
   async rebuild(server: ServerWord[] | null, ofMeeting?: string | null): Promise<void> {
     await this.load();
 
-    const held = (await this.deps.registry.all()).filter((here) => here.tag?.status === 'tagged' && here.tag.reported !== false && here.localPath);
+    const held = (await this.deps.registry.all()).filter((here) => !here.deletedByUserAtIso && here.tag?.status === 'tagged' && here.tag.reported !== false && here.localPath);
     const said = new Map((server ?? []).map((clip) => [clip.mediaId, clip]));
     const fresh = new Map<string, Entry>();
 
