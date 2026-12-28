@@ -20,6 +20,12 @@ class Kernel extends ConsoleKernel
             ->everyMinute()
             ->withoutOverlapping()
             ->runInBackground();
+
+        // What is true in each active meeting is told once; a warning still true is raised a level
+        $schedule->command('gate1:alerts')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground();
     }
 
     protected function commands(): void

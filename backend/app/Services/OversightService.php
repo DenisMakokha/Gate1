@@ -54,6 +54,26 @@ class OversightService
         return ['groups' => array_map('intval', $led), 'editors' => $this->editorsOf($led), 'own' => false];
     }
 
+    /** Everything in the meeting, for the server's own work: the alerts, the escalation. */
+    public function wholeMeeting(Event $meeting): array
+    {
+        $groups = DB::table('groups')->where('event_id', $meeting->id)->where('is_active', true)->whereNull('deleted_at')->pluck('id')->all();
+
+        return ['groups' => array_map('intval', $groups), 'editors' => $this->editorsOf($groups), 'own' => false];
+    }
+
+    /** The board of a scope, as the endpoints and the alerts read it: counted once, kept five seconds. */
+    public function boardOf(Event $meeting, ?array $scope = null): array
+    {
+        return $this->board($meeting, $scope ?? $this->wholeMeeting($meeting));
+    }
+
+    /** The exceptions of the whole meeting, from its board (section 3.5): what the alerts are made of. */
+    public function meetingExceptions(Event $meeting): array
+    {
+        return ['board' => $board = $this->boardOf($meeting), 'exceptions' => $this->exceptionsOf($board)['exceptions']];
+    }
+
     /** An editor's own numbers, for the agent's home screen (05, section 3.6). */
     public function ownScope(User $editor): array
     {

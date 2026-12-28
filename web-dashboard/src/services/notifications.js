@@ -1,0 +1,47 @@
+import { api } from './api';
+import { parseDate } from '../ui/format';
+
+// What the server has told a person (03-api, section 7): a leader's nudge, an alert, a notice.
+// Kept until read; nothing deletes them.
+
+/** Read again this often while the page is on screen */
+export const REFRESH_MS = 30_000;
+
+export const notificationService = {
+  list: () => api.get('/notifications'),
+  markRead: (id) => api.post(`/notifications/${id}/read`),
+  markAllRead: () => api.post('/notifications/read-all'),
+};
+
+/** The page a notification leads to, from what it carries: oversight for anything about a meeting. */
+export function targetOf(note) {
+  const data = note?.data || {};
+
+  if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
+
+  return null;
+}
+
+/** Unread first, then newest first: the server's own order, kept. */
+export const byRead = (notes) => [...notes].sort((a, b) => Boolean(a.read_at) - Boolean(b.read_at) || parseDate(b.created_at).getTime() - parseDate(a.created_at).getTime());
+
+/** How a notification is said: a nudge by its own word, an alert by its title; the server's words otherwise. */
+export function kindOf(note) {
+  const kinds = {
+    nudge: { label: 'Nudge', tone: 'primary' },
+    card_overdue: { label: 'Card overdue', tone: 'warning' },
+    card_very_overdue: { label: 'Card very overdue', tone: 'danger' },
+    deleted_locally: { label: 'Deleted locally', tone: 'danger' },
+    sync_stuck: { label: 'Sync stuck', tone: 'warning' },
+    copy_problem: { label: 'Copy problem', tone: 'warning' },
+    offline_with_undecided: { label: 'Editor away', tone: 'primary' },
+    no_encryption: { label: 'No lock', tone: 'primary' },
+    hard_disk: { label: 'Hard disk', tone: 'primary' },
+    low_disk: { label: 'Low space', tone: 'warning' },
+    nas_space: { label: 'Server space', tone: 'warning' },
+    preview_backlog: { label: 'Preview backlog', tone: 'warning' },
+    undecided_near_close: { label: 'Clips to name', tone: 'warning' },
+  };
+
+  return kinds[note?.type] || { label: note?.type || 'Notice', tone: note?.severity === 'critical' ? 'danger' : note?.severity === 'warning' ? 'warning' : 'primary' };
+}

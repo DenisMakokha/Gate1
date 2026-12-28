@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Tests\ApiTestCase;
 use Tests\Support\MakesClips;
+use Tests\Support\SeedsOversight;
 
 /**
  * Live oversight (docs/upgrade/05-oversight.md): every board number equals a direct count from
@@ -25,7 +26,7 @@ use Tests\Support\MakesClips;
  */
 class OversightTest extends ApiTestCase
 {
-    use MakesClips;
+    use MakesClips, SeedsOversight;
 
     private Event $event;
 
@@ -41,6 +42,12 @@ class OversightTest extends ApiTestCase
 
     private User $leaderEast;
 
+    private User $leaderWest;
+
+    private SdCard $sd014;
+
+    private SdCard $sd007;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -49,43 +56,11 @@ class OversightTest extends ApiTestCase
 
         $owner = User::factory()->create();
         $this->event = Event::create(['name' => 'Nairobi 2027', 'code' => 'NAIROBI-2027', 'start_date' => today(), 'created_by' => $owner->id, 'status' => 'active']);
-        $this->leaderEast = $this->person('group-leader', 'Leader East');
-        $leaderWest = $this->person('group-leader', 'Leader West');
-        $this->east = Group::create(['group_code' => 'GRP-E', 'name' => 'Nairobi East', 'event_id' => $this->event->id, 'leader_id' => $this->leaderEast->id]);
-        $this->west = Group::create(['group_code' => 'GRP-W', 'name' => 'Coast', 'event_id' => $this->event->id, 'leader_id' => $leaderWest->id]);
+        $seed = $this->seedBoard($this->event);
 
-        $this->jane = $this->person('editor', 'Jane W.', $this->east);
-        $this->peter = $this->person('editor', 'Peter K.', $this->east);
-        $this->mary = $this->person('editor', 'Mary N.', $this->west);
-
-        // Jane: three named (one on the server, one queued, one failed twenty minutes ago), two waiting for a name, one set aside, one whose copy failed
-        $this->aClip($this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED, 'size_bytes' => 1000]);
-        $this->aClip($this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_QUEUED, 'size_bytes' => 2000]);
-        $this->aClip($this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_FAILED, 'storage_failed_at' => now()->subMinutes(20), 'size_bytes' => 3000]);
-        $this->aClip($this->jane);
-        $this->aClip($this->jane);
-        $this->aClip($this->jane, ['tag_status' => Media::TAG_DISCARDED]);
-        $this->aClip($this->jane, ['ingest_state' => Media::INGEST_COPY_FAILED, 'tag_status' => Media::TAG_PENDING]);
-
-        // Peter: two named (one on the server, one failed five minutes ago), one waiting
-        $this->aClip($this->peter, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED]);
-        $this->aClip($this->peter, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_FAILED, 'storage_failed_at' => now()->subMinutes(5)]);
-        $this->aClip($this->peter);
-
-        // Mary: five named, all on the server, one of them corrected
-        for ($at = 0; $at < 4; $at++) {
-            $this->aClip($this->mary, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED]);
+        foreach ($seed as $name => $thing) {
+            $this->{$name} = $thing;
         }
-        $this->aClip($this->mary, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED, 'revision' => 3]);
-
-        // Cards: SD-014 in Jane's computer for 25 minutes, copied (overdue); SD-007 in Peter's for 5 minutes (fine); SD-003 taken out
-        $sd014 = $this->card('SD-014', $this->jane, SdCard::COPIED, [CustodyEvent::RECEIVED => 25, CustodyEvent::COPY_STARTED => 24, CustodyEvent::COPY_COMPLETED => 23]);
-        $sd007 = $this->card('SD-007', $this->peter, SdCard::COPIED, [CustodyEvent::RECEIVED => 5, CustodyEvent::COPY_STARTED => 4, CustodyEvent::COPY_COMPLETED => 3]);
-        $this->card('SD-003', $this->mary, SdCard::REMOVED, [CustodyEvent::RECEIVED => 60, CustodyEvent::CLEARED => 50, CustodyEvent::REMOVED => 40]);
-
-        // Devices: Jane online on an SSD with room and a lock; Peter stale on a hard disk with 10 GB and no lock; Mary none
-        $this->device($this->jane, ['last_seen_at' => now()->subSeconds(10), 'disk_type' => 'ssd', 'free_disk_mb' => 500_000, 'encryption_enabled' => true]);
-        $this->device($this->peter, ['last_seen_at' => now()->subMinutes(2), 'disk_type' => 'hdd', 'free_disk_mb' => 10_000, 'encryption_enabled' => false]);
     }
 
     public function test_the_headline_counts_what_the_records_say(): void
@@ -168,9 +143,9 @@ class OversightTest extends ApiTestCase
 
     public function test_a_clip_whose_only_copy_was_deleted_is_counted_until_it_is_on_the_server(): void
     {
-        $lost = $this->aClip($this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_FAILED]);
-        $safe = $this->aClip($this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED]);
-        $device = $this->device($this->jane);
+        $lost = $this->aClip($this->event, $this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_FAILED]);
+        $safe = $this->aClip($this->event, $this->jane, ['tag_status' => Media::TAG_TAGGED, 'storage_state' => Media::STORAGE_STORED]);
+        $device = $this->deviceWith($this->jane);
         $copy = DeviceMediaCopy::create(['media_id' => $lost->id, 'agent_id' => $device->id, 'event_id' => $this->event->id, 'editor_id' => $this->jane->id, 'path' => '/x.mp4', 'size_bytes' => 1000, 'state' => DeviceMediaCopy::DELETED_BY_USER]);
         DeviceMediaCopy::create(['media_id' => $safe->id, 'agent_id' => $device->id, 'event_id' => $this->event->id, 'editor_id' => $this->jane->id, 'path' => '/y.mp4', 'size_bytes' => 1000, 'state' => DeviceMediaCopy::DELETED_BY_USER]);
 
@@ -282,7 +257,7 @@ class OversightTest extends ApiTestCase
     public function test_the_clip_list_is_the_clips_behind_a_number_newest_first(): void
     {
         $first = Media::where('editor_id', $this->jane->id)->where('tag_status', Media::TAG_PENDING)->where('ingest_state', Media::INGEST_LOCAL_VERIFIED)->first();
-        $first->update(['created_at' => now()->subHour()]);
+        Media::whereKey($first->id)->update(['created_at' => now()->subHour()]);
 
         $this->actingAsRole('admin');
         $list = $this->getJson('/api/oversight/editors/'.$this->jane->id.'/clips?event_id='.$this->event->id.'&status=undecided');
@@ -370,7 +345,7 @@ class OversightTest extends ApiTestCase
         $this->assertSame(15, $this->getJson($url)->json('headline.loaded'));
 
         // A change behind the cache is not seen until it lives out
-        $this->aClip($this->mary);
+        $this->aClip($this->event, $this->mary);
         $this->assertSame(15, $this->getJson($url)->json('headline.loaded'));
 
         Cache::flush();
@@ -407,47 +382,5 @@ class OversightTest extends ApiTestCase
         $this->assertCount(103, $answer->json('editors'));
         fwrite(STDERR, "\neditor board of 103 editors and 30,015 clips answered in ".round($ms).' ms on the test runner\n');
         $this->assertLessThan(5000, $ms, 'the grouped query must stay one query, not one per editor');
-    }
-
-    private function person(string $role, string $name, ?Group $group = null): User
-    {
-        $user = $this->userWithRoles($role);
-        $user->forceFill(['name' => $name])->save();
-
-        if ($group) {
-            DB::table('group_members')->insert(['group_id' => $group->id, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-        }
-
-        return $user;
-    }
-
-    private function aClip(User $editor, array $over = []): Media
-    {
-        return $this->clip($this->event, $editor, $over + ['tag_status' => Media::TAG_PENDING]);
-    }
-
-    /** A card with its custody events, the latest `minutes` ago, held by `editor` */
-    private function card(string $label, User $editor, string $status, array $events): SdCard
-    {
-        $card = SdCard::create([
-            'hardware_id' => 'HW-'.Str::random(8), 'sd_label' => $label, 'camera_number' => (int) filter_var($label, FILTER_SANITIZE_NUMBER_INT),
-            'card_status' => $status, 'last_editor_id' => $editor->id, 'current_event_id' => $this->event->id, 'volume_id' => 'V-'.Str::random(6),
-        ]);
-
-        foreach ($events as $type => $ago) {
-            CustodyEvent::create(['sd_card_id' => $card->id, 'event_id' => $this->event->id, 'user_id' => $editor->id, 'type' => $type, 'files_count' => 1, 'created_at' => now()->subMinutes($ago)]);
-        }
-
-        return $card;
-    }
-
-    private function device(User $editor, array $over = []): Agent
-    {
-        $device = Agent::create($over + [
-            'agent_id' => 'EDT-'.Str::random(6), 'user_id' => $editor->id, 'device_id' => 'DEV-'.Str::random(6), 'device_name' => $editor->name.'’s Mac', 'os' => 'macos',
-            'app_version' => '3.0.0', 'device_type' => 'editor', 'token' => Str::random(40), 'enrollment_state' => Agent::ENROLLMENT_APPROVED, 'approved_at' => now(),
-        ]);
-
-        return $device;
     }
 }
