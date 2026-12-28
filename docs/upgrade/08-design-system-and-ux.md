@@ -264,7 +264,9 @@ so that the form fits a clip's height. A clip the window cannot play is opened
 in the system's player, and a small form that stays above it carries the same
 fields and shortcuts (04 section 7.3): the person never leaves the clip to name
 it. Today's *Start tagging* is the one filled button when no card asks for
-anything, and the second thing when a card does.
+anything, and the second thing when a card does. A file renamed in the folder by the person
+is not put right behind their back (3.5): the box under the form says which name the file has
+and which it should have, with *Give it its name*.
 
 As implemented (3.4). Sync keeps the same rule: there is nothing to do unless a
 clip needs a look. A bar says how many named clips are on the server ("7 of 10
