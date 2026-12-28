@@ -247,17 +247,20 @@ What the editor sees at close-out: a banner in the agent, "2 clips undecided · 
 
 | Piece | Work |
 |---|---|
-| `OversightService` | The definitions of section 2 as query builders; caching; scoping by role |
-| `OversightController` | The `/oversight/*` endpoints of 03-api |
+| `OversightService` | **Built (4.1).** The definitions of section 2 as query builders; caching; scoping by role |
+| `OversightController` | **Built (4.1).** The `/oversight/*` endpoints of 03-api |
 | `Oversight` page | Headline, group board, editor board, drill-down, export |
 | `Exceptions` panel | Section 3.5 |
 | `Closeout` page | Section 6 |
+| `notifications` table, `NotificationService` | **Built (4.1).** What the server tells a person; kept until read |
 | `AlertCommands` | Scheduler: evaluate rules, write notifications, escalate |
 | `SignoffCommands` | Scheduler: create sign-off rows, flip `open` to `ready` |
 | Agent home screen | The badge of section 3.6 |
 | Retired | `LiveOperations` polling page, `EditorStatus` |
 
 A presentation mode (large text, group totals only, no person names) is a toggle on the same page for a screen on the wall.
+
+**4.1 as implemented.** Every number of sections 2 and 3 is counted on the server from the records; none is sent by the agent. The editor board is one grouped query (section 2.6) with the deleted-locally count and the backlog bytes added as `count(*) FILTER` and `sum(...) FILTER` columns; on the test runner 103 editors and 30,015 clips answer in under a second, the first time included, and about 200 ms once the query plan is warm (the runner is a shared container; the production figure is measured at Gate 4). The board is kept five seconds per (meeting, scope). The scope is in the query: an admin or the coordinator gets every active group of the meeting, a group leader only the groups they lead, so a changed id in a request answers `403 not_in_scope` before anything is counted. A card is in hand while its latest custody event is anything but removed, quarantined or lost, held by the editor who last used it, and overdue when copied (`copied` or `clear_ready`) for longer than `cards.return_target_minutes`. The rows of the editor board keep the order of section 3.3 on the server, so the exceptions list, which is made from the same rows, is consistent with the board. `storage_failed_at` was added to `media` so "failed for more than 15 minutes" is a record and not a guess. What is not built yet: the page (4.2), the scheduler's alerts and escalation (4.3), the exceptions panel and the agent's own counts (4.3, 4.4), close-out (Phase 6). The acceptance criteria O-1, O-3, O-4, O-5 and O-6 are held by `OversightTest`; O-2 and O-7 wait for the page and the alerts.
 
 ## 9. Acceptance criteria
 

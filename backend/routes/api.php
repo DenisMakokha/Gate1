@@ -19,6 +19,8 @@ use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\HealingCaseController;
 use App\Http\Controllers\Api\IssueController;
 use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\OversightController;
 use App\Http\Controllers\Api\MediaDeletionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\QualityControlController;
@@ -251,6 +253,25 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
     Route::middleware('role:broadcast,admin,team-lead')->prefix('clips')->group(function () {
         Route::get('/{media}/download-url', [ClipFileController::class, 'downloadUrl']);
+    });
+
+    // Live oversight (docs/upgrade/05-oversight.md; 03-api.md, section 7): every number counted
+    // here from records; a group leader's scope is their own groups, in the query
+    Route::middleware('role:admin,team-lead,group-leader')->prefix('oversight')->group(function () {
+        Route::get('/overview', [OversightController::class, 'overview']);
+        Route::get('/groups', [OversightController::class, 'groups']);
+        Route::get('/editors', [OversightController::class, 'editors']);
+        Route::get('/editors/{user}/clips', [OversightController::class, 'clips']);
+        Route::get('/exceptions', [OversightController::class, 'exceptions']);
+        Route::get('/export', [OversightController::class, 'export']);
+        Route::post('/editors/{user}/nudge', [OversightController::class, 'nudge']);
+    });
+
+    // What the server tells a person in the app
+    Route::prefix('notifications')->group(function () {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/{id}/read', [NotificationController::class, 'read']);
+        Route::post('/read-all', [NotificationController::class, 'readAll']);
     });
 
     // Media routes

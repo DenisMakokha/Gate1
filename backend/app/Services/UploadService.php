@@ -764,7 +764,7 @@ class UploadService
 
             $upload->fill(['state' => MediaUpload::FAILED, 'slot_acquired_at' => null, 'error' => $error])->save();
 
-            $clip->fill(['storage_state' => Media::STORAGE_FAILED, 'storage_error' => $error])->save();
+            $clip->fill(['storage_state' => Media::STORAGE_FAILED, 'storage_error' => $error, 'storage_failed_at' => now()])->save();
         });
     }
 
