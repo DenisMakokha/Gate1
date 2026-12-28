@@ -168,9 +168,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::get('/config', [AgentController::class, 'config']);
         Route::post('/sd-card/bind', [AgentController::class, 'bindSdCard']);
         Route::get('/sd-card', [AgentController::class, 'getSdCard']);
-        Route::post('/backup-drive/bind', [AgentController::class, 'bindBackupDrive']);
-        Route::get('/backup-drive', [AgentController::class, 'getBackupDrive']);
-        Route::get('/backup-drives', [AgentController::class, 'listBackupDrives']);
     });
 
     // Devices of the new agent: a computer joins, is told its settings, and says

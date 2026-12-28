@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Backup;
-use App\Models\BackupDisk;
+use App\Models\BackupDrive;
 use App\Models\CameraSession;
 use App\Models\Event;
 use App\Models\Group;
@@ -285,13 +285,13 @@ class DashboardController extends Controller
             ->whereNotNull('checksum')
             ->count();
 
-        $diskStatus = BackupDisk::query()
+        $diskStatus = BackupDrive::query()
             ->orderBy('status')
             ->orderBy('name')
             ->get()
             ->map(fn($d) => [
                 'id' => $d->id,
-                'label' => $d->name,
+                'label' => $d->display_label,
                 'status' => $d->status,
             ]);
 
@@ -303,7 +303,7 @@ class DashboardController extends Controller
                 'pending' => $totalMedia - $backedUp,
                 'unverified' => $backedUp - $verified,
                 'coverage_percentage' => $totalMedia > 0 ? round(($verified / $totalMedia) * 100, 2) : 0,
-                'disks_in_use' => BackupDisk::where('status', 'active')->count(),
+                'disks_in_use' => BackupDrive::where('status', 'active')->count(),
                 'verification_failures' => $verificationFailures,
             ],
             'pending_by_editor' => Media::when($eventId, fn($q) => $q->where('event_id', $eventId))

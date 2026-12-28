@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\BackupDisk;
+use App\Models\BackupDrive;
 use App\Models\Backup;
 use App\Models\Media;
 use App\Models\Event;
@@ -35,9 +35,9 @@ class StorageForecastController extends Controller
         $eventId = $request->get('event_id');
 
         // Get all backup disks
-        $disks = BackupDisk::with(['backups' => function ($q) {
-            $q->select('backup_disk_id', DB::raw('COUNT(*) as backup_count'), DB::raw('SUM(size_bytes) as total_backed_up'))
-              ->groupBy('backup_disk_id');
+        $disks = BackupDrive::with(['backups' => function ($q) {
+            $q->select('backup_drive_id', DB::raw('COUNT(*) as backup_count'), DB::raw('SUM(size_bytes) as total_backed_up'))
+              ->groupBy('backup_drive_id');
         }])->get();
 
         $diskStats = $disks->map(function ($disk) {
@@ -98,7 +98,7 @@ class StorageForecastController extends Controller
      */
     public function diskDetail(int $diskId): JsonResponse
     {
-        $disk = BackupDisk::findOrFail($diskId);
+        $disk = BackupDrive::findOrFail($diskId);
 
         $usedBytes = $disk->total_capacity_bytes - $disk->free_space_bytes;
         $usedPercent = $disk->total_capacity_bytes > 0 
@@ -106,7 +106,7 @@ class StorageForecastController extends Controller
             : 0;
 
         // Recent backups on this disk
-        $recentBackups = Backup::where('backup_disk_id', $diskId)
+        $recentBackups = Backup::where('backup_drive_id', $diskId)
             ->with(['media.editor', 'media.event'])
             ->orderByDesc('created_at')
             ->limit(20)
@@ -122,7 +122,7 @@ class StorageForecastController extends Controller
             ]);
 
         // Daily usage trend
-        $dailyUsage = Backup::where('backup_disk_id', $diskId)
+        $dailyUsage = Backup::where('backup_drive_id', $diskId)
             ->where('created_at', '>=', now()->subDays(7))
             ->selectRaw('DATE(created_at) as date, SUM(size_bytes) as total_bytes, COUNT(*) as count')
             ->groupBy('date')
@@ -154,7 +154,7 @@ class StorageForecastController extends Controller
      */
     public function checkAlerts(): JsonResponse
     {
-        $disks = BackupDisk::where('status', 'active')->get();
+        $disks = BackupDrive::where('status', 'active')->get();
         $alertsSent = 0;
 
         foreach ($disks as $disk) {
@@ -286,10 +286,10 @@ class StorageForecastController extends Controller
     /**
      * Estimate days remaining for a disk
      */
-    protected function estimateDaysRemaining(BackupDisk $disk): ?float
+    protected function estimateDaysRemaining(BackupDrive $disk): ?float
     {
         // Calculate average daily usage for this disk
-        $avgDaily = Backup::where('backup_disk_id', $disk->id)
+        $avgDaily = Backup::where('backup_drive_id', $disk->id)
             ->where('created_at', '>=', now()->subDays(7))
             ->sum('size_bytes') / 7;
 

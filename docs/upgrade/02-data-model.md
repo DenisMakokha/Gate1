@@ -248,6 +248,8 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 
 `backup_drives` gains `purpose`, `used_bytes`, `location`, `custodian`, `next_verification_at`, `last_verified_at`, `attached_to_agent_id`, `lost_at`. `backups.backup_disk_id` becomes `backup_drive_id`, and `backup_disks` is dropped after its rows are copied.
 
+As implemented (6.3a, migration 23). A disk becomes a drive by its `hardware_id`: the name backup staff gave it is the drive's label (a label a station already gave it stands), its purpose, size and used bytes move with it, a disk that was retired or deleted is a drive that is retired, and every record of a copy follows it. `backup_drive_id` is then `NOT NULL` with the same cascade and the same uniqueness per clip and drive. `BackupDrive::inService()` is `active` and not lost; `verificationDue()` is the day past. `DriveRegistryTest` runs the merge itself on seeded rows.
+
 ## 3. Configuration (in `system_settings`, no new table)
 
 | Key | Default |

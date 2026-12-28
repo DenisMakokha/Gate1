@@ -11,7 +11,7 @@ class Backup extends Model
 
     protected $fillable = [
         'media_id',
-        'backup_disk_id',
+        'backup_drive_id',
         'backed_up_by',
         'backup_path',
         'checksum',
@@ -30,9 +30,10 @@ class Backup extends Model
         return $this->belongsTo(Media::class);
     }
 
-    public function backupDisk()
+    /** The drive the replica is on */
+    public function backupDrive()
     {
-        return $this->belongsTo(BackupDisk::class);
+        return $this->belongsTo(BackupDrive::class);
     }
 
     public function backedUpBy()

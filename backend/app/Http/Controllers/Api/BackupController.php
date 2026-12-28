@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Backup;
-use App\Models\BackupDisk;
+use App\Models\BackupDrive;
 use App\Models\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,26 +32,27 @@ class BackupController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $disk = BackupDisk::updateOrCreate(
+        // Since Phase 6 one registry: what is registered is a drive (02, section 2.9)
+        $drive = BackupDrive::updateOrCreate(
             ['hardware_id' => $request->hardware_id],
             [
-                'name' => $request->name,
+                'label' => $request->name,
                 'purpose' => $request->purpose ?? 'primary',
                 'capacity_bytes' => $request->capacity_bytes,
-                'status' => 'active',
+                'status' => BackupDrive::ACTIVE,
                 'last_used_at' => now(),
             ]
         );
 
-        $drive = $disk->matchingDrive();
-
-        AuditLog::log('backup_disk.register', $user, 'BackupDisk', $disk->id);
+        AuditLog::log('backup_drive.register', $user, 'BackupDrive', $drive->id);
 
         return response()->json([
             'status' => 'registered',
-            'disk_id' => $disk->id,
+            'backup_drive_id' => $drive->id,
+            // The earlier name of the same id, for the page that still reads it
+            'disk_id' => $drive->id,
             'drive_id' => $drive->id,
-            'name' => $disk->name,
+            'name' => $drive->display_label,
         ]);
     }
 
@@ -59,7 +60,9 @@ class BackupController extends Controller
     {
         $request->validate([
             'media_id' => 'required|string|exists:media,media_id',
-            'backup_disk_id' => 'required|exists:backup_disks,id',
+            // `backup_disk_id` is the earlier name of the drive's id, kept for the page that still sends it
+            'backup_drive_id' => 'required_without:backup_disk_id|exists:backup_drives,id',
+            'backup_disk_id' => 'required_without:backup_drive_id|exists:backup_drives,id',
             'backup_path' => 'required|string',
             'checksum' => 'nullable|string',
         ]);
@@ -71,11 +74,11 @@ class BackupController extends Controller
         }
 
         $media = Media::where('media_id', $request->media_id)->first();
-        $disk = BackupDisk::find($request->backup_disk_id);
+        $drive = BackupDrive::find($request->backup_drive_id ?? $request->backup_disk_id);
 
         // Check for existing backup
         $existing = Backup::where('media_id', $media->id)
-            ->where('backup_disk_id', $disk->id)
+            ->where('backup_drive_id', $drive->id)
             ->first();
 
         if ($existing) {
@@ -88,15 +91,15 @@ class BackupController extends Controller
 
         $backup = Backup::create([
             'media_id' => $media->id,
-            'backup_disk_id' => $disk->id,
+            'backup_drive_id' => $drive->id,
             'backed_up_by' => $user->id,
             'backup_path' => $request->backup_path,
             'checksum' => $request->checksum,
             'is_verified' => false,
         ]);
 
-        // Update disk usage
-        $disk->increment('used_bytes', $media->size_bytes);
+        // Update drive usage
+        $drive->increment('used_bytes', $media->size_bytes);
 
         AuditLog::log('backup.create', $user, 'Backup', $backup->id);
 
@@ -111,7 +114,8 @@ class BackupController extends Controller
     {
         $request->validate([
             'media_id' => 'required|string|exists:media,media_id',
-            'backup_disk_id' => 'required|exists:backup_disks,id',
+            'backup_drive_id' => 'required_without:backup_disk_id|exists:backup_drives,id',
+            'backup_disk_id' => 'required_without:backup_drive_id|exists:backup_drives,id',
             'checksum' => 'required|string',
         ]);
 
@@ -124,7 +128,7 @@ class BackupController extends Controller
         $media = Media::where('media_id', $request->media_id)->first();
 
         $backup = Backup::where('media_id', $media->id)
-            ->where('backup_disk_id', $request->backup_disk_id)
+            ->where('backup_drive_id', $request->backup_drive_id ?? $request->backup_disk_id)
             ->first();
 
         if (!$backup) {
@@ -174,7 +178,7 @@ class BackupController extends Controller
             ->whereHas('backups', fn($q) => $q->where('is_verified', true))
             ->count();
 
-        $disks = BackupDisk::withCount([
+        $disks = BackupDrive::withCount([
             'backups',
             'backups as verified_backups' => fn($q) => $q->where('is_verified', true),
         ])->get()->map(fn($d) => [
@@ -225,7 +229,7 @@ class BackupController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $disk = BackupDisk::withCount([
+        $disk = BackupDrive::withCount([
             'backups',
             'backups as verified_backups' => fn($q) => $q->where('is_verified', true),
         ])->findOrFail($diskId);
@@ -402,7 +406,7 @@ class BackupController extends Controller
         }
 
         // Disk usage summary
-        $diskStats = BackupDisk::withCount([
+        $diskStats = BackupDrive::withCount([
             'backups',
             'backups as verified_backups' => fn($q) => $q->where('is_verified', true),
         ])->get()->map(fn($d) => [
@@ -461,7 +465,7 @@ class BackupController extends Controller
                 // Get last backup disk used by this editor
                 $lastBackup = Backup::whereHas('media', fn($q) => $q->where('editor_id', $editor->id))
                     ->orderBy('created_at', 'desc')
-                    ->with('disk')
+                    ->with('backupDrive')
                     ->first();
 
                 return [
@@ -474,8 +478,8 @@ class BackupController extends Controller
                     'pending_clips' => $pendingClips,
                     'pending_size' => $pendingSize,
                     'pending_size_formatted' => $this->formatBytes($pendingSize),
-                    'last_backup_disk' => $lastBackup?->disk?->name,
-                    'last_backup_disk_id' => $lastBackup?->backup_disk_id,
+                    'last_backup_disk' => $lastBackup?->backupDrive?->display_label,
+                    'last_backup_disk_id' => $lastBackup?->backup_drive_id,
                     'last_backup_time' => $lastBackup?->created_at?->diffForHumans(),
                     'last_backup_path' => $lastBackup?->backup_path,
                 ];
@@ -553,7 +557,7 @@ class BackupController extends Controller
             ->map(function ($editor) {
                 $lastBackup = Backup::whereHas('media', fn($q) => $q->where('editor_id', $editor->id))
                     ->orderBy('created_at', 'desc')
-                    ->with('disk')
+                    ->with('backupDrive')
                     ->first();
 
                 // Get the folder path pattern from last backup
@@ -565,8 +569,8 @@ class BackupController extends Controller
                 return [
                     'editor_id' => $editor->id,
                     'editor_name' => $editor->name,
-                    'assigned_disk_id' => $lastBackup?->backup_disk_id,
-                    'assigned_disk_name' => $lastBackup?->disk?->name,
+                    'assigned_disk_id' => $lastBackup?->backup_drive_id,
+                    'assigned_disk_name' => $lastBackup?->backupDrive?->display_label,
                     'folder_path' => $folderPath,
                     'last_backup_at' => $lastBackup?->created_at,
                     'total_backups' => Backup::whereHas('media', fn($q) => $q->where('editor_id', $editor->id))->count(),
