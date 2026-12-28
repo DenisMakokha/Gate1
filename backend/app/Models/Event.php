@@ -30,6 +30,10 @@ class Event extends Model
         'closed_at',
         'closed_by',
         'upload_untagged_allowed',
+        'cleanup_held_at',
+        'cleanup_held_by',
+        'cleanup_hold_reason',
+        'cleanup_started_at',
     ];
 
     /** Close-out of a meeting: who has not finished, and whether it may close. */
@@ -50,6 +54,10 @@ class Event extends Model
         'closeout_started_at' => 'datetime',
         'closed_at' => 'datetime',
         'upload_untagged_allowed' => 'boolean',
+        'cleanup_held_at' => 'datetime',
+        'cleanup_started_at' => 'datetime',
+        'cleanup_announced_at' => 'datetime',
+        'cleanup_finished_at' => 'datetime',
     ];
 
     /** The screens and the exports call the meeting's code "event_code". */
@@ -67,6 +75,12 @@ class Event extends Model
     public function closedBy()
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    /** Who held the meeting's local cleanup, and why (07, 6.4). */
+    public function cleanupHeldBy()
+    {
+        return $this->belongsTo(User::class, 'cleanup_held_by');
     }
 
     public function groups()

@@ -7,11 +7,10 @@
 return [
 
     /*
-     | Removing clips from editors' machines on request. This stays off until
-     | every clip is covered by a verified copy elsewhere; until then nothing
-     | is deleted, and the dashboard says so.
+     | Cleaning the editors' computers after a meeting closes is an administrator's
+     | policy in the settings table (cleanup.*, 07, 6.4), read through
+     | App\Support\CleanupPolicy: nothing here to switch.
      */
-    'media_deletion_enabled' => env('MEDIA_DELETION_ENABLED', false),
 
     /*
      | Where clips live on the server. Uploads land in their own folder while

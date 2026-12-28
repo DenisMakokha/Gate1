@@ -1,6 +1,6 @@
 import { Worker } from 'worker_threads';
 import { refusal } from '../refusal';
-import type { ClipRegistry, HeldClip } from '../ingest/registry';
+import { onComputer, type ClipRegistry, type HeldClip } from '../ingest/registry';
 import type { IssueEngine, IssueSeverity } from '../issueEngine';
 import { scanWorkingFolder, settled, type Found } from './scan';
 
@@ -31,6 +31,8 @@ export type ObserveDeps = {
   workingRoot: () => string | null;
   /** What is a video file: the meeting's setting, or the usual kinds */
   extensions: () => string[];
+  /** Folders under the working folder that are not looked into: the computer's trash (core/cleanup) */
+  skipFolders?: () => string[];
   /** A copy session under way */
   copying: () => boolean;
   /** Hashes a file in full: `{ sha256, sizeBytes }`; throws when it cannot be read */
@@ -88,12 +90,12 @@ export class Observation {
 
   private async read(root: string): Promise<LookResult> {
     const { registry } = this.deps;
-    const { found, skipped } = await scanWorkingFolder(root, this.deps.extensions());
+    const { found, skipped } = await scanWorkingFolder(root, this.deps.extensions(), undefined, this.deps.skipFolders?.() ?? []);
     const { settled: calm, seen } = settled(found, this.seen);
 
     this.seen = seen;
 
-    const held = (await registry.all()).filter((here) => !here.deletedByUserAtIso);
+    const held = (await registry.all()).filter(onComputer);
     const byPath = new Map(held.map((here) => [here.localPath, here]));
     const at = new Map(found.map((file) => [file.path, file]));
     const result = none();

@@ -183,9 +183,10 @@ Each one has a test that fails when it is broken.
   that the person signs in again.
 - **Limits**: signing in five times a minute per account, replacing a token
   sixty times a minute, everything else 240 times a minute per account.
-- **The agent never deletes a file on anyone's request.** Removing clips on
-  the server is switched off as well (`MEDIA_DELETION_ENABLED=false`) until a
-  verified copy elsewhere is confirmed for each clip.
+- **The agent deletes a local copy only by the server's cleanup plan** after a
+  meeting closes, and only for a clip that is on the server and on a backup disk
+  with the server's hash; the copy goes to the computer's trash first and can be
+  put back (`cleanup.*` settings, `docs/upgrade/07-delivery-plan.md`, 6.4).
 
 ## Commands on the server
 
@@ -211,7 +212,7 @@ starts these commands:
 |---|---|---|
 | Every minute | `gate1:uploads:sweep` | Housekeeping of uploads |
 | When a clip is stored | `ProcessStoredClip` (queue `media`) | Reads the clip, takes its picture, makes its preview |
-| Every night at 02:00 | `media:process-deletion` | Does nothing while removal is switched off (`MEDIA_DELETION_ENABLED=false`), which it stays until a verified copy elsewhere is confirmed for each clip |
+| Every fifteen minutes | `gate1:cleanup` | Says once when a closed meeting's local cleanup begins on the computers, and once when it is done; the computers do the cleaning when they ask for their plan |
 
 ## The server's own machine
 

@@ -31,7 +31,7 @@
 │   │      pools: www (API) · uploads (streaming)                              │
 │   ├─ PostgreSQL (metadata only)      Redis (cache, queues, rate limits)      │
 │   ├─ queue workers (ffmpeg: probe, thumbnail, proxy)                         │
-│   ├─ scheduler (SLA timers, close-out, retention, replica checks)            │
+│   ├─ scheduler (SLA timers, close-out, local cleanup, retention)            │
 │   └─ storage volume                                                           │
 │        masters/<meeting>/<editor-id>/   (renamed clips only)                 │
 │        landing/   (incoming .part files)                                     │
@@ -58,6 +58,7 @@
 | Upload renamed clips with resume and throttling | `core/sync` |
 | The second copy: a backup disk plugged in is known by its marker (or marked once with a lead's code), read back when due, takes what is new of this editor's clips, each file copied and checked against the server's hash, every step reported | `core/backup` |
 | Detect manual copies and local deletions | `core/observe` |
+| Clean this computer after a meeting closes, by the server's plan only: a copy to the managed trash on the same volume, purged after its days, put back at the server's word | `core/cleanup` |
 | Local audit log and durable queue for server reports | `core/util` (existing) |
 
 The agent never touches the NAS filesystem and never holds NAS credentials.
@@ -74,6 +75,7 @@ The agent never touches the NAS filesystem and never holds NAS credentials.
 | Signed, expiring download and stream URLs | `MediaStreamController` |
 | Oversight aggregates | `OversightService` |
 | The backup disks: one registry, the plan for a desk, runs and copies counted by hash, the read-back, lost, found, retired, the rounds of the day, the team's report and the leaders' summary | `BackupService`, `BackupDisksController`, `gate1:backup` |
+| The local cleanup after a meeting closes: the policy, what a computer may clean and when (a clip somebody kept only when it is on the server and on a disk with the server's hash), the record of every copy, the board, hold and start, the clock's two words | `CleanupPolicy`, `CleanupService`, `CleanupController`, `gate1:cleanup` |
 | Notifications, alerts, SLA timers | `NotificationService`, scheduler commands |
 | Audit (append-only, hash-chained) | `AuditLog::log` |
 

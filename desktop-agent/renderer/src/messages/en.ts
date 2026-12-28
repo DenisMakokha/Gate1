@@ -99,6 +99,13 @@ export default {
       exempt: { title: 'You are exempt', text: 'An administrator decided that your remaining clips do not need a name.' },
       closed: { title: 'The meeting is closed', text: 'Clips can no longer be named or changed from this computer.' },
     },
+    // Cleaning this computer after the meeting closed (04, section 17): said only when there is something to say
+    cleanup: {
+      pending: 'From {date}, the clips of the closed meeting that are on the server and on a backup disk go to this computer’s trash. Nothing else is touched.',
+      inTrash: '{n, plural, one {1 clip is in this computer’s trash} other {# clips are in this computer’s trash}} ({bytes}) and will be removed for good on {date}. Each is on the server and on a backup disk.',
+      purged: '{n, plural, one {1 clip was removed from this computer} other {# clips were removed from this computer}} after the meeting closed ({bytes}). Each is on the server and on a backup disk.',
+      failed: '{n, plural, one {1 clip could not be cleaned} other {# clips could not be cleaned}}: {error}. They stay as they are and are tried again.',
+    },
     caughtUp: { title: 'All caught up.', text: 'Put a camera card in this computer: its clips are copied and checked, you name them, and they go to the server.' },
     // Clips copied and verified, waiting for their names (the tagging screen is 04 section 7)
     tagging: {

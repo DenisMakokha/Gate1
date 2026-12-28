@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BackupDisksController;
 use App\Http\Controllers\Api\Agent\BackupDisksController as AgentBackupDisksController;
+use App\Http\Controllers\Api\Agent\CleanupController as AgentCleanupController;
 use App\Http\Controllers\Api\CameraController;
 use App\Http\Controllers\Api\ClipFileController;
 use App\Http\Controllers\Api\DashboardController;
@@ -25,7 +26,7 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OversightController;
 use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\CloseoutController;
-use App\Http\Controllers\Api\MediaDeletionController;
+use App\Http\Controllers\Api\CleanupController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\QualityControlController;
 use App\Http\Controllers\Api\RegistrationController;
@@ -116,15 +117,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     Route::post('/users/heartbeat', [UserController::class, 'heartbeat']);
     Route::post('/users/offline', [UserController::class, 'setOffline']);
 
-    // Media Deletion / Data Protection (admin only)
-    Route::middleware("role:admin")->prefix('media-deletion')->group(function () {
-        Route::get('/status', [MediaDeletionController::class, 'getDeletionStatus']);
-        Route::get('/event/{eventId}', [MediaDeletionController::class, 'getSettings']);
-        Route::put('/event/{eventId}', [MediaDeletionController::class, 'updateSettings']);
-        Route::post('/event/{eventId}/trigger', [MediaDeletionController::class, 'triggerDeletion']);
-        Route::get('/tasks', [MediaDeletionController::class, 'getPendingTasks']);
-        Route::post('/tasks/complete', [MediaDeletionController::class, 'reportTaskCompletion']);
-    });
+    // The earlier deletion of a meeting's clips from editors' machines (unsafe, switched off
+    // since 0.5) is gone with its endpoints; local cleanup is `/cleanup/*` below (07, 6.4).
 
     // System settings (admin only)
     Route::middleware('role:admin')->prefix('settings')->group(function () {
@@ -230,6 +224,10 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/backup/runs/{run}/progress', [AgentBackupDisksController::class, 'progress']);
             Route::post('/backup/runs/{run}/end', [AgentBackupDisksController::class, 'end']);
             Route::post('/backup/replicas', [AgentBackupDisksController::class, 'report']);
+
+            // Cleaning this computer after a meeting closes (07, 6.4): what may go to the trash, be purged and put back, and what became of each
+            Route::get('/cleanup/plan', [AgentCleanupController::class, 'plan']);
+            Route::post('/cleanup/report', [AgentCleanupController::class, 'report']);
         });
     });
 
@@ -400,6 +398,20 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/disks/{drive}/found', [BackupDisksController::class, 'found']);
             Route::post('/disks/{drive}/retire', [BackupDisksController::class, 'retire']);
             Route::put('/settings', [BackupDisksController::class, 'settings']);
+        });
+    });
+
+    // Local cleanup after a meeting closes (07, 6.4): leaders read the board; the policy and
+    // what is done about one meeting are an administrator's
+    Route::middleware('role:admin,team-lead')->prefix('cleanup')->group(function () {
+        Route::get('/board', [CleanupController::class, 'board']);
+
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/policy', [CleanupController::class, 'policy']);
+            Route::put('/policy', [CleanupController::class, 'savePolicy']);
+            Route::post('/meetings/{eventId}/hold', [CleanupController::class, 'hold']);
+            Route::post('/meetings/{eventId}/release', [CleanupController::class, 'release']);
+            Route::post('/meetings/{eventId}/start', [CleanupController::class, 'start']);
         });
     });
 

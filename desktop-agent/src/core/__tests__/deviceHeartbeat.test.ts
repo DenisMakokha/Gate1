@@ -36,7 +36,7 @@ describe('one heartbeat', () => {
     await expect(heartbeat.beat()).resolves.toBe('sent');
     expect(deps.report).toHaveBeenCalledTimes(1);
     expect(deps.send).toHaveBeenCalledWith(REPORT);
-    expect(deps.heard).toHaveBeenCalledWith(1743011523);
+    expect(deps.heard).toHaveBeenCalledWith(1743011523, { config_version: 1743011523 });
     expect(deps.log).not.toHaveBeenCalled();
   });
 
@@ -44,7 +44,7 @@ describe('one heartbeat', () => {
     const { deps, heartbeat } = made({} as unknown as HeartbeatReport);
 
     await heartbeat.beat();
-    expect(deps.heard).toHaveBeenCalledWith(undefined);
+    expect(deps.heard).toHaveBeenCalledWith(undefined, {});
   });
 
   it('a server that could not be reached is named once for as long as it lasts', async () => {

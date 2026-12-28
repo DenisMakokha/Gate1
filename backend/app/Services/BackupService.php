@@ -977,10 +977,10 @@ class BackupService
         return array_map(fn (array $ids) => array_values(array_unique($ids)), $leaders);
     }
 
-    /** Backup leads, the team lead and administrators: who a round's outcome is told to. */
+    /** Backup leads, the team lead and administrators: who a round's outcome is told to, oldest account first, so that the notes are written in one order whatever plan the database chooses. */
     private function peopleToTell(): Collection
     {
-        return User::whereHas('roles', fn ($query) => $query->whereIn('slug', ['backup-lead', 'team-lead', 'admin']))->get();
+        return User::whereHas('roles', fn ($query) => $query->whereIn('slug', ['backup-lead', 'team-lead', 'admin']))->orderBy('users.id')->get();
     }
 
     // ---------------------------------------------------------------- the dashboard

@@ -20,6 +20,8 @@ export function targetOf(note) {
   if (data.closeout) return '/closeout';
   // The backup team, the coordinator and an administrator have the round on the Backup page; a group leader, to whom it is told through their own editors, on their board (07, 6.3e)
   if (data.backup) return data.leaders ? '/oversight' : '/backup';
+  // The cleanup of a meeting's computers is seen and managed on Data protection (07, 6.4)
+  if (data.cleanup) return '/data-protection';
   if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
 
   return null;
@@ -45,6 +47,7 @@ export function kindOf(note) {
     preview_backlog: { label: 'Preview backlog', tone: 'warning' },
     undecided_near_close: { label: 'Clips to name', tone: 'warning' },
     backup_round: { label: 'Backup round', tone: 'warning' },
+    cleanup: { label: 'Local cleanup', tone: 'primary' },
   };
 
   // A round in which every editor is backed up is good news: said in the primary colour, a round not done as a warning

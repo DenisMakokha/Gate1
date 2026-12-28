@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\CleanupService;
 use App\Support\TagForm;
 use App\Support\UploadPolicy;
 use Illuminate\Support\Arr;
@@ -29,6 +30,10 @@ class DeviceService
 
     /** Minutes since its last sign of life that a device counts as online. */
     private const ONLINE_MINUTES = 2;
+
+    public function __construct(private readonly CleanupService $cleanup)
+    {
+    }
 
     /**
      * Registers a device, or recognises it when it comes back.
@@ -167,7 +172,10 @@ class DeviceService
      * the counts it sends are for its own screen, because the server counts
      * from records and never from what devices say.
      *
-     * @return array{ok: bool, server_time: string, config_version: int}
+     * Whether anything is on this computer that the cleanup could touch is said
+     * with the answer (07, 6.4), so that the computer asks for the plan only then.
+     *
+     * @return array{ok: bool, server_time: string, config_version: int, cleanup_due: bool}
      */
     public function heartbeat(Agent $device, array $report): array
     {
@@ -192,6 +200,7 @@ class DeviceService
             'ok' => true,
             'server_time' => now()->toISOString(),
             'config_version' => $this->version($this->versionedParts()),
+            'cleanup_due' => $this->cleanup->due($device),
         ];
     }
 

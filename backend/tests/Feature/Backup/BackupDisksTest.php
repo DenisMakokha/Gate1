@@ -421,7 +421,9 @@ class BackupDisksTest extends ApiTestCase
         $this->assertGreaterThan(0, $told->count());
         $this->assertSame('Backup round 11:00: 2 of 2 not done', $told->first()->title);
         $this->assertSame('Jane Wanjiru (partly backed up), Peter Kamau (skipped).', $told->first()->body);
-        $this->assertSame(['backup-lead', 'team-lead', 'admin'], $told->map(fn (Notification $note) => User::find($note->user_id)->roles->pluck('slug')->first())->unique()->values()->all());
+        // A backup lead, the coordinator and an administrator, once each: who is told matters, not in which order the notes were written
+        $this->assertSame(['admin', 'backup-lead', 'team-lead'], $told->map(fn (Notification $note) => User::find($note->user_id)->roles->pluck('slug')->first())->unique()->sort()->values()->all());
+        $this->assertSame(3, $told->pluck('user_id')->unique()->count());
         $this->assertSame(2, BackupRound::whereNotNull('notified_at')->count());
 
         // Told once, not every minute

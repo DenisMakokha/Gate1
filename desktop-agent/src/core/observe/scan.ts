@@ -12,10 +12,12 @@ const extension = (name: string) => (name.includes('.') ? name.slice(name.lastIn
 /**
  * Every video file under the folder, in path order. What the system drops, what begins with a
  * dot, a copy still under way (`.part`) and a file of another kind are left out; a folder that
- * cannot be entered is skipped and said.
+ * cannot be entered is skipped and said. The folders named in `skip` are not entered: the
+ * computer's trash is one, since what is in it is not a copy the person put in (04, section 17).
  */
-export async function scanWorkingFolder(root: string, extensions: string[] = DEFAULT_EXTENSIONS, deps: ListDeps = listDeps): Promise<{ found: Found[]; skipped: string[] }> {
+export async function scanWorkingFolder(root: string, extensions: string[] = DEFAULT_EXTENSIONS, deps: ListDeps = listDeps, skip: string[] = []): Promise<{ found: Found[]; skipped: string[] }> {
   const wanted = new Set(extensions.map((name) => name.toLowerCase()));
+  const notEntered = new Set(skip);
   const skipped: string[] = [];
   const found: Found[] = [];
 
@@ -32,6 +34,9 @@ export async function scanWorkingFolder(root: string, extensions: string[] = DEF
 
     for (const entry of entries) {
       if (entry.name.startsWith('.') || SYSTEM_FOLDERS.includes(entry.name)) continue;
+
+      // A folder that is none of the observer's business: walked past without a word
+      if (entry.isDirectory && notEntered.has(entry.name)) continue;
 
       const at = join(folder, entry.name);
       const relative = below ? `${below}/${entry.name}` : entry.name;

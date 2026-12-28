@@ -137,6 +137,8 @@ The backup disks are registered and labelled like cards (02, section 2.9), marke
 
 The numbers of the second copy are counted from the records on plain rows read in batches, never as models, and kept five seconds: on the test runner, for a hundred editors and thirty thousand clips with half of them on disks, the report answers in 577 ms the first time and 253 ms with a round open, the leaders' summary in 77 ms, the close-out board in 57 ms and the minute of the clock in 3 ms, 4 MB more at the most while answering (it was 336 and 277 ms before the count was kept, and at first it ran out of the 128 MB a request is given). Held by `BackupDisksTest`, timed on every push.
 
+**Cleanup drill (the third part of Gate 6), on real desks, once before the pilot:** with the backup drill's meeting closed and its disks holding every clip, an administrator sets the policy on Data protection (the trash the day of the closing, the purge after seven days) and starts the meeting's cleanup. Each of the three agents moves its copies to `Gate 1 Trash` under its working folder and Today says so; the page's row says *Cleaning now* and, per computer, what is in the trash. One disk is marked lost before a purge: at the next plan the copies whose only other copy was on it are put back, and the page says them as kept back. The disk is found and read back, and the copies go to the trash again; seven days later (the clock moved ahead on the server) they are purged and the page says *Done*, with an audit row per report. Pass condition: at no moment does a copy leave a computer while its clip is on no disk in service, as the page and the audit rows show. The rule is green in CI on every push (`LocalCleanupTest`: a clip with the copy missing, on a lost disk, on a retired disk, unverified, not stored or legacy is kept back, and a computer that says it trashed one is told to put it back); the drill is the evidence that the real desks do it.
+
 A RAID is not a backup. The backup disks and the dumps are the backup.
 
 ## 6. Time, power, network
@@ -171,7 +173,7 @@ A RAID is not a backup. The backup disks and the dumps are the backup.
 | S-16 | Downloads use signed URLs that expire; every download is recorded | `MediaStreamController`, `download_events` | 5 |
 | S-17 | Broadcast sees only `broadcast.visible_fields`; clips with consent *no* are excluded from Broadcast search | `BroadcastController` | 5 |
 | S-18 | Deleting from the NAS is possible only through the removal-request flow, with two approvals and an audit row | Phase 6 | 6 |
-| S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed | Phase 6 | 6 |
+| S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed; checked at the trash and again at the purge, with the copy put back when it no longer holds. The clips nobody kept (set aside, or unnamed at closing) are the one exception, by the administrator's policy, and have no copy anywhere by design | Phase 6 | 6 |
 | S-20 | Dependency audit (`composer audit`, `npm audit`) in CI; container image scan | CI | 0 |
 | S-21 | Legal review of processing under the Kenya Data Protection Act before real footage is used | Owner | 7 |
 

@@ -387,7 +387,7 @@ Electron version: stay on the current major during the upgrade; bump after the p
 | Removed | Replaced by |
 |---|---|
 | Tunnel client, `ws` dependency, poll loop in `main.ts`, `AgentStreamController` client | Direct HTTPS calls and background sync |
-| Deletion handler in `main.ts` (server-pushed file deletion) | Nothing. The agent never deletes local copies on request; Phase 6 adds a verified cleanup flow |
+| Deletion handler in `main.ts` (server-pushed file deletion) | Nothing of it. The agent removes a local copy only by the server's cleanup plan after a meeting closes, into its own trash first (section 17, 6.4) |
 | `wmic` detector | PowerShell CIM |
 | `keytar` | `safeStorage` |
 | Hard-coded default server address and the code that resets to it | The wizard and Settings |
@@ -452,3 +452,17 @@ As built (6.3c). The second copy of every renamed clip, and of every clip kept w
 The window never counts a copy: every number is the run's own as the computer made it, and the server's word is what the team's dashboard shows (08).
 
 Seen in the renderer's preview at 460×680 (`?preview&today=caughtup&tab=sync&sync=empty&backup=code|copying|reading|done|failed|full|ask|lost|offline`); not yet in the built app against a server built from this branch, nor with a real disk.
+
+## 17. Cleaning this computer after a meeting closes
+
+**As implemented (6.4).** `core/cleanup`. The server decides what this computer may clean and when (03, *Local cleanup*); the computer does it file by file and says what became of each copy. Nothing waits in a queue of its own: the plan is asked for again, and a copy the computer already moved is said again with where it went, so a word that did not arrive is made up for by the next plan.
+
+- *When it asks.* Every heartbeat's answer says whether the cleanup could touch this computer (`cleanup_due`, since it holds a copy of a closed meeting). When it is true the plan is asked for on the tick; after a plan with nothing to do, not again for ten minutes unless the flag changes or the server comes back.
+- *To the trash.* A copy the plan names is moved, with what travels with it (the sidecars), to `<working folder>/Gate 1 Trash/<meeting code>/<clip tag> <file name>`: the same volume, so the move is instant; the clip's tag before the name, so two clips with one file name never meet. The registry keeps `trashedAtIso`, `trashPath` and `trashSidecars`; a copy in the trash is not on the computer, so the tagging list, the upload queue, the backup run and the observer all leave it out, and the trash folder is never looked into, so nothing in it is taken for a copy put in the folder or for one deleted. Today's *On this computer* does not count it.
+- *Purged.* When the plan names a copy in the trash, it is removed for good with its sidecars, and the meeting's folder goes with the last of them; the registry keeps `purgedAtIso`.
+- *Put back.* When the plan says so, or when the server's word on a report is `put_back` (the disk was lost in between, or the policy changed), the copy is moved back to where it was, with its sidecars, and the registry has it on the computer again.
+- *What goes wrong.* A copy not on the computer is said `missing`; one the registry does not know, `failed`; a step that throws is said `failed` with what went wrong, and the rest go on. Nothing is retried by the computer: the next plan asks again.
+- *Waits for a card.* A copy is moved only while no card is being copied, as the upload waits.
+- *What the person sees.* Today says one line, only when there is something to say: what went wrong first, then what is in the trash with the day it is purged, then what was removed, then what is to come (`renderer/src/today/cleanupNotice.ts`).
+
+Held by `core/cleanup/__tests__/cleanup.test.ts` (16) and `cleanupNotice.test.ts` (6).

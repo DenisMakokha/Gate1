@@ -12,15 +12,15 @@ export type HeartbeatReport = {
   counts?: { copying?: number; uploading?: number; queued_uploads?: number };
 };
 
-export type HeartbeatAnswer = { config_version?: number };
+export type HeartbeatAnswer = { config_version?: number; cleanup_due?: boolean };
 
 export type DeviceHeartbeatDeps = {
   /** Sends a report; throws when the server could not be reached or refused it. */
   send: (report: HeartbeatReport) => Promise<HeartbeatAnswer | null | undefined>;
   /** The report as things are now. */
   report: () => Promise<HeartbeatReport> | HeartbeatReport;
-  /** The version of every answer. */
-  heard: (version: number | undefined) => void;
+  /** The version of every answer, and the answer itself: whether the cleanup could touch this computer is said with it (04, section 17). */
+  heard: (version: number | undefined, answer?: HeartbeatAnswer | null) => void;
   everyMs?: number;
   log: (action: string, detail?: Record<string, unknown>) => void;
 };
@@ -64,7 +64,7 @@ export class DeviceHeartbeat {
     try {
       const answer = await this.deps.send(report);
       this.failing = false;
-      this.deps.heard(answer?.config_version);
+      this.deps.heard(answer?.config_version, answer);
       return 'sent';
     } catch (error) {
       // Said once for as long as it lasts: a server that is down would otherwise be named every half minute

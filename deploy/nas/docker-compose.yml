@@ -51,7 +51,6 @@ x-gate1: &gate1
 
     # The reverse proxy is the only way in, so it alone is believed about who asked and about the scheme
     TRUSTED_PROXIES: "*"
-    MEDIA_DELETION_ENABLED: "false"
   volumes: &gate1-media
     - ${GATE1_MASTERS_PATH:?Set GATE1_MASTERS_PATH in .env}:/srv/gate1/masters
     - ${GATE1_LANDING_PATH:?Set GATE1_LANDING_PATH in .env}:/srv/gate1/landing

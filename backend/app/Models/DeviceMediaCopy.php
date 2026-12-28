@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * One clip on one device: where the copy is, its full hash, and whether it
- * is still there.
+ * is still there. After a meeting closes a copy may be `trashed` (moved to the
+ * computer's trash, where it can be put back) and then `purged` (07, 6.4);
+ * where it went and why are kept on the row.
  */
 class DeviceMediaCopy extends Model
 {
@@ -31,11 +33,17 @@ class DeviceMediaCopy extends Model
         'rename_count',
         'verified_at',
         'last_seen_at',
+        'trashed_at',
+        'trash_path',
+        'purged_at',
+        'cleanup_reason',
     ];
 
     protected $casts = [
         'verified_at' => 'datetime',
         'last_seen_at' => 'datetime',
+        'trashed_at' => 'datetime',
+        'purged_at' => 'datetime',
     ];
 
     public function media()

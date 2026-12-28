@@ -79,7 +79,7 @@ Returns the active meeting and the policies in one call:
 
 ### `POST /agent/device/heartbeat` (every 30 s)
 Request: `{ "disk": { "type": "ssd", "free_mb": 412000 }, "counts": { "copying": 1, "uploading": 2, "queued_uploads": 5 }, "encryption_enabled": true, "app_version": "3.0.0", "os_version": "11 23H2", "latency_ms": 12 }`. Everything is optional.
-Response: `{ "ok": true, "server_time": "…", "config_version": 1743011523 }`. A changed `config_version` tells the agent to fetch the config again.
+Response: `{ "ok": true, "server_time": "…", "config_version": 1743011523, "cleanup_due": false }`. A changed `config_version` tells the agent to fetch the config again. `cleanup_due` (6.4) says whether the cleanup could touch this computer, since it holds a copy of a closed meeting's clip: the agent asks for its plan (below, *Local cleanup*) only when it is true.
 
 What the device reports about its disk and versions is kept with the device. As implemented (2.8): a report that leaves a field out leaves what was kept for it, as everything in the report is optional; the first version wrote null over each field not sent, so a device reporting only its counts lost what its joining had told. The `counts` are accepted and not stored: the server counts from records, never from what devices say.
 
@@ -398,6 +398,20 @@ A round's outcome is a notification of the type `backup_round` (`info` when ever
 
 Phase 6 also adds `/removal-requests/*`, specified in 07-delivery-plan. The replica service and `GET /replicas` planned earlier are not built: the second copy is the one made at the desks, above.
 
+### Local cleanup (Phase 6, 6.4; behaviour in 05-oversight, section 7; the computer's part in 04, section 17)
+
+The server decides what a computer may clean and when, from its records; the computer does it and says what became of each copy. A clip somebody kept is cleaned only when it is `stored` and has a copy on a backup disk in service whose hash is the server's, at both moments: when the copy goes to the computer's trash, and again before it is purged. A copy in the trash whose clip is no longer safe is put back.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /agent/cleanup/plan` | a device | `{enabled, trash_folder, meetings: [{id, code, name, closed_at, trash_from, purge_after_days, held}], trash: [item], purge: [item], put_back: [item]}`. An item: `media_id, copy_id, event_id, clip_tag, filename, path, trash_path, bytes, why` with `why` one of `closed` (the meeting closed and the clip is safe elsewhere), `unkept` (nobody kept it, when the policy says so) and, from 6.5, `removed`. Covers every closed meeting the computer holds copies of; a held meeting is left alone altogether |
+| `POST /agent/cleanup/report` | a device | `{items: [{media_id, action, trash_path?, path?, error?}]}` with `action` one of `trashed, purged, put_back, missing, failed`, at most 500 at a time. Answer: `{answered: [{media_id, action, ok, state, error, trash_path, path}], trashed, purged, put_back, missing, failed}`. A copy the server finds it may no longer clean is answered `ok: false, error: keep_it, action: put_back` with where it was, and the computer puts it back; a purge before its day is `too_soon`; a report said again changes nothing |
+| `GET /cleanup/board` | an administrator, the coordinator | `{ok, policy, trash_folder, meetings: [card], updated_at}`; `?event_id=` for one meeting. A card: `id, code, name, in_progress, closed_at, state, trash_from, purge_from, purge_after_days, held: {at, by, reason} \| null, started_at, announced_at, finished_at, with_copies, to_clean, to_clean_bytes, kept_back, on_computer, on_computer_bytes, in_trash, in_trash_bytes, purged, purged_bytes, gone, may_hold, may_release, may_start, computers: [{agent_id, editor_id, editor, computer, online, last_seen_at, and the same numbers}]`. `state` is one of `open, disabled, held, waiting, cleaning, done, nothing` |
+| `GET /cleanup/policy`, `PUT /cleanup/policy` | an administrator | `{enabled, trash_after_days (0 to 365), purge_after_days (1 to 90), unkept}`; every value is checked before anything is kept (`422 bad_setting` with the key and a sentence). Audited |
+| `POST /cleanup/meetings/{event}/hold` (`{reason}`), `/release`, `/start` | an administrator | A closed meeting's cleanup held with the reason, released, or started today instead of on its day. `409 meeting_open`, `held`, `already_started`, `not_held`; `422 reason_required`. Audited |
+
+The policy lives in `system_settings` as `cleanup.*` and is read through `App\Support\CleanupPolicy`; until an administrator switches it on nothing is cleaned. A copy's state (02, section 1.2) gains `trashed` and `purged`, with `trashed_at, trash_path, purged_at, cleanup_reason` on the row. The clock's `gate1:cleanup` (every fifteen minutes) says once, as an audit row and a notification of the type `cleanup` (`{cleanup: true, event_id}`, leading to Data protection), when a meeting's cleanup begins and once when its computers are clean.
+
 ## 8. Authorization for new endpoints
 
 | Area | admin | team-lead (coordinator) | group-leader (group head) | qa / qa-lead | backup / backup-lead | editor | broadcast |
@@ -409,6 +423,7 @@ Phase 6 also adds `/removal-requests/*`, specified in 07-delivery-plan. The repl
 | download-url, bulk download | ✓ | ✓ | – | – | – | – | ✓ |
 | Broadcast search | ✓ | ✓ | – | – | – | – | ✓ |
 | Close-out sign-off, exempt, upload-untagged | ✓ | sign-off | sign-off (own group) | – | – | – | – |
+| Local cleanup: the policy, hold, release, start | ✓ | reads the board | – | – | – | the agent's plan and report with a device | – |
 
 Row scope is applied in the query, not filtered after: a group leader's requests never read another group's rows.
 
@@ -431,5 +446,5 @@ Row scope is applied in the query, not filtered after: a group leader's requests
 | `POST /media/thumbnail` | Recorded a path but never wrote the image; the current agent never called it; thumbnails are now generated on the server (removed in 1.5) |
 | `/work-allocation/*` | Written against columns that do not exist; no working UI |
 | `/storage/*` | Rebuilt in Phase 6 on real data |
-| `/media-deletion/tasks`, `/media-deletion/tasks/complete`, `/media-deletion/event/{id}/trigger` | Unsafe and broken; rebuilt in Phase 6 as cleanup tasks |
+| `/media-deletion/*` (status, settings, trigger, tasks, complete), with `MediaDeletionController`, `media:process-deletion` and `MEDIA_DELETION_ENABLED` | Unsafe and broken, switched off since 0.5; removed in 6.4 and rebuilt as `/cleanup/*` and the agent's plan, where the server decides from its records and a copy goes to the trash before it is purged |
 | `/agent/register`, `/agent/config`, `/agent/heartbeat` | Replaced by `/agent/enrol`, `/agent/device/config`, `/agent/device/heartbeat` (kept until the current agent is retired) |

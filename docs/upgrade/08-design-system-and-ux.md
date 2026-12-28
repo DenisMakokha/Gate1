@@ -224,7 +224,7 @@ shown.
 | **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Backup for the backup team, My day for an editor | All |
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
-| **Storage** | Backup, Forecast | Admin, team lead, backup lead, backup |
+| **Storage** | Backup, Data protection (the local cleanup; from 6.5 the removal requests and the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead |
 | **People** | Users, Groups, Shifts, Approvals | Those who manage them |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
@@ -482,6 +482,15 @@ A screen is not finished until all of these exist for it.
   named: *2 clips are on their way to the server*, then each clip that was not
   kept and why. The count on the board lives in the editor's own cell, so the
   board keeps fitting its window without scrolling sideways.
+- **Data protection says the rule first, then what an administrator may decide** (6.4):
+  the page opens with *The rule that never bends* as a notice, so that nobody reads
+  the days as a licence; the policy card says under each box what off means and what
+  the days mean for a meeting closed today, and keeps what was typed when the server
+  refuses a value; the meetings table carries the standing as a word with a tone (*In
+  progress, Policy off, Held, Waiting, Cleaning now, Done, Nothing to clean*), the
+  held reason under it in one line, and a button at the end that says how many
+  computers and opens them. The row keeps its width at 1440 by folding the closing
+  under the meeting's name and the two days into one cell of two lines.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

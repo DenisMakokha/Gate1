@@ -9,9 +9,9 @@ class Kernel extends ConsoleKernel
 {
     protected function schedule(Schedule $schedule): void
     {
-        // Process media deletions daily at 2 AM
-        $schedule->command('media:process-deletion')
-            ->dailyAt('02:00')
+        // The local cleanup of closed meetings: begun and done, each said once (07, 6.4)
+        $schedule->command('gate1:cleanup')
+            ->everyFifteenMinutes()
             ->withoutOverlapping()
             ->runInBackground();
 

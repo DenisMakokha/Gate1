@@ -45,9 +45,15 @@ One row per clip per device. This is what makes "undecided", "deleted locally" a
 | rename_count | integer, default 0 | |
 | verified_at | timestamp | when agent and server agreed |
 | last_seen_at | timestamp, null | last heartbeat that confirmed the file |
+| trashed_at | timestamp, null | moved to the computer's trash by the cleanup after its meeting closed (6.4); can be put back |
+| trash_path | text, null | where it went |
+| purged_at | timestamp, null | gone for good from the trash |
+| cleanup_reason | string, null | `closed`, `unkept`, `removed` (6.5): why the copy was cleaned |
 | created_at, updated_at | timestamps | |
 
 Unique `(media_id, agent_id)`. Indexes: `(agent_id, state)`, `(editor_id, state)`, `(event_id, state)`.
+
+**As implemented (6.4).** Migration `add_local_cleanup_fields`. A copy is `trashed` from the day the administrator's policy sets after the meeting closed, when its clip is on the server and on a backup disk in service with the server's hash (or nobody kept it, when the policy says so), and `purged` after its days in the trash, checked again at that moment; a copy in the trash whose clip is no longer safe elsewhere is put back and is `present` or `renamed` again. `events` gains `cleanup_held_at, cleanup_held_by, cleanup_hold_reason, cleanup_started_at, cleanup_announced_at, cleanup_finished_at`: an administrator's hold on one meeting, with its reason, a start before the day set, and the two moments the clock says once.
 
 ### 1.3 `media_uploads`
 Resumable upload state.

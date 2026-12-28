@@ -1,0 +1,72 @@
+// Data protection (docs/upgrade/07-delivery-plan.md, 6.4 to 6.6; 05, section 7): what happens
+// to the footage once a meeting closes. The server decides everything from its records; the page
+// shows it and asks for the next step: the policy of the local cleanup, a hold or a start for
+// one meeting, a removal request, the retention report.
+import { api } from './api';
+import { formatBytes } from '../ui/format';
+
+/** The board is read again this often while it is on screen */
+export const REFRESH_MS = 10_000;
+
+export const protectionService = {
+  board: () => api.get('/cleanup/board'),
+  savePolicy: (settings) => api.put('/cleanup/policy', settings),
+  hold: (eventId, reason) => api.post(`/cleanup/meetings/${eventId}/hold`, { reason }),
+  release: (eventId) => api.post(`/cleanup/meetings/${eventId}/release`),
+  start: (eventId) => api.post(`/cleanup/meetings/${eventId}/start`),
+};
+
+/** How a meeting's cleanup stands, worst first as a reader wants it: what is held or cleaning now before what waits */
+export const CLEANUP_STATES = ['cleaning', 'held', 'waiting', 'done', 'nothing', 'disabled', 'open'];
+
+/** The tone of each standing: never colour alone, the word is beside it */
+export const stateTone = { open: 'primary', disabled: 'neutral', held: 'warning', waiting: 'neutral', cleaning: 'primary', done: 'success', nothing: 'success' };
+
+/** Only an administrator sets the policy or holds, releases or starts a meeting's cleanup */
+export const mayDecide = (user) => Boolean(user?.roles?.includes('admin'));
+
+/** What is on the computers of the closed meetings, added up: the numbers above the board */
+export function totalsOf(board) {
+  const totals = { meetings: 0, computers: 0, to_clean: 0, to_clean_bytes: 0, in_trash: 0, in_trash_bytes: 0, purged: 0, purged_bytes: 0, kept_back: 0 };
+
+  for (const meeting of board?.meetings ?? []) {
+    if (meeting.in_progress) continue;
+
+    totals.meetings++;
+    totals.computers += meeting.with_copies ?? 0;
+    totals.to_clean += meeting.to_clean ?? 0;
+    totals.to_clean_bytes += meeting.to_clean_bytes ?? 0;
+    totals.in_trash += meeting.in_trash ?? 0;
+    totals.in_trash_bytes += meeting.in_trash_bytes ?? 0;
+    totals.purged += meeting.purged ?? 0;
+    totals.purged_bytes += meeting.purged_bytes ?? 0;
+    totals.kept_back += meeting.kept_back ?? 0;
+  }
+
+  return totals;
+}
+
+/** The board's meetings as it shows them: those still in progress, then the closed ones in the order of worst first */
+export function orderOf(meetings) {
+  const rank = (meeting) => CLEANUP_STATES.indexOf(meeting.state);
+
+  return [...(meetings ?? [])].sort((a, b) => Number(b.in_progress) - Number(a.in_progress) || rank(a) - rank(b) || (b.closed_at ?? '').localeCompare(a.closed_at ?? ''));
+}
+
+/** What the policy means for a meeting closed today: the day the copies go to the trash and the day the first is purged */
+export function previewOf(policy, now = new Date()) {
+  if (!policy?.enabled) return null;
+
+  const day = 86_400_000;
+  const trashOn = new Date(now.getTime() + Number(policy.trash_after_days) * day);
+  const purgeOn = new Date(trashOn.getTime() + Number(policy.purge_after_days) * day);
+
+  return { trashOn, purgeOn };
+}
+
+/** A number of clips with its size, as a table says it: "48 · 612 GB", or "—" for nothing */
+export function clipsAndBytes(clips, bytes) {
+  if (!clips) return null;
+
+  return { clips, bytes: formatBytes(bytes ?? 0) };
+}

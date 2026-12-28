@@ -36,6 +36,7 @@ import { AuditLogger } from './core/auditLogger';
 import { ConnectivityMonitor } from './core/connectivityMonitor';
 import { DeviceConfig } from './core/config/deviceConfig';
 import { DeviceHeartbeat, HEARTBEAT_EVERY_MS, type HeartbeatReport } from './core/device/heartbeat';
+import { Cleanup, TRASH_FOLDER } from './core/cleanup';
 import { systemVersion } from './core/device/deviceInfo';
 import { IssueEngine, type Issue } from './core/issueEngine';
 import { Drafts } from './core/tagging/drafts';
@@ -66,6 +67,9 @@ let messageWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let api: ApiClient;
 let heartbeatTimer: NodeJS.Timeout | null = null;
+/** Cleaning this computer after a meeting closes (core/cleanup; 04, section 17), and whether the server's last heartbeat said it could touch this computer */
+let cleanup: Cleanup | null = null;
+let cleanupDue = false;
 let queueDrainTimer: NodeJS.Timeout | null = null;
 let isQuitting = false;
 
@@ -822,6 +826,9 @@ async function tick(): Promise<void> {
     // The working folder looked at: a file put in, a file renamed in the folder, a copy gone (3.5)
     void observation?.look();
 
+    // What the server says may be cleaned on this computer is done, when it says anything may (04, section 17)
+    if (cleanupDue) void cleanup?.due();
+
     // The person's own numbers as the server counts them (05, section 3.6), and a leader's nudge shown at once
     void own?.refresh();
 
@@ -854,6 +861,9 @@ async function drainQueueOnce(): Promise<void> {
 
   // A backup disk that is here is asked about again, and what its run wrote is sent
   void backup?.back();
+
+  // The cleanup asks for its plan again at the next word
+  cleanup?.back();
 
   // And what waits to go up is asked for again
   sync?.kick();
@@ -1117,7 +1127,17 @@ async function initCore() {
   deviceHeartbeat = new DeviceHeartbeat({
     send: (report) => api.deviceHeartbeat(report),
     report: heartbeatReport,
-    heard: (version) => { if (deviceConfig.stale(version)) void deviceConfig.refresh(); },
+    heard: (version, answer) => {
+      if (deviceConfig.stale(version)) void deviceConfig.refresh();
+
+      // Whether the cleanup could touch this computer comes with the answer, so a plan is asked for only when it may (04, section 17)
+      const due = answer?.cleanup_due === true;
+
+      if (due !== cleanupDue) {
+        cleanupDue = due;
+        if (due) cleanup?.back();
+      }
+    },
     log: (action, detail) => audit.warn(action, detail),
   });
 
@@ -1352,6 +1372,8 @@ async function initCore() {
     registry: clips,
     workingRoot: () => store.get('config')?.workingRoot ?? null,
     extensions: () => deviceConfig.policies().ingest?.extensions ?? DEFAULT_EXTENSIONS,
+    // The computer's trash is not looked into: what is in it is not a copy the person put in (core/cleanup)
+    skipFolders: () => [TRASH_FOLDER],
     copying: () => ingest?.view()?.state === 'copying',
     hash: (file) => hashInWorker(path.join(__dirname, 'core', 'observe', 'hashWorker.js'), file),
     api: {
@@ -1365,6 +1387,17 @@ async function initCore() {
     // A clip taken in waits for a name: Today's number and the tagging screen read the list again
     takenIn: () => { void tagging?.list(); },
     log: (action, detail) => audit.info(action, detail),
+  });
+
+  // Cleaning this computer after a meeting closes (core/cleanup; 04, section 17): what the server
+  // says may go to the trash, be purged and put back, done file by file and said back
+  cleanup = new Cleanup({
+    api: { request: (params) => api.request({ method: params.method, url: params.url, data: params.data, timeoutMs: 8000 }) },
+    registry: clips,
+    workingRoot: () => store.get('config')?.workingRoot ?? null,
+    copying: () => ingest?.view()?.state === 'copying',
+    log: (action, detail) => audit.info(action, detail),
+    onError: (error, what) => audit.warn(what, { reason: (error as Error)?.message ?? 'unknown' }),
   });
 
   // The person's own numbers, counted by the server from the records, and what the server has told
@@ -1525,6 +1558,8 @@ function registerIpc() {
       undecidedKnownAtIso: tagging?.knownSince() ?? null,
       minimizeToTray: cfg?.minimizeToTray !== false,
       platform: os.platform(),
+      // What this computer shows of its cleanup: its trash, what was purged, what went wrong (04, section 17)
+      cleanup: cleanup?.status() ?? null,
     };
   });
 
@@ -1719,7 +1754,7 @@ function registerIpc() {
   });
   ipcMain.handle('ingest:diagnostics', async () => ({
     ...(ingest?.diagnostics() ?? { rates: [], workingRoot: store.get('config')?.workingRoot ?? null }),
-    held: clips?.size() ?? 0,
+    held: clips?.onComputer() ?? 0,
     reportsWaiting: ingest?.view()?.unsaid ?? 0,
     appVersion: app.getVersion(),
   }));

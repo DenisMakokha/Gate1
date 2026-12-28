@@ -1,6 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
-import type { ClipRegistry, HeldClip, HeldSidecar } from '../ingest/registry';
+import { onComputer, type ClipRegistry, type HeldClip, type HeldSidecar } from '../ingest/registry';
 import { refusal } from '../refusal';
 import { Drafts } from './drafts';
 import { renameClip } from './rename';
@@ -182,7 +182,7 @@ export class Tagging {
       return { ok: true, clips: this.held.map((clip) => ({ ...clip })), from: 'server', atIso: this.knownAt };
     } catch {
       // The server is away: what this computer keeps of its clips, as it last knew them
-      const kept = (await this.deps.registry.all()).filter((here) => !here.deletedByUserAtIso);
+      const kept = (await this.deps.registry.all()).filter(onComputer);
 
       this.held = kept.map((held) => this.viewOfHeld(held, drafts));
       this.knownAt = this.now();

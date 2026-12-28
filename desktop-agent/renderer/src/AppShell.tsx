@@ -8,6 +8,7 @@ import { useToday } from './today/useToday';
 import { useSync } from './sync/useSync';
 import { useBackup } from './backup/useBackup';
 import { backupNotice } from './backup/BackupDiskCard';
+import { cleanupNotice, type CleanupStatus } from './today/cleanupNotice';
 import type { Diagnostics } from './today/types';
 import { IssuesPage } from './pages/IssuesPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -210,7 +211,7 @@ export default function AppShell() {
     : notLetIn
       ? <OnboardingPage onDone={() => { void read(); }} startAt={4} />
       : tab === 'today'
-        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} own={own} notes={notes} onNoteDismiss={(id) => setNotes((shown) => shown.filter((here) => here.id !== id))} onStartTagging={enterTagging} backupNotice={backupNotice(backup.view)} onGoSync={() => setTab('sync')} />
+        ? <TodayPage today={today} meeting={meeting} undecided={Number(status.undecided ?? 0)} undecidedKnownBy={status.undecidedKnownBy ?? null} own={own} notes={notes} onNoteDismiss={(id) => setNotes((shown) => shown.filter((here) => here.id !== id))} onStartTagging={enterTagging} backupNotice={backupNotice(backup.view)} onGoSync={() => setTab('sync')} cleanupNotice={cleanupNotice(status.cleanup as CleanupStatus | null)} />
         : tab === 'sync'
           ? <SyncPage sync={sync} diagnostics={diagnostics} backup={backup} />
           : tab === 'issues'

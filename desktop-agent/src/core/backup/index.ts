@@ -12,7 +12,7 @@ import { isExternal } from '../drives';
 import { hashFile, type Job } from '../ingest/engine';
 import type { JobResult } from '../ingest/runner';
 import { inProcessRunner } from '../ingest/runner';
-import type { HeldClip } from '../ingest/registry';
+import { onComputer, type HeldClip } from '../ingest/registry';
 import { ReportLine } from '../ingest/reports';
 import { refusal } from '../refusal';
 import { copyToDisk, type CopyIo } from './copy';
@@ -305,7 +305,7 @@ export class Backup extends EventEmitter {
     let held: Map<string, HeldClip>;
 
     try {
-      held = new Map((await this.deps.held()).filter((clip) => !clip.deletedByUserAtIso && clip.localPath).map((clip) => [clip.mediaId, clip]));
+      held = new Map((await this.deps.held()).filter((clip) => onComputer(clip) && clip.localPath).map((clip) => [clip.mediaId, clip]));
     } catch (error) {
       reason = 'stopped';
       failure = (error as Error)?.message ?? 'The clips on this computer could not be read.';
