@@ -1,0 +1,116 @@
+// The Help page: how Gate 1 works, in the questions people ask. Every answer says what the server
+// does, not what it would be nice if it did; the manuals in docs/ say the same at length (7.3).
+export default {
+  title: 'Help',
+  lead: 'How Gate 1 works, in the questions people ask. The rules here are the server’s: each one is enforced, and the page you are on says when it refuses.',
+
+  search: {
+    label: 'Find an answer',
+    placeholder: 'Type a word: card, disk, clear, archive, sign-off…',
+  },
+  countOne: '1 answer',
+  count: '{n} answers',
+  nothing: {
+    title: 'No answer has that word',
+    text: 'Try another word, or ask your group leader.',
+  },
+
+  categories: [
+    {
+      name: 'Starting',
+      questions: [
+        { q: 'How do I start the app for computers?', a: 'Install it from the server’s welcome page (Get the app for your computer). The first start shows a fingerprint: compare it, letter by letter, with the one on the welcome page. If it differs, stop and tell your group leader. Then sign in with your account.' },
+        { q: 'What screens does the app have?', a: 'Today: your numbers for the meeting and what the server told you. Sync: your uploads, and the backup disk when the backup team’s round is at your desk. Tagging: naming the clips, in its own window. Issues: what could not be copied, and what you reported. Settings: the server’s address and where the working folder is.' },
+        { q: 'What are the roles?', a: 'Editor: brings footage in and names it. Group leader: sees their own groups, nudges, signs off. Team lead (the coordinator): runs the meeting, closes it. QA and QA lead: review and issues. Backup lead and backup: the second copy on disks. Broadcast: takes clips out. Administrator: accounts, the naming form, and every switch on Data protection.' },
+        { q: 'How do I join a group?', a: 'A group leader or an administrator adds you in Users. You cannot join one yourself.' },
+      ],
+    },
+    {
+      name: 'Cards and clearing',
+      questions: [
+        { q: 'When may a card be cleared?', a: 'Only when every clip on it is safe on your computer and the server agrees: no copy under way on the card, the card known to the server, every clip with a verified copy that may be cleared from there. The app checks its side too, and asks everything again just before the first file goes.' },
+        { q: 'Why is the app refusing to clear a card?', a: 'The app says which reason stands. “Clearing cards is switched off” means an administrator switched it off for everyone; nothing you can do changes that, and you keep the card until it is on again. Other reasons: a copy is under way, a clip is not held here, the server cannot be reached.' },
+        { q: 'May I delete files from a card myself?', a: 'No. Clear it only through the app. A card cleared by hand is asked for by name at the close, and the server will not know what became of it.' },
+        { q: 'I pulled a card out during the copy.', a: 'Put it back in. The copy goes on from where it was; nothing is copied twice.' },
+      ],
+    },
+    {
+      name: 'Naming clips',
+      questions: [
+        { q: 'How is a clip named?', a: 'In Tagging, through the form an administrator set: by default the full name, the age, the condition, the region, and whether the person agreed to be filmed. The file is renamed from the form by a template; you never type the file name.' },
+        { q: 'I made a mistake in a saved clip.', a: 'Go Back to it and save again. The second save is a revision; the first stays in the record. After the meeting closes a clip is no longer yours to change.' },
+        { q: 'What if a clip cannot be used?', a: 'Set it aside, with a reason from the list. It is not uploaded, and it counts as decided.' },
+        { q: 'Where are the person’s details kept?', a: 'In the record and in the file’s name, and nowhere else: not in the server’s logs, not in a notification. That is tested.' },
+      ],
+    },
+    {
+      name: 'Uploads',
+      questions: [
+        { q: 'Which clips are uploaded?', a: 'Only clips with a name, and only after they are named. The app uploads by itself, two at a time.' },
+        { q: 'The server restarted during an upload.', a: 'Nothing is lost and nothing is sent twice: the upload continues from the bytes the server has. When the server is busy it gives the app a place in its queue and a time, and the clip waits there.' },
+        { q: 'What does “Waiting for the server” mean on Today?', a: 'Reports that have not reached the server yet. They go when it answers.' },
+      ],
+    },
+    {
+      name: 'The second copy',
+      questions: [
+        { q: 'How are backups made?', a: 'The first copy of a clip is the server, as soon as it is named. The second is made at your desk by the app, onto the backup team’s registered disks, a round at a time.' },
+        { q: 'Why does Today ask me to mark a disk?', a: 'A backup disk is plugged in that the server has not seen at your desk. Mark it on Sync with the code the backup team gave, so the server knows which disk is where and sends the round’s clips to it.' },
+        { q: 'What does it mean that a copy is verified?', a: 'The app read the copy back from the disk and compared it with the server’s own fingerprint of the clip. A copy counts only when the two match.' },
+        { q: 'A backup disk was lost.', a: 'The backup team marks it lost: its copies count for nothing until it is found and read back, and the editors concerned are given another disk. Until then those clips wait on their computers; nothing is cleaned.' },
+      ],
+    },
+    {
+      name: 'The close of the meeting',
+      questions: [
+        { q: 'What is a sign-off?', a: 'A group leader’s word that every clip of their editors is named or set aside, every named clip is on the server, and every kept clip is on a backup disk with the server’s hash. The coordinator signs off what a leader did not.' },
+        { q: 'An editor cannot finish before the close.', a: 'An administrator exempts them, with a reason, and the exemption is recorded. The close is refused while any reason stands, and the page says which.' },
+        { q: 'What happens to the clips on my computer after the meeting?', a: 'The server’s plan, set by the administrators on Data protection, cleans them: a clip somebody kept leaves your computer only when it is on the server and on a backup disk in service. It goes to Gate 1 Trash first and is purged some days later; do not empty that folder by hand.' },
+        { q: 'What is archiving a meeting?', a: 'A record, taken by an administrator when every kept clip is on a disk in service and no copy is left on a computer: the masters then leave the server by the backup team’s hands, and the disks are the only copy. Nothing moves from the page.' },
+      ],
+    },
+    {
+      name: 'Data protection',
+      questions: [
+        { q: 'Who switches clearing off, and why?', a: 'An administrator, on Data protection. From then on no card is cleared at any computer, and every device is told. It is for when something is wrong with the footage or the cards and nothing should go on until it is understood.' },
+        { q: 'How does footage leave the server?', a: 'Only by a removal request: an administrator asks with a reason for clips by id or tag, the server reads them back first, and a second administrator approves, never the same person. Its copies on computers go at once; its copies on disks are erased when each disk is next plugged in at a desk.' },
+        { q: 'Can I change the cleanup policy or the retention days?', a: 'Only an administrator. A coordinator and the backup team read them.' },
+      ],
+    },
+    {
+      name: 'Broadcast',
+      questions: [
+        { q: 'Where do I find the clips I may broadcast?', a: 'In the Broadcast library: the meeting’s named clips that are on the server, showing only the fields a broadcast may see. Search by a name, a clip code, a condition or a region.' },
+        { q: 'How do I take clips?', a: 'Tick Select on the clips and choose Download selected, or take the whole flagged queue with Download all flagged. Each comes from the server as a file, with a list of what was taken and its checksum.' },
+        { q: 'What does Flagged mean?', a: 'A member of the staff flagged the clip for you: one they think should go out. Flagged clips are listed first. Only the staff can flag or unflag; tell them what you need.' },
+        { q: 'Why is a clip missing from the library?', a: 'The library shows only clips that have a name, have reached the server, and whose person agreed to be filmed. A clip whose person said no is never there.' },
+      ],
+    },
+    {
+      name: 'Review and issues',
+      questions: [
+        { q: 'How do I report an issue with a clip?', a: 'From Search and playback, or from the editor’s app. Choose the type, say what is wrong, and it goes to the Issues page for QA.' },
+        { q: 'What happens when an issue is escalated?', a: 'Its status becomes escalated, with the reason in the audit record. The server does not tell anyone of an escalation yet: tell the coordinator yourself.' },
+        { q: 'How long does a stream link last?', a: 'Ten minutes. It is signed by the server and stops working after that, by design. Ask for the clip again when you need it.' },
+      ],
+    },
+  ],
+
+  guides: {
+    title: 'The manuals',
+    text: 'Each role has a manual that says the same at length, with the quick reference card at the end. Ask an administrator for the one that is yours.',
+    items: [
+      { title: 'Editors', text: 'The app, the card, naming, uploads, the disk at your desk, the close.' },
+      { title: 'Group leaders', text: 'Your groups’ board, nudges, alerts, the sign-off.' },
+      { title: 'The coordinator', text: 'Running the meeting, the close, what needs an administrator.' },
+      { title: 'The backup team', text: 'The disks, the rounds, marking at a desk, lost and found, archiving.' },
+      { title: 'QA', text: 'Quality control, issues, search and playback, flagging.' },
+      { title: 'Administrators', text: 'Accounts, the naming form, Data protection, the record.' },
+    ],
+  },
+
+  support: {
+    title: 'Still stuck?',
+    text: 'Your group leader first, then the coordinator. For the server itself — installing, upgrading, copies of the database — the operator’s book is DEPLOYMENT_GUIDE.md in the repository.',
+  },
+};
