@@ -114,7 +114,7 @@ describe('where an address leads', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had', async () => {
+  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had, Broadcast on the library', async () => {
     signedInAs(mary(['admin']), { answered: (url) => (url === '/events/active' ? answer(200, { event: { id: 7, name: 'Nairobi 2027', code: 'NAIROBI-2027' } }) : answer(200, {})) });
 
     open('/');
@@ -129,6 +129,19 @@ describe('where an address leads', () => {
     open('/');
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+
+    // A person of Broadcast lives in the library, and it is where Home takes them
+    cleanup();
+    const event = { id: 7, name: 'Nairobi 2027', code: 'NAIROBI-2027' };
+
+    signedInAs(mary(['broadcast']), { answered: (url) => (url === '/events/active' ? answer(200, { event }) : url === '/broadcast/search' ? answer(200, { event, fields: ['clip_tag'], total: 0, page: 1, pages: 0, clips: [] }) : url === '/broadcast/flagged' ? answer(200, { event, fields: ['clip_tag'], total: 0, clips: [] }) : url === '/settings' ? answer(200, []) : answer(200, {})) });
+
+    open('/');
+
+    expect(await screen.findByRole('heading', { name: 'Broadcast library' })).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Broadcast library' })).toHaveAttribute('href', '/broadcast');
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Quality control' })).not.toBeInTheDocument();
   });
 
   it('a server that answers some calls and not others keeps the person and the menu', async () => {

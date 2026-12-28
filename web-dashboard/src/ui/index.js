@@ -20,7 +20,7 @@ export { Skeleton, Loading } from './Skeleton';
 export { Timestamp } from './Timestamp';
 export { InlineNotice } from './InlineNotice';
 export { cx } from './cx';
-export { formatCount, formatBytes, parseDate, percent, relativeTime, timeUntil, absoluteTime } from './format';
+export { calendarDay, formatCount, formatBytes, parseDate, percent, relativeTime, timeUntil, absoluteTime } from './format';
 export { t } from '../messages';
 
 /** The components of section 5, by name: the Gallery must show every one of them */

@@ -42,6 +42,7 @@ describe('the navigation, by role', () => {
     ['qa', ['Home', 'Review']],
     ['backup-lead', ['Home', 'Storage', 'People']],
     ['backup', ['Home', 'Storage']],
+    ['broadcast', ['Home', 'Review']],
     ['editor', ['Home']],
   ])('%s sees the groups %j, in the order of 08 and no other', (role, groups) => {
     const shown = navigationFor([role]).map((group) => group.name);

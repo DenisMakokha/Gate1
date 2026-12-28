@@ -400,6 +400,22 @@ A screen is not finished until all of these exist for it.
   board is read every ten seconds from the server's own counts, so the server
   answers one poller per open screen instead of three.
 
+- **The Broadcast library** (the Review group of section 8.1; 5.3): the
+  flagged queue stands first, as a row of pictures with its count and *Download
+  all flagged*; while nothing is flagged it is one quiet line, so the clips
+  stay above the fold. The search is one card: find, condition and region, an
+  age and a recorded day each as *From* and *To*, and *Flagged only*. A clip is
+  a card of three lines over the visible fields only and in the server's order
+  (the name; the clip code with age, condition and region; the meeting, the day
+  and the size), so three rows fit where a labelled list gave two. *Preview*
+  opens the clip through the server's own file with every visible field
+  labelled, one cell each; for the staff *Flag for Broadcast* is the primary
+  action there, where the decision is made, and Broadcast has none. The
+  download bar comes only while clips are selected, so it never covers the
+  clips while it can do nothing. `calendarDay` joined `format.js`: a day the
+  server names as `YYYY-MM-DD` in the meeting's own time is written as the kit
+  writes days and never moved across midnight by the viewer's clock.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

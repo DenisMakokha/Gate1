@@ -17,6 +17,7 @@ import {
   AlertTriangle,
   Settings,
   Shield,
+  Clapperboard,
 } from 'lucide-react';
 
 const faqs = [
@@ -34,7 +35,7 @@ const faqs = [
       },
       {
         q: 'What are the different user roles?',
-        a: 'Admin: Full system access. Team Lead: Operational management. Group Leader: Manages editors in their group. QA Lead: Quality control oversight. Backup Lead: Storage management. Editor: Media ingestion via Desktop Agent.'
+        a: 'Admin: Full system access. Team Lead: Operational management. Group Leader: Manages editors in their group. QA Lead: Quality control oversight. QA: Reviews clips. Backup Lead: Storage management. Broadcast: Chooses and takes the clips that may be broadcast. Editor: Names and uploads clips through the Desktop Agent.'
       },
     ]
   },
@@ -71,6 +72,28 @@ const faqs = [
       {
         q: 'How does the QA review process work?',
         a: 'QA team members review media in the Quality Control queue. They can approve, reject, or flag items for re-processing. Approved items move to the backup queue.'
+      },
+    ]
+  },
+  {
+    category: 'Broadcast',
+    icon: Clapperboard,
+    questions: [
+      {
+        q: 'Where do I find the clips I may broadcast?',
+        a: 'In the Broadcast library, under Review. It holds the meeting\'s named clips that are on the server, and shows only the fields a broadcast may see. Search by a name, a clip code, a condition or a region, then choose Preview to watch a clip.'
+      },
+      {
+        q: 'How do I take clips?',
+        a: 'Tick Select on the clips you want and choose Download selected, or take the whole flagged queue with Download all flagged. Each clip comes from the server as a file, with a list of what to check it against: a checksum for every file. The page cannot check what your browser saved, so compare the files with that list.'
+      },
+      {
+        q: 'What does Flagged mean?',
+        a: 'A member of the staff flagged the clip for you: one they think should go out. Flagged clips are listed first, under Flagged for you. Only the staff can flag or unflag a clip; tell them if one should not be there.'
+      },
+      {
+        q: 'Why is a clip missing from the library?',
+        a: 'The library shows only clips that have a name, have reached the server, and whose person agreed to be filmed. A clip that is still being named or copied, or whose person said no to being filmed, is not there.'
       },
     ]
   },

@@ -83,6 +83,22 @@ export function absoluteTime(value) {
   return at.toLocaleString('en-GB', TIME_FORMAT);
 }
 
+/**
+ * A day the server names as "YYYY-MM-DD" in the meeting's own time, written as the kit writes days ("28 Dec 2026").
+ * Read from its parts and never moved across midnight by the viewer's clock.
+ */
+export function calendarDay(value) {
+  if (value == null || value === '') return '—';
+
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
+
+  if (parts) return new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+  const at = parseDate(value);
+
+  return Number.isNaN(at.getTime()) ? '—' : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** Whether the person asked for less motion */
 export function prefersReducedMotion() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'

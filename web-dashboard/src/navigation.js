@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, BarChart3, Calendar, Camera, CheckCircle2, Clock, FileText, Film, Gauge, HardDrive, Heart,
-  Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
+  Clapperboard, Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
 } from 'lucide-react';
 import Home from './pages/Home';
 import Events from './pages/Events';
@@ -8,6 +8,7 @@ import Groups from './pages/Groups';
 import Cameras from './pages/Cameras';
 import Operations from './pages/Operations';
 import Oversight from './pages/oversight/Oversight';
+import Broadcast from './pages/broadcast/Broadcast';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
 import SearchPage from './pages/Search';
 import Media from './pages/Media';
@@ -36,7 +37,7 @@ import Help from './pages/Help';
 // menu, the address and the role rule can never disagree.
 
 /** Every role an account can have, as the server names it. */
-export const ROLES = ['admin', 'team-lead', 'group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'editor'];
+export const ROLES = ['admin', 'team-lead', 'group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'broadcast', 'editor'];
 
 const everyone = ROLES;
 // The team lead, a group leader and an administrator look after the meeting
@@ -73,6 +74,7 @@ export const navigation = [
   {
     name: 'Review',
     items: [
+      { name: 'Broadcast library', path: '/broadcast', icon: Clapperboard, roles: ['broadcast', 'admin', 'team-lead'], page: Broadcast },
       { name: 'Quality control', path: '/quality-control', icon: CheckCircle2, roles: review, page: QualityControl },
       { name: 'Issues', path: '/issues', icon: AlertTriangle, roles: review, page: Issues },
       { name: 'Healing cases', path: '/healing-cases', icon: Heart, roles: meeting, page: HealingCases },

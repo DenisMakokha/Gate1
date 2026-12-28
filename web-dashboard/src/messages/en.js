@@ -47,6 +47,7 @@ export default {
     qa: 'QA reviewer',
     'backup-lead': 'Backup lead',
     backup: 'Backup',
+    broadcast: 'Broadcast',
     editor: 'Editor',
   },
   rolesPlural: {
@@ -57,6 +58,7 @@ export default {
     qa: 'QA reviewers',
     'backup-lead': 'backup leads',
     backup: 'the backup team',
+    broadcast: 'the Broadcast team',
     editor: 'editors',
   },
   connection: {

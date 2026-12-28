@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { userService, groupService } from '../services/api';
+import { ROLES } from '../navigation';
 import {
   Users as UsersIcon,
   Plus,
@@ -632,7 +633,7 @@ export default function Users() {
 
   // Determine which roles current user can manage
   const getManageableRoles = () => {
-    if (isAdmin()) return ['admin', 'team-lead', 'group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'editor'];
+    if (isAdmin()) return [...ROLES];
     if (isTeamLead()) return ['group-leader', 'qa-lead', 'qa', 'backup-lead', 'backup', 'editor'];
     if (isGroupLeader()) return ['editor'];
     if (isQALead()) return ['qa'];
@@ -661,7 +662,7 @@ export default function Users() {
     setLoading(true);
     try {
       // For non-admin roles, filter by manageable roles
-      const roleFilterParam = roleFilter || (manageableRoles.length < 8 ? manageableRoles.join(',') : '');
+      const roleFilterParam = roleFilter || (manageableRoles.length < ROLES.length ? manageableRoles.join(',') : '');
       
       const [usersRes, rolesRes, groupsRes] = await Promise.all([
         userService.getAll({ search, role: roleFilterParam, status: statusFilter }),
@@ -731,6 +732,7 @@ export default function Users() {
     qa: 'bg-green-100 text-green-700',
     'backup-lead': 'bg-orange-100 text-orange-700',
     backup: 'bg-yellow-100 text-yellow-700',
+    broadcast: 'bg-pink-100 text-pink-700',
     editor: 'bg-gray-100 text-gray-700',
   };
 
