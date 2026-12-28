@@ -73,7 +73,7 @@ export const openLineOf = (rounds, userId) => (currentRound(rounds)?.lines ?? []
 
 /** The problems of the report as one short list of what to do, worst first */
 export function toDoOf(problems) {
-  const rank = { disk_full: 0, overdue: 1, no_disk: 2, run_failed: 3, not_seen: 4, verification_due: 5, unmarked: 6, disk_nearly_full: 7 };
+  const rank = { disk_full: 0, overdue: 1, no_disk: 2, copy_missing: 3, run_failed: 4, not_seen: 5, verification_due: 6, unmarked: 7, disk_nearly_full: 8 };
 
   return [...(problems ?? [])].sort((a, b) => (rank[a.kind] ?? 9) - (rank[b.kind] ?? 9));
 }

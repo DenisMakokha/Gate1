@@ -560,6 +560,265 @@ class BackupDisksTest extends ApiTestCase
         return $group;
     }
 
+    /** What the records say, counted without the backup service: per editor, the clips that count for the second copy and those with a verified copy on a disk in service. */
+    private function countedFromRecords(): array
+    {
+        $inService = BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
+        $copied = Backup::query()->where('is_verified', true)->whereIn('backup_drive_id', $inService)->pluck('media_id')->unique()->all();
+        $rows = [];
+
+        foreach (Media::where('event_id', $this->meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->get(['id', 'editor_id']) as $clip) {
+            $row = &$rows[(int) $clip->editor_id];
+            $row ??= ['clips' => 0, 'on_disk' => 0];
+            $row['clips']++;
+
+            if (in_array($clip->id, $copied, true)) {
+                $row['on_disk']++;
+            }
+            unset($row);
+        }
+
+        return $rows;
+    }
+
+    /** The team's report, the leaders' summary and the close-out board all say what the records say. */
+    private function assertEveryNumberEqualsTheRecords(string $when): array
+    {
+        $counted = $this->countedFromRecords();
+        $report = $this->actingAs($this->lead, 'api')->getJson('/api/backup')->assertStatus(200);
+
+        foreach ($report->json('editors') as $row) {
+            $mine = $counted[$row['user_id']] ?? ['clips' => 0, 'on_disk' => 0];
+
+            $this->assertSame($mine, ['clips' => $row['clips'], 'on_disk' => $row['on_disk']], $when);
+            $this->assertSame($mine['clips'] > 0 ? (int) round($mine['on_disk'] / $mine['clips'] * 100) : 100, $row['percent'], $when);
+        }
+
+        $this->assertSame(array_sum(array_column($counted, 'clips')), $report->json('team.clips'), $when);
+        $this->assertSame(array_sum(array_column($counted, 'on_disk')), $report->json('team.on_disk'), $when);
+
+        $summary = $this->actingAs($this->personOf('team-lead'), 'api')->getJson('/api/backup/summary')->assertStatus(200);
+
+        $this->assertSame([$report->json('team.clips'), $report->json('team.on_disk'), $report->json('team.percent')], [$summary->json('team.clips'), $summary->json('team.on_disk'), $summary->json('team.percent')], $when);
+
+        $closeout = $this->actingAs($this->personOf('admin'), 'api')->getJson('/api/closeout')->assertStatus(200);
+
+        foreach ($closeout->json('editors') as $row) {
+            $mine = $counted[$row['user_id']] ?? ['clips' => 0, 'on_disk' => 0];
+
+            $this->assertSame($mine, ['clips' => $row['backup']['clips'], 'on_disk' => $row['backup']['on_disk']], $when);
+        }
+
+        $this->assertSame($report->json('team.on_disk'), $closeout->json('totals.backup_on_disk'), $when);
+
+        return $report->json();
+    }
+
+    /**
+     * The lines of a round of the report as they stand, by editor (`[editor id => state]`), compared
+     * whichever order the lines come in.
+     */
+    private function assertLines(array $report, int $round, array $expected, string $when = ""): void
+    {
+        $actual = [];
+
+        foreach ($report['rounds']['rounds'][$round]['lines'] as $line) {
+            $actual[$line['user_id']] = $line['state'];
+        }
+
+        ksort($actual);
+        ksort($expected);
+
+        $this->assertSame($expected, $actual, $when);
+    }
+
+    /** One editor's line of the report */
+    private function rowOf(array $report, User $editor): array
+    {
+        return collect($report['editors'])->firstWhere('user_id', $editor->id);
+    }
+
+    /**
+     * A day of the backup team, from the morning to the night (the drill of Gate 6 as the server
+     * plays it): three editors, two disks, three rounds; a copy with a wrong hash, a disk lost with
+     * the only copies of two editors on it, found and read back, a disk chosen instead, one retired.
+     * After every turn the report, the leaders' summary and the close-out board equal the records.
+     */
+    public function test_a_day_of_the_backup_team_from_morning_to_night_and_every_number_equals_the_records(): void
+    {
+        SystemSetting::set('backup.round_times', '10:00,13:00,16:00', 'string', 'backup');
+        $mary = User::factory()->create(['name' => 'Mary Njeri']);
+        $mary->roles()->attach(\App\Models\Role::firstOrCreate(['slug' => 'editor'], ['name' => 'Editor']));
+        $marysDevice = $this->device($mary);
+        $tick = fn (string $time) => Carbon::setTestNow("2026-12-28 {$time}");
+
+        // 08:30. The morning: last evening's clips wait for the first round
+        $tick('08:30:00');
+        $this->aClip($this->jane, 'C0001', ['checksum' => self::A, 'created_at' => now()->subHours(12)]);
+        $this->aClip($this->jane, 'C0002', ['checksum' => self::B, 'created_at' => now()->subHours(12)]);
+        $this->aClip($this->jane, 'C0003', ['checksum' => self::C, 'created_at' => now()->subHours(11)]);
+        $this->aClip($this->jane, 'C0004', ['tag_status' => Media::TAG_UNTAGGED, 'display_filename' => null, 'original_filename' => 'FILE0004.MP4', 'created_at' => now()->subHours(11)]);
+        $this->aClip($this->peter, 'P0001', ['checksum' => self::A, 'created_at' => now()->subHours(12)]);
+        $this->aClip($this->peter, 'P0002', ['checksum' => self::B, 'created_at' => now()->subHours(12)]);
+        foreach (['M0001' => self::A, 'M0002' => self::B, 'M0003' => self::C] as $tag => $hash) {
+            $this->aClip($mary, $tag, ['checksum' => $hash, 'created_at' => now()->subHours(12)]);
+        }
+        $this->registerDisk('ARCHIVE-1')->assertStatus(201);
+        $this->registerDisk('ARCHIVE-2')->assertStatus(201);
+
+        $report = $this->assertEveryNumberEqualsTheRecords('the morning');
+
+        $this->assertSame([9, 0, 0], [$report['team']['clips'], $report['team']['on_disk'], $report['team']['percent']]);
+        $this->assertSame(['no_disk', 'no_disk', 'no_disk', 'unmarked', 'unmarked'], array_column($report['problems'], 'kind'), 'nobody has a disk yet, and the two new ones were never plugged in');
+        $this->assertSame(['upcoming', 'upcoming', 'upcoming'], array_column($report['rounds']['rounds'], 'state'));
+
+        // 10:00. The first round opens with a line for each of the three
+        $tick('10:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $report = $this->assertEveryNumberEqualsTheRecords('the first round opens');
+        $this->assertSame(['open', 'upcoming', 'upcoming'], array_column($report['rounds']['rounds'], 'state'));
+        $this->assertLines($report, 0, [$this->jane->id => 'pending', $this->peter->id => 'pending', $mary->id => 'pending'], 'a line for each of the three');
+
+        // 10:05. Jane's desk: ARCHIVE-1, registered in the morning, is marked here with its code, and one of her files does not hash as the server says
+        $this->ask($this->janesDevice, 'POST', '/api/agent/backup/disk/bind', ['code' => BackupDrive::where('label', 'ARCHIVE-1')->value('registration_code'), 'hardware_id' => 'USB-ARCHIVE-1', 'fs_uuid' => 'UUID-ARCHIVE-1', 'capacity_bytes' => 4000, 'free_bytes' => 3000, 'filesystem' => 'exfat'])->assertStatus(200)->assertJsonPath('disk.state', 'in_service');
+        $drive = $this->theDisk();
+        $run = $this->runOn($this->janesDevice, $drive->id);
+        $this->ask($this->janesDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive->id, 'run_id' => $run->id, 'items' => [
+            ['media_id' => 'MED-C0001', 'sha256' => self::A], ['media_id' => 'MED-C0002', 'sha256' => self::B], ['media_id' => 'MED-C0003', 'sha256' => self::A],
+        ]])->assertStatus(200);
+        $this->ask($this->janesDevice, 'POST', "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 2])->assertStatus(200);
+
+        // 10:10. Peter's desk: ARCHIVE-2 is marked here, and everything on it is right
+        $this->ask($this->petersDevice, 'POST', '/api/agent/backup/disk/bind', ['code' => BackupDrive::where('label', 'ARCHIVE-2')->value('registration_code'), 'hardware_id' => 'USB-ARCHIVE-2', 'fs_uuid' => 'UUID-ARCHIVE-2', 'capacity_bytes' => 4000, 'free_bytes' => 3000, 'filesystem' => 'exfat'])->assertStatus(200)->assertJsonPath('disk.state', 'in_service');
+        $drive2 = BackupDrive::where('label', 'ARCHIVE-2')->first();
+        $run = $this->runOn($this->petersDevice, $drive2->id);
+        $this->ask($this->petersDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive2->id, 'run_id' => $run->id, 'items' => [
+            ['media_id' => 'MED-P0001', 'sha256' => self::A], ['media_id' => 'MED-P0002', 'sha256' => self::B],
+        ]])->assertStatus(200);
+        $this->ask($this->petersDevice, 'POST', "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 2])->assertStatus(200);
+
+        $tick('10:15:00');
+        $report = $this->assertEveryNumberEqualsTheRecords('after the first two desks');
+
+        $this->assertSame([2, 4, 50], [(int) $this->rowOf($report, $this->jane)['on_disk'], $this->rowOf($report, $this->jane)['clips'], $this->rowOf($report, $this->jane)['percent']], 'the file that hashed otherwise is on record and does not count');
+        $this->assertSame(100, $this->rowOf($report, $this->peter)['percent']);
+        $this->assertSame(0, $this->rowOf($report, $mary)['on_disk']);
+        $this->assertSame([4, 9, 44], [$report['team']['on_disk'], $report['team']['clips'], $report['team']['percent']]);
+        $this->assertLines($report, 0, [$this->jane->id => 'partial', $this->peter->id => 'done', $mary->id => 'pending'], 'a line follows the run at the desk');
+        $this->assertSame('ARCHIVE-1', $this->rowOf($report, $this->jane)['current_disk']['label']);
+
+        // 11:30. The morning's work: Jane names one more
+        $tick('11:30:00');
+        $this->aClip($this->jane, 'C0006', ['checksum' => self::B, 'created_at' => now()]);
+
+        // 13:00. The first round is told as it closed; the second opens for those with something new
+        $tick('13:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $report = $this->assertEveryNumberEqualsTheRecords('the second round opens');
+
+        $this->assertLines($report, 0, [$this->jane->id => 'partial', $this->peter->id => 'done', $mary->id => 'missed'], 'Mary’s line, nobody having come to her desk, is missed');
+        $this->assertSame(2, count($report['rounds']['rounds'][1]['lines']), 'Peter has nothing new and a disk: no line');
+        $this->assertSame(3, $report['rounds']['rounds'][1]['lines'][0]['new_clips']);
+        $this->assertSame('Backup round 10:00: 2 of 3 not done', Notification::where('type', 'backup_round')->orderByDesc('id')->first()->title);
+
+        // 13:10. Mary's desk with ARCHIVE-2, brought by the team
+        $run = $this->runOn($marysDevice, $drive2->id, 'manual');
+        $this->ask($marysDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive2->id, 'run_id' => $run->id, 'items' => [
+            ['media_id' => 'MED-M0001', 'sha256' => self::A], ['media_id' => 'MED-M0002', 'sha256' => self::B], ['media_id' => 'MED-M0003', 'sha256' => self::C],
+        ]])->assertStatus(200);
+        $this->ask($marysDevice, "POST", "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 3])->assertStatus(200);
+
+        // 13:20. Jane's desk again: the file that hashed otherwise is made once more, and the new one
+        $run = $this->runOn($this->janesDevice, $drive->id);
+        $this->ask($this->janesDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive->id, 'run_id' => $run->id, 'items' => [
+            ['media_id' => 'MED-C0003', 'sha256' => self::C], ['media_id' => 'MED-C0006', 'sha256' => self::B],
+        ]])->assertStatus(200);
+        $this->ask($this->janesDevice, "POST", "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 2])->assertStatus(200);
+
+        $tick('13:30:00');
+        $report = $this->assertEveryNumberEqualsTheRecords('after the second desks');
+
+        $this->assertSame([4, 5, 80], [$this->rowOf($report, $this->jane)['on_disk'], $this->rowOf($report, $this->jane)['clips'], $this->rowOf($report, $this->jane)['percent']]);
+        $this->assertSame(100, $this->rowOf($report, $mary)['percent']);
+        $this->assertSame('ARCHIVE-2', $this->rowOf($report, $mary)['current_disk']['label'], 'the disk to bring is the last one used at the desk');
+
+        // 14:00. ARCHIVE-2 is lost with the only copies of two editors on it
+        $tick('14:00:00');
+        $this->actingAs($this->lead, 'api')->postJson("/api/backup/disks/{$drive2->id}/lost", ['note' => 'Left in the matatu'])->assertStatus(200)->assertJsonPath('disk.state', 'lost');
+        $report = $this->assertEveryNumberEqualsTheRecords('ARCHIVE-2 lost');
+
+        $this->assertSame(0, $this->rowOf($report, $this->peter)['on_disk']);
+        $this->assertSame(0, $this->rowOf($report, $mary)['on_disk']);
+        $this->assertNull($this->rowOf($report, $mary)['current_disk']);
+        $this->assertSame(['no_disk', 'no_disk'], array_column($report['problems'], 'kind'), 'Peter and Mary have no disk to bring');
+        $this->assertSame([4, 10, 40], [$report['team']['on_disk'], $report['team']['clips'], $report['team']['percent']]);
+
+        // The lead brings Mary to ARCHIVE-1 instead, and the disk comes to her desk
+        $this->actingAs($this->lead, 'api')->postJson("/api/backup/disks/{$drive->id}/assign", ['user_id' => $mary->id])->assertStatus(200);
+        $run = $this->runOn($marysDevice, $drive->id, 'manual');
+        $this->ask($marysDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive->id, 'run_id' => $run->id, 'items' => [
+            ['media_id' => 'MED-M0001', 'sha256' => self::A], ['media_id' => 'MED-M0002', 'sha256' => self::B], ['media_id' => 'MED-M0003', 'sha256' => self::C],
+        ]])->assertStatus(200);
+        $this->ask($marysDevice, "POST", "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 3])->assertStatus(200);
+
+        // 16:00. The second round closes, told; the last one opens
+        $tick('16:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $report = $this->assertEveryNumberEqualsTheRecords('the last round opens');
+
+        $this->assertLines($report, 1, [$this->jane->id => 'partial', $mary->id => 'done']);
+        $this->assertSame(2, count($report['rounds']['rounds'][2]['lines']), 'Jane has one kept clip to copy, Peter has no disk');
+        $this->assertSame('Backup round 13:00: 1 of 2 not done', Notification::where('type', 'backup_round')->orderByDesc('id')->first()->title);
+
+        // 17:00. ARCHIVE-2 is found: it counts again once it has been read back, and one file on it is gone
+        $tick('17:00:00');
+        $this->actingAs($this->lead, 'api')->postJson("/api/backup/disks/{$drive2->id}/found")->assertStatus(200)->assertJsonPath('disk.state', 'needs_check');
+        $this->assertSame(0, $this->rowOf($this->assertEveryNumberEqualsTheRecords('found, not yet read back'), $this->peter)['on_disk']);
+        $this->ask($this->petersDevice, 'GET', "/api/agent/backup/disk/{$drive2->id}/checklist")->assertStatus(200);
+        $this->ask($this->petersDevice, 'POST', "/api/agent/backup/disk/{$drive2->id}/checked", ['results' => [
+            ['media_id' => 'MED-P0001', 'state' => 'ok'], ['media_id' => 'MED-P0002', 'state' => 'missing'],
+        ]])->assertStatus(200)->assertJsonPath('disk.state', 'in_service');
+        $report = $this->assertEveryNumberEqualsTheRecords('read back');
+
+        $this->assertSame([1, 2], [$this->rowOf($report, $this->peter)['on_disk'], $this->rowOf($report, $this->peter)['clips']], 'what was read back and matched counts; what is gone does not');
+        $gone = collect($report['problems'])->firstWhere('kind', 'copy_missing');
+
+        $this->assertSame('ARCHIVE-2: 1 file was gone or unreadable when it was read back. Peter Kamau has clips to copy again.', $gone['text'], 'a file found gone at a read-back is something to see to, and is said so');
+        $this->assertSame('warning', $gone['severity']);
+        $this->assertSame('ARCHIVE-2', $this->rowOf($report, $this->peter)['current_disk']['label']);
+        // The file that is gone is on the plan again, and copying it again counts again
+        $plan = $this->ask($this->petersDevice, 'GET', "/api/agent/backup/disk/{$drive2->id}/plan")->assertStatus(200);
+
+        $this->assertContains('MED-P0002', array_column($plan->json('clips'), 'media_id'));
+        $this->ask($this->petersDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $drive2->id, 'items' => [['media_id' => 'MED-P0002', 'sha256' => self::B]]])->assertStatus(200);
+        $report = $this->assertEveryNumberEqualsTheRecords('the gone file copied again');
+
+        $this->assertSame([2, 2], [$this->rowOf($report, $this->peter)['on_disk'], $this->rowOf($report, $this->peter)['clips']]);
+        $this->assertNotContains('copy_missing', array_column($report['problems'], 'kind'), 'copied again, it is no longer something to see to');
+
+        // 18:00. The last round closes two hours after the last hour of the day
+        $tick('18:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $report = $this->assertEveryNumberEqualsTheRecords('the day over');
+
+        $this->assertLines($report, 2, [$this->jane->id => 'missed', $this->peter->id => 'missed']);
+        $this->assertSame(['closed', 'closed', 'closed'], array_column($report['rounds']['rounds'], 'state'));
+        $this->assertSame('Backup round 16:00: 2 of 2 not done', Notification::where('type', 'backup_round')->orderByDesc('id')->first()->title);
+
+        // 19:00. ARCHIVE-1 is retired: what is on it is no longer a copy, and its editors are shown as having no disk.
+        // Mary's three count all the same, on ARCHIVE-2 since it was read back; Jane's four were on ARCHIVE-1 alone
+        $tick('19:00:00');
+        $this->actingAs($this->lead, 'api')->postJson("/api/backup/disks/{$drive->id}/retire")->assertStatus(200)->assertJsonPath('disk.state', 'retired');
+        $report = $this->assertEveryNumberEqualsTheRecords('ARCHIVE-1 retired');
+
+        $this->assertSame([0, 5], [$this->rowOf($report, $this->jane)['on_disk'], $this->rowOf($report, $this->jane)['clips']]);
+        $this->assertNull($this->rowOf($report, $this->jane)['current_disk']);
+        $this->assertSame([3, 3], [$this->rowOf($report, $mary)['on_disk'], $this->rowOf($report, $mary)['clips']]);
+        $this->assertSame([5, 10, 50], [$report['team']['on_disk'], $report['team']['clips'], $report['team']['percent']]);
+        $this->assertSame('retired', collect($report['disks'])->firstWhere('label', 'ARCHIVE-1')['state']);
+        $this->assertSame(3, Notification::where('type', 'backup_round')->where('user_id', $this->lead->id)->count(), 'told once for each of the three rounds, and never again');
+    }
+
     public function test_leaders_see_the_share_of_their_own_editors_and_the_close_out_carries_it(): void
     {
         $this->seedClips();

@@ -1214,6 +1214,19 @@ class BackupService
             }
         }
 
+        // A file found gone, changed or unreadable when a disk was read back is on the plan again: said so, since it is
+        // why an editor has clips to copy once more (02, section 4.8). Only while the clip is on no disk in service.
+        $inService = $disks->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
+
+        foreach (Backup::query()->where('is_verified', false)->whereIn('problem', ['missing', 'mismatch', 'unreadable'])
+            ->whereHas('media', fn ($query) => $query->where('event_id', $meeting->id)->whereNotExists(fn ($copy) => $copy->selectRaw('1')->from('backups')->whereColumn('backups.media_id', 'media.id')->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService)))
+            ->get()->groupBy('backup_drive_id') as $driveId => $copies) {
+            $drive = $disks->firstWhere('id', $driveId);
+            $names = $copies->map(fn (Backup $copy) => $copy->media?->editor?->name)->filter()->unique()->values();
+
+            $problems[] = ['kind' => 'copy_missing', 'severity' => 'warning', 'disk_id' => $driveId, 'label' => $drive?->display_label ?? "Disk {$driveId}", 'text' => ($drive?->display_label ?? 'A disk').': '.$copies->count().($copies->count() === 1 ? ' file was' : ' files were').' gone or unreadable when it was read back. '.($names->isEmpty() ? '' : $names->implode(', ').' '.($names->count() === 1 ? 'has' : 'have').' clips to copy again.')];
+        }
+
         foreach (BackupRun::where('event_id', $meeting->id)->where('started_at', '>=', $now->copy()->startOfDay())->where('failed', '>', 0)->orderByDesc('started_at')->limit(20)->get() as $run) {
             $problems[] = ['kind' => 'run_failed', 'severity' => 'warning', 'run_id' => $run->id, 'user_id' => $run->user_id, 'name' => $run->editor?->name, 'text' => ($run->editor?->name ?? 'An editor').": {$run->failed} clips did not copy today."];
         }

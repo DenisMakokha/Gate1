@@ -314,6 +314,8 @@ class CloseoutTest extends ApiTestCase
 
     public function test_the_scheduler_starts_the_closeout_on_the_last_day_at_the_set_hour(): void
     {
+        // From the morning: four hours on must stay the last day, whichever hour the suite itself runs at
+        $this->travelTo(today()->setTime(10, 0));
         $this->event->update(['end_date' => today()]);
         SystemSetting::set('oversight.close_warning_time', '16:00', 'string', 'oversight');
         Cache::flush();

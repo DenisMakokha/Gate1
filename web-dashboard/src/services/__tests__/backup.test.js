@@ -26,12 +26,12 @@ describe('the leaders’ numbers of the summary', () => {
 });
 
 describe('the order of what there is to do', () => {
-  it('is worst first: a full disk, an editor overdue, an editor without a disk, a run that failed, a disk not seen', () => {
+  it('is worst first: a full disk, an editor overdue, an editor without a disk, a file gone at a read-back, a run that failed, a disk not seen', () => {
     const problems = [
-      { kind: 'not_seen', severity: 'warning' }, { kind: 'no_disk', severity: 'warning' }, { kind: 'disk_full', severity: 'danger' }, { kind: 'run_failed', severity: 'warning' }, { kind: 'overdue', severity: 'warning' },
+      { kind: 'not_seen', severity: 'warning' }, { kind: 'no_disk', severity: 'warning' }, { kind: 'disk_full', severity: 'danger' }, { kind: 'run_failed', severity: 'warning' }, { kind: 'overdue', severity: 'warning' }, { kind: 'copy_missing', severity: 'warning' },
     ];
 
-    expect(toDoOf(problems).map((problem) => problem.kind)).toEqual(['disk_full', 'overdue', 'no_disk', 'run_failed', 'not_seen']);
+    expect(toDoOf(problems).map((problem) => problem.kind)).toEqual(['disk_full', 'overdue', 'no_disk', 'copy_missing', 'run_failed', 'not_seen']);
     expect(toDoOf(undefined)).toEqual([]);
   });
 });

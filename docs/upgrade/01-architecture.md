@@ -10,6 +10,7 @@
 | No internet can be assumed | Server, auth, time sync and updates all live on the LAN |
 | Footage is sensitive personal data | No plaintext credentials on laptops, revocable sessions, audit everything, nothing on the NAS is ever deleted by an editor |
 | One NAS device | It is the server, the database host and the storage; it needs a UPS and a restore path |
+| The second copy of every renamed clip is made at the editor's desk, on the backup team's disks | Nothing copies masters over the LAN: the agent copies from its own local file onto a registered disk, the server keeps the record and counts a copy only by its hash (07, 6.3) |
 
 ## 2. Logical architecture
 
@@ -19,6 +20,7 @@
  Editor personal machine ── Gate 1 agent (Electron)
    copy + hash + verify     tag while listening      upload renamed clips
    clear card               local drafts               resume + retry
+   second copy onto the backup team's disk, at the desk, by rounds
         │                                                          │
         │  HTTPS (bearer session, device-bound)                    │ chunked upload
         ▼                                                          ▼
@@ -34,7 +36,8 @@
 │        masters/<meeting>/<editor-id>/   (renamed clips only)                 │
 │        landing/   (incoming .part files)                                     │
 │        proxies/  thumbs/                                                     │
-│   └─ USB drive (replicas + nightly database backup)                          │
+│   └─ USB drive (the database dumps)                                          │
+
 └──────────────────────────────────────────────────────────────────────────────┘
         │  HTTPS
  Browsers on admin / leader / QA / backup / Broadcast machines
@@ -53,6 +56,7 @@
 | Clear the card safely | `core/ingest/clearCard` |
 | Tag while listening; rename; drafts; revisions | `core/tagging` |
 | Upload renamed clips with resume and throttling | `core/sync` |
+| The second copy: a backup disk plugged in is known by its marker (or marked once with a lead's code), read back when due, takes what is new of this editor's clips, each file copied and checked against the server's hash, every step reported | `core/backup` |
 | Detect manual copies and local deletions | `core/observe` |
 | Local audit log and durable queue for server reports | `core/util` (existing) |
 
@@ -69,12 +73,13 @@ The agent never touches the NAS filesystem and never holds NAS credentials.
 | Media jobs: probe, thumbnail, proxy | `app/Jobs`, `FfmpegService` |
 | Signed, expiring download and stream URLs | `MediaStreamController` |
 | Oversight aggregates | `OversightService` |
+| The backup disks: one registry, the plan for a desk, runs and copies counted by hash, the read-back, lost, found, retired, the rounds of the day, the team's report and the leaders' summary | `BackupService`, `BackupDisksController`, `gate1:backup` |
 | Notifications, alerts, SLA timers | `NotificationService`, scheduler commands |
 | Audit (append-only, hash-chained) | `AuditLog::log` |
 
 ### 3.3 Web dashboard (React)
 
-Existing pages stay. New: **Oversight** (live board), **Broadcast library**, **Close-out**, **Replicas** (later phase). Fixed: the crashes and contract mismatches listed in the delivery plan.
+Existing pages stay. New: **Oversight** (live board), **Broadcast library**, **Close-out**, **Backup** (the backup team's dashboard, in place of the old Backups page; 07, 6.3). Fixed: the crashes and contract mismatches listed in the delivery plan.
 
 ### 3.4 Mobile (Expo)
 
@@ -89,6 +94,7 @@ Frozen. It builds and runs no new work. Revisited after the pilot.
 | Clip upload | Only after a clip is renamed | The clip size |
 | Heartbeat (device status, disk, counts) | Every 30 s | Bytes |
 | Oversight polling | Every 10 s per open board | Kilobytes |
+| A backup disk seen or marked, the plan for the desk, a run's copies with their hashes, a read-back | While a backup disk is at a desk | Kilobytes; the files themselves never cross the LAN |
 | Proxy / original downloads | When someone previews or downloads | Proxy or original size |
 
 A clip that is copied and never renamed never crosses the LAN. Uploads are therefore a fraction of ingest and are scheduled, not competing with copying.
@@ -144,7 +150,7 @@ Upload scheduling (software):
 | Power loss mid-copy | Only `.part` files exist; they are swept on restart and the copy restarts for that file. |
 | Power loss on the NAS | UPS plus database WAL; uploads resume from the stored offset. |
 | Lost editor laptop | Admin revokes the device. The board lists which of its clips were not yet synced. |
-| Lost backup drive | Marked lost; the replica report lists clips that lost redundancy. |
+| Lost backup disk | Marked lost by a backup lead or an administrator: from that moment nothing on it counts as a copy, the editors whose clips were on it are shown without a disk to bring, and the dashboard says to assign another. Found, it is read back before anything more goes onto it, and what matched counts again (02, section 4.8). |
 
 ## 9. What this architecture removes
 

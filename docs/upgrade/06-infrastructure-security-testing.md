@@ -119,7 +119,7 @@ Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days rema
 
 | What | Method | Frequency | Kept |
 |---|---|---|---|
-| Database | `pg_dump -Fc` to `db-backups/`, then copied to the USB replica drive | Every 6 hours during a meeting, nightly otherwise | 14 daily, 8 weekly |
+| Database | `pg_dump -Fc` to `db-backups/`, then copied to a USB drive kept apart | Every 6 hours during a meeting, nightly otherwise | 14 daily, 8 weekly |
 | Masters | The second copy, on the registered backup disks: made at each editor's desk from the editor's own renamed copies, for what is new only, and counted only when its hash is the server's (07, 6.3) | At the backup team's rounds (`backup.round_times`, by default 13:00 and 18:00) | Until the meeting is archived |
 | NAS snapshots | Btrfs or ZFS snapshot of the `gate1` volume | Hourly during a meeting | 24 |
 | Settings and `.env` | Copy with each database dump | With dumps | Same |
@@ -133,7 +133,9 @@ The backup disks are registered and labelled like cards (02, section 2.9), marke
 
 **Restore drill (AT-17), run once before the pilot and after every major release:** load the bundle on a scratch machine, restore the latest dump, start the stack, sign in, open a clip record, and record the time taken.
 
-A RAID is not a backup. The USB replicas and the dumps are the backup.
+**Backup drill (the second half of Gate 6), on real desks and real disks, once before the pilot:** three editors' machines with a day of test recordings named, and two disks. A backup lead registers both on the Backup page and writes each code on its label. The agent at the first desk of each disk asks for the code and marks it; the runs copy what is new while the Sync screen says so; the team's page says which disk to bring next to the third editor and where each one reached. A file is corrupted on one disk by hand, and the disk is marked lost: the numbers of its editors fall at once and the page says to assign another. The disk is found, plugged in, read back: the corrupted file is reported in *To do now* and copied again. Pass condition: for every editor the page's share equals a listing of the disks made by hand (every clip named in the record is on a disk with the server's hash), and the record downloaded at the end names the same clips. The day as the server plays it is green in CI on every push (`BackupDisksTest`, a day simulated from the morning to the night, every number compared with counts made from the records); the drill is the evidence that the desks, the disks and the agent do the same.
+
+A RAID is not a backup. The backup disks and the dumps are the backup.
 
 ## 6. Time, power, network
 
@@ -247,7 +249,7 @@ The reference blueprint lists twenty numbered acceptance items. We keep the idea
 | AT-10 | Sync: only tagged clips upload; interruption at several points resumes; a corrupted upload is rejected | Test report |
 | AT-11 | Oversight numbers equal direct counts from the database; group leaders see only their groups | Automated test output |
 | AT-12 | Alerts arrive within 60 s for card overdue, local deletion and sync stuck | Notification timestamps |
-| AT-13 | Close-out: sign-offs, exemption, upload as untagged, blocked close | Test report |
+| AT-13 | Close-out: sign-offs, exemption, upload as untagged, blocked close. The backup disks: every renamed clip and every clip kept without a name of a full test meeting is on a backup disk with the server's hash; a copy that hashes otherwise never counts; a lost disk counts for nothing until read back; the team's report, the leaders' summary and the close-out board equal the records | Automated test output (a day simulated, green in CI); the backup drill of section 5, with the disks listed by hand; the downloaded record |
 | AT-14 | Broadcast: search, preview through the proxy, bulk download with manifest and audit rows | Screenshots, `download_events` rows |
 | AT-15 | Every endpoint × every role returns the expected status | Route × role report from CI |
 | AT-16 | Audit chain verifies; `UPDATE` and `DELETE` on `audit_logs` are rejected | Query output |
