@@ -416,6 +416,16 @@ A screen is not finished until all of these exist for it.
   server names as `YYYY-MM-DD` in the meeting's own time is written as the kit
   writes days and never moved across midnight by the viewer's clock.
 
+- **The players speak with the server's voice** (5.5): a player never
+  decides for itself whether a clip can be watched. It asks, and shows what it
+  is told: *Preview from the server* when there is one; otherwise the server's
+  reason as the title (*The preview is being made*) and one sentence on what to
+  do (*Come back in a few minutes.*), with no *Play* that cannot and no
+  *Download* that would open nothing. A person who may not watch a clip is told
+  so in the server's own sentence. The same reading serves the Search player,
+  the Issues player and the Broadcast preview, so one state reads the same on
+  every screen.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

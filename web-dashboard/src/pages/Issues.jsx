@@ -1,14 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { issueService } from '../services/api';
+import { playbackService } from '../services/playback';
 import { AlertTriangle, CheckCircle, Clock, ArrowUp, Eye, MessageSquare, Play, X, Video } from 'lucide-react';
 
-// Video Playback Modal for QA Issue Review
-function IssuePlaybackModal({ issue, onClose }) {
+// The player for reviewing an issue: the server says where the clip may be watched from, or why it may not yet
+export function IssuePlaybackModal({ issue, onClose }) {
+  const media = issue?.media;
+  const [source, setSource] = useState(null);
+
+  useEffect(() => {
+    let gone = false;
+
+    setSource(null);
+
+    if (!media?.media_id) {
+      setSource({ available: false, type: 'refused', label: 'This issue has no clip to watch.', url: null, note: null });
+
+      return undefined;
+    }
+
+    playbackService.source(media.media_id).then((said) => {
+      if (!gone) setSource(said);
+    });
+
+    return () => { gone = true; };
+  }, [media?.media_id]);
+
   if (!issue) return null;
-  
-  const media = issue.media;
-  
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-75 z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
@@ -27,12 +47,12 @@ function IssuePlaybackModal({ issue, onClose }) {
         
         {/* Video Player */}
         <div className="aspect-video bg-black">
-          {media?.preview_url ? (
+          {source?.available ? (
             <video
               controls
               autoPlay
               className="w-full h-full"
-              src={media.preview_url}
+              src={source.url}
             >
               Your browser does not support video playback.
             </video>
@@ -40,8 +60,8 @@ function IssuePlaybackModal({ issue, onClose }) {
             <div className="w-full h-full flex items-center justify-center text-gray-400">
               <div className="text-center">
                 <Video className="w-16 h-16 mx-auto mb-2 opacity-50" />
-                <p>Preview not available</p>
-                <p className="text-sm">Request playback from backup disk</p>
+                <p>{source?.label ?? 'Asking the server…'}</p>
+                {source?.note && <p className="text-sm mt-1">{source.note}</p>}
               </div>
             </div>
           )}

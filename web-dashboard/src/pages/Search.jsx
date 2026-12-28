@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { mediaService, issueService } from '../services/api';
+import { playbackService } from '../services/playback';
 import { 
   Search as SearchIcon, 
   Video, 
@@ -22,76 +23,38 @@ import {
   Clock,
   Shield,
   FileVideo,
-  Copy
+  Copy,
+  Server
 } from 'lucide-react';
 
-// Playback Source Types
-const PLAYBACK_SOURCES = {
-  VERIFIED_BACKUP: 'verified_backup',
-  EDITOR_STREAM: 'editor_stream',
-  QA_CACHE: 'qa_cache',
-  OFFLINE: 'offline'
+// How each answer of the server about a clip looks on a player (docs/upgrade/03-api.md, section 7)
+const SOURCE_LOOK = {
+  server_proxy: { icon: Server, color: 'text-green-600', bgColor: 'bg-green-50' },
+  offline: { icon: WifiOff, color: 'text-gray-600', bgColor: 'bg-gray-100' },
+  preparing: { icon: Clock, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
+  failed: { icon: AlertTriangle, color: 'text-red-600', bgColor: 'bg-red-50' },
+  refused: { icon: Lock, color: 'text-red-600', bgColor: 'bg-red-50' },
 };
 
-// Playback Modal Component - Full specification compliance
-function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
+// The player: the server says where the clip may be watched from, and whether it may at all
+export function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackLogged, setPlaybackLogged] = useState(false);
   const [source, setSource] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Determine playback source priority
+  // The server's own word on the clip: a preview from the server, or why there is none yet
   useEffect(() => {
-    const determineSource = () => {
-      // Priority 1: Verified Backup
-      if (media.backup_verified && media.backup_available) {
-        setSource({
-          type: PLAYBACK_SOURCES.VERIFIED_BACKUP,
-          label: 'Verified Backup',
-          icon: HardDrive,
-          color: 'text-green-600',
-          bgColor: 'bg-green-50',
-          url: media.backup_stream_url || media.preview_url
-        });
-      }
-      // Priority 2: Editor Stream (if editor online)
-      else if (media.editor_online && media.local_available) {
-        setSource({
-          type: PLAYBACK_SOURCES.EDITOR_STREAM,
-          label: 'Editor Stream (Live)',
-          icon: Wifi,
-          color: 'text-blue-600',
-          bgColor: 'bg-blue-50',
-          url: media.editor_stream_url || media.preview_url
-        });
-      }
-      // Priority 3: QA Cache
-      else if (media.qa_cache_available) {
-        setSource({
-          type: PLAYBACK_SOURCES.QA_CACHE,
-          label: 'QA Review Cache',
-          icon: Shield,
-          color: 'text-yellow-600',
-          bgColor: 'bg-yellow-50',
-          url: media.qa_cache_url
-        });
-      }
-      // No source available
-      else {
-        setSource({
-          type: PLAYBACK_SOURCES.OFFLINE,
-          label: 'Source Offline',
-          icon: WifiOff,
-          color: 'text-red-600',
-          bgColor: 'bg-red-50',
-          url: null
-        });
-      }
-      setLoading(false);
-    };
+    let gone = false;
 
-    determineSource();
-  }, [media]);
+    playbackService.source(media.media_id).then((said) => {
+      if (gone) return;
+      setSource(said);
+      setLoading(false);
+    });
+
+    return () => { gone = true; };
+  }, [media.media_id]);
 
   // Log playback intent before starting
   const handlePlay = async () => {
@@ -126,7 +89,8 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
 
   if (!media) return null;
 
-  const SourceIcon = source?.icon || HardDrive;
+  const look = SOURCE_LOOK[source?.type] ?? SOURCE_LOOK.offline;
+  const SourceIcon = look.icon;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-4">
@@ -140,17 +104,17 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
             </div>
             {/* Source Label */}
             {source && (
-              <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${source.bgColor}`}>
-                <SourceIcon className={`w-4 h-4 ${source.color}`} />
-                <span className={`text-sm font-medium ${source.color}`}>
-                  Source: {source.label}
+              <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${look.bgColor}`}>
+                <SourceIcon className={`w-4 h-4 ${look.color}`} />
+                <span className={`text-sm font-medium ${look.color}`}>
+                  {source.label}
                 </span>
               </div>
             )}
           </div>
           <div className="flex items-center gap-2">
             {/* Download button - Admin/Team Lead only */}
-            {canDownload && source?.type !== PLAYBACK_SOURCES.OFFLINE && (
+            {canDownload && source?.available && (
               <button
                 onClick={handleDownload}
                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
@@ -159,9 +123,9 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
                 Download
               </button>
             )}
-            {canDownload && source?.type !== PLAYBACK_SOURCES.OFFLINE && (
+            {canDownload && source?.available && (
               <button
-                onClick={() => navigator.clipboard.writeText(source?.url || '')}
+                onClick={() => navigator.clipboard.writeText(source.url)}
                 className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
                 title="Copy stream URL"
               >
@@ -179,20 +143,17 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
         </div>
 
         {/* Video Player */}
-        <div className="flex-1 bg-black relative">
+        <div className="flex-1 min-h-[50vh] bg-black relative">
           {loading ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
             </div>
-          ) : source?.type === PLAYBACK_SOURCES.OFFLINE ? (
+          ) : !source?.available ? (
             <div className="absolute inset-0 flex items-center justify-center text-gray-400">
               <div className="text-center">
-                <WifiOff className="w-20 h-20 mx-auto mb-4 opacity-50" />
-                <p className="text-xl font-medium">Source Offline</p>
-                <p className="text-sm mt-2">Video is not currently available for playback</p>
-                <p className="text-xs mt-4 text-gray-500">
-                  Backup disk may be disconnected or editor is offline
-                </p>
+                <SourceIcon className="w-20 h-20 mx-auto mb-4 opacity-50" />
+                <p className="text-xl font-medium text-white">{source?.label}</p>
+                {source?.note && <p className="text-sm mt-2">{source.note}</p>}
               </div>
             </div>
           ) : !isPlaying ? (
@@ -213,7 +174,7 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
               controls
               autoPlay
               className="w-full h-full"
-              src={source?.url || media.preview_url}
+              src={source.url}
               onEnded={() => setIsPlaying(false)}
             >
               Your browser does not support video playback.
@@ -279,26 +240,6 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
                 </span>
               </div>
             )}
-            {/* Backup Badge */}
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${
-              media.backup_verified 
-                ? 'bg-green-50 border border-green-200' 
-                : media.backup_pending
-                ? 'bg-yellow-50 border border-yellow-200'
-                : 'bg-gray-50 border border-gray-200'
-            }`}>
-              <HardDrive className={`w-4 h-4 ${
-                media.backup_verified ? 'text-green-600' : 
-                media.backup_pending ? 'text-yellow-600' : 'text-gray-600'
-              }`} />
-              <span className={`text-sm ${
-                media.backup_verified ? 'text-green-700' : 
-                media.backup_pending ? 'text-yellow-700' : 'text-gray-700'
-              }`}>
-                {media.backup_verified ? 'Backup Verified' : 
-                 media.backup_pending ? 'Backup Pending' : 'No Backup'}
-              </span>
-            </div>
           </div>
 
           {/* Issue Notes */}
@@ -318,7 +259,7 @@ function PlaybackModal({ media, onClose, canDownload, onDownload, user }) {
         <div className="px-4 py-2 bg-gray-100 border-t border-gray-200 text-center">
           <p className="text-xs text-gray-500">
             <Shield className="w-3 h-3 inline mr-1" />
-            All playback actions are logged for audit. User: {user?.name} ({user?.role})
+            All playback actions are logged for audit. User: {user?.name} ({user?.roles?.[0] ?? user?.role})
           </p>
         </div>
       </div>
@@ -429,11 +370,9 @@ export default function Search() {
     try {
       // Request download URL from API
       const response = await mediaService.getDownloadUrl?.(media.media_id);
+      // Only a link the server signed is opened; there is nothing else that could be
       if (response?.url) {
         window.open(response.url, '_blank');
-      } else {
-        // Fallback to preview URL
-        window.open(media.preview_url || media.backup_stream_url, '_blank');
       }
     } catch (error) {
       console.error('Download failed:', error);
