@@ -63,6 +63,12 @@ class Event extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Who closed the meeting (the close-out of Phase 6). */
+    public function closedBy()
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
     public function groups()
     {
         return $this->hasMany(Group::class);

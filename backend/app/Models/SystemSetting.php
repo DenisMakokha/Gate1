@@ -57,8 +57,12 @@ class SystemSetting extends Model
             $value = Crypt::encryptString($value);
         }
 
-        $setting->value = is_array($value) ? json_encode($value) : (string) $value;
+        // A boolean false is "0": an empty value reads as never set, so a switch could not be turned off
+        $setting->value = is_array($value) ? json_encode($value) : ($setting->type === 'boolean' ? (filter_var($value, FILTER_VALIDATE_BOOLEAN) ? '1' : '0') : (string) $value);
         $setting->save();
+
+        // What was set is read at once, not an hour later when the cache runs out
+        Cache::forget('system_settings');
     }
 
     public static function getGroup(string $group): array

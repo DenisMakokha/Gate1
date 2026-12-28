@@ -8,6 +8,7 @@ use App\Models\CustodyEvent;
 use App\Models\DeviceMediaCopy;
 use App\Models\Event;
 use App\Models\Media;
+use App\Models\MeetingSignoff;
 use App\Models\SdCard;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -54,6 +55,18 @@ class OversightService
         return ['groups' => array_map('intval', $led), 'editors' => $this->editorsOf($led), 'own' => false];
     }
 
+    /** Editor rows by the board's own query and definitions, for the close-out (05, section 6): so an editor's clips are counted the same on both. */
+    public function editorRowsFor(Event $meeting, array $editorIds): array
+    {
+        if ($editorIds === []) {
+            return [];
+        }
+
+        $staleAfter = (int) (SystemSetting::get('oversight.stale_after_seconds', 90) ?? 90);
+
+        return $this->editorRows($meeting, array_map('intval', $editorIds), now(), $staleAfter);
+    }
+
     /** Everything in the meeting, for the server's own work: the alerts, the escalation. */
     public function wholeMeeting(Event $meeting): array
     {
@@ -87,6 +100,23 @@ class OversightService
             'card' => $row['card'],
             'alerts' => $row['alerts'],
             'presence' => $row['presence'],
+            // The close-out (05, section 6): the meeting's state and this editor's sign-off, for the agent's banner
+            'closeout' => $this->closeoutOf($meeting, $editor),
+        ];
+    }
+
+    /** The close-out as the editor's own screen shows it: the meeting's state, their sign-off and how long it has been on. @return array{state: string, started_at: ?string, signoff: ?string, undecided: int, sync_pending: int} */
+    private function closeoutOf(Event $meeting, User $editor): array
+    {
+        $signoff = MeetingSignoff::where('event_id', $meeting->id)->where('editor_id', $editor->id)->first();
+        $row = $this->boardOf($meeting, $this->ownScope($editor))['editors'][0];
+
+        return [
+            'state' => $meeting->closeout_state,
+            'started_at' => $meeting->closeout_started_at?->toISOString(),
+            'signoff' => $signoff?->state,
+            'undecided' => $row['counts']['undecided'],
+            'sync_pending' => $row['counts']['sync_queued'] + $row['counts']['syncing'],
         ];
     }
 

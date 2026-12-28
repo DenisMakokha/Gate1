@@ -334,6 +334,8 @@ Only `tagged` clips enter `queued`. A later revision of a stored clip changes me
 
 `open → ready` (undecided = 0 and sync_pending = 0) `→ signed_off`. `open | ready → exempt` with a reason (admin only, audited).
 
+**As implemented (6.1).** `meeting_signoffs` also keeps `ready_at`, when nothing was left outstanding by itself, so a sign-off waiting to be signed can be told apart and pressed for. Until it is signed, a `ready` sign-off goes back to `open` if clips become outstanding again (a card loaded after the close-out started); `signed_off` and `exempt` are decisions and never move. While a sign-off is `open` or `ready`, `undecided_count` and `sync_pending_count` are kept current by `gate1:closeout` every minute; from the moment it is signed or exempted they are the snapshot the columns describe. The meeting is `open` while none of its sign-offs is resolved, `in_progress` once some are and others are not, and `ready` when none is `open`; closing it does not change `events.status` (an administrator archives the meeting from Events when the work on it is done), and the per-editor summary of 05 section 6 is kept in the `meeting.closed` audit row and served as CSV by `GET /closeout/export`.
+
 ## 5. Invariants the server enforces
 
 1. A clip is `local_verified` only if a `device_media_copies` row exists with a 64-character hash and matching size.

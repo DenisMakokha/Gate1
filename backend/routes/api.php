@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OversightController;
 use App\Http\Controllers\Api\BroadcastController;
+use App\Http\Controllers\Api\CloseoutController;
 use App\Http\Controllers\Api\MediaDeletionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\QualityControlController;
@@ -289,6 +290,25 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::get('/exceptions', [OversightController::class, 'exceptions']);
         Route::get('/export', [OversightController::class, 'export']);
         Route::post('/editors/{user}/nudge', [OversightController::class, 'nudge']);
+    });
+
+    // The close-out of a meeting (docs/upgrade/05-oversight.md, section 6; 03-api.md): who has not
+    // finished and whether the meeting may close. A group leader signs within their own groups;
+    // the start is the coordinator's, the exemption and the closing an administrator's.
+    Route::middleware("role:{$leaders}")->prefix('closeout')->group(function () {
+        Route::get('/', [CloseoutController::class, 'board']);
+        Route::get('/export', [CloseoutController::class, 'export']);
+        Route::post('/signoffs/bulk-sign', [CloseoutController::class, 'bulkSign']);
+        Route::post('/signoffs/{signoff}/sign-off', [CloseoutController::class, 'signOff']);
+    });
+
+    Route::middleware("role:{$operational}")->prefix('closeout')->group(function () {
+        Route::post('/start', [CloseoutController::class, 'start']);
+    });
+
+    Route::middleware('role:admin')->prefix('closeout')->group(function () {
+        Route::post('/signoffs/{signoff}/exempt', [CloseoutController::class, 'exempt']);
+        Route::post('/finish', [CloseoutController::class, 'finish']);
     });
 
     // What the server tells a person in the app

@@ -21,6 +21,12 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
+        // The close-out of each active meeting: sign-offs ready by themselves, the meeting moving towards closed
+        $schedule->command('gate1:closeout')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground();
+
         // What is true in each active meeting is told once; a warning still true is raised a level
         $schedule->command('gate1:alerts')
             ->everyMinute()

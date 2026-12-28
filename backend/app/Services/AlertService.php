@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Event;
+use App\Models\MeetingSignoff;
 use App\Models\Notification;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -179,6 +180,41 @@ class AlertService
             }
         }
 
+        // The close-out (section 6), once it is on: a sign-off still open after the SLA is pressed for with
+        // the editor and their leaders told; a sign-off ready and unsigned after the SLA is pressed on the
+        // leaders; a meeting with nothing left open is told to those who close it
+        if (in_array($meeting->closeout_state, [Event::CLOSEOUT_OPEN, Event::CLOSEOUT_IN_PROGRESS, Event::CLOSEOUT_READY], true)) {
+            $waiting = $now->copy()->subMinutes((int) (SystemSetting::get('escalation.sla_minutes', 30) ?? 30));
+
+            foreach (MeetingSignoff::where('event_id', $meeting->id)->get() as $signoff) {
+                $leaders = $people->leadersOf((int) $signoff->editor_id);
+                $name = $people->editors([(int) $signoff->editor_id])[0]?->name ?? 'An editor';
+                $data = ['signoff_id' => $signoff->id, 'editor_id' => $signoff->editor_id, 'closeout' => true];
+
+                if ($signoff->state === MeetingSignoff::OPEN && $meeting->closeout_started_at?->lte($waiting)) {
+                    $list[] = [
+                        'key' => 'signoff:open:'.$signoff->id, 'type' => 'signoff_open', 'severity' => 'warning', 'title' => self::TITLES['signoff_open'],
+                        'body' => $name.' still has '.$signoff->undecided_count.' clip(s) to name and '.$signoff->sync_pending_count.' on their way to the server, '.$now->diffInMinutes($meeting->closeout_started_at).' minutes after the close-out started.',
+                        'to' => $people->distinct(array_merge($leaders, $people->editors([(int) $signoff->editor_id]))), 'next' => $people->coordinators(), 'data' => $data,
+                    ];
+                } elseif ($signoff->state === MeetingSignoff::READY && $signoff->ready_at?->lte($waiting)) {
+                    $list[] = [
+                        'key' => 'signoff:ready:'.$signoff->id, 'type' => 'signoff_ready', 'severity' => 'warning', 'title' => self::TITLES['signoff_ready'],
+                        'body' => 'Nothing is left outstanding for '.$name.'; their sign-off has waited '.$now->diffInMinutes($signoff->ready_at).' minutes to be signed.',
+                        'to' => $people->distinct($leaders), 'next' => $people->coordinators(), 'data' => $data,
+                    ];
+                }
+            }
+
+            if ($meeting->closeout_state === Event::CLOSEOUT_READY) {
+                $list[] = [
+                    'key' => 'closeout:ready', 'type' => 'closeout_ready', 'severity' => 'info', 'title' => self::TITLES['closeout_ready'],
+                    'body' => 'No sign-off is open for '.$meeting->code.'. The meeting can be closed.',
+                    'to' => $people->distinct(array_merge($people->coordinators(), $people->admins())), 'next' => [], 'data' => ['closeout' => true],
+                ];
+            }
+        }
+
         return $list;
     }
 
@@ -192,6 +228,7 @@ class AlertService
         'card_overdue' => 'Card overdue', 'card_very_overdue' => 'Card very overdue', 'deleted_locally' => 'Clip deleted locally', 'sync_stuck' => 'Sync stuck',
         'copy_problem' => 'Copy problem', 'offline_with_undecided' => 'Editor away with clips to name', 'no_encryption' => 'No disk encryption', 'hard_disk' => 'Hard disk',
         'low_disk' => 'Low disk', 'nas_space' => 'Server space', 'preview_backlog' => 'Preview backlog', 'undecided_near_close' => 'Clips to name before the meeting ends',
+        'signoff_open' => 'Sign-off still open', 'signoff_ready' => 'Sign-off waiting to be signed', 'closeout_ready' => 'Close-out ready',
     ];
 }
 
