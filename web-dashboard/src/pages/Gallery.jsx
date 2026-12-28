@@ -22,6 +22,32 @@ function ToastExample() {
   );
 }
 
+/** A table whose order the page keeps: the header says which column it is sorted by, and which way. */
+function SortableTableExample() {
+  const [sort, setSort] = useState({ key: null, dir: 'asc' });
+  const rows = [
+    { card: 'SD-014', clips: 10, state: 'Verified' },
+    { card: 'SD-015', clips: 8, state: 'Needs a name' },
+  ].sort((a, b) => (sort.key === null ? 0 : (sort.dir === 'asc' ? a[sort.key] - b[sort.key] : b[sort.key] - a[sort.key])));
+
+  const onSort = (key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }));
+
+  return (
+    <DataTable
+      caption="Cards"
+      rowKey={(row) => row.card}
+      sort={sort}
+      onSort={onSort}
+      columns={[
+        { key: 'card', header: 'Card', sortable: true },
+        { key: 'clips', header: 'Clips', align: 'end', sortable: true },
+        { key: 'state', header: 'State', render: (row) => <StatusPill tone={row.state === 'Verified' ? 'success' : 'warning'}>{row.state}</StatusPill> },
+      ]}
+      rows={rows}
+    />
+  );
+}
+
 function RadioGroupExample({ answer }) {
   const [chosen, setChosen] = useState(answer);
 
@@ -149,7 +175,7 @@ export const gallerySections = [
   {
     name: 'DataTable',
     wide: true,
-    states: ['Rows', 'Empty'],
+    states: ['Rows', 'Sorted', 'Empty'],
     examples: {
       Rows: (
         <DataTable
@@ -167,6 +193,7 @@ export const gallerySections = [
           ]}
         />
       ),
+      Sorted: <SortableTableExample />,
       Empty: <DataTable caption="Cards" rowKey={(row) => row.card} columns={[{ key: 'card', header: 'Card' }]} rows={[]} />,
     },
   },

@@ -366,6 +366,33 @@ A screen is not finished until all of these exist for it.
   questions and the small form in a browser while they are built; neither is in
   what is built.
 
+- The dashboard's **Oversight** page (4.2; Meeting, administrators, the
+  coordinator and group leaders) is built on the kit: the meeting headline, the
+  group board, the editor board, the clips behind a number, what to do now, a
+  nudge, the export and a presentation mode, each a section with its heading
+  (05-oversight, section 3). The order of a board is the server's, who needs
+  help first (a board that helps, never one that ranks, section 7); a column
+  sorts while its header is asked for and the order of help returns when the
+  page is opened again. Every number that has a list behind it is a button
+  named for what it opens ("21 clips to name"); a zero is plain text. What is
+  wrong is said with a word and a colour: an overdue card is an amber or red
+  `!` after its minutes, a computer without a lock says so in red, and the
+  alerts of a row are pills. The board is read again every ten seconds while
+  the page is on screen and not at all in a background tab; the time it was
+  true is always shown ("Updated 4 s ago"), and a refresh that did not arrive
+  keeps the board and says so. The editor board fits a 1440 px window without
+  scrolling sideways by keeping the nudge in the editor's own cell and the
+  numbers in narrow columns; below that it scrolls inside its own box, with the
+  people and their numbers first. Presentation mode shows the headline and
+  five columns of the group board a third larger and no person's name. Two
+  additions to the kit came with it: a `DataTable` header can be a sort button
+  (`sortable`, `sort`, `onSort`; the page keeps the order, so a board can keep
+  its own rule as the order nothing was asked for), a column can carry a width
+  and less padding (`width`, `compact`); and `formatBytes`, `percent` and
+  `parseDate` joined `formatCount` in `format.js`. `parseDate` reads the
+  server's timestamps, written with microseconds, in Safari too, which reads
+  only three digits; `Timestamp`, `relativeTime` and `absoluteTime` use it.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { cx } from './cx';
-import { absoluteTime, relativeTime } from './format';
+import { absoluteTime, parseDate, relativeTime } from './format';
 
 /**
  * A moment: relative while fresh ("4 s ago"), the full date in a tooltip.
@@ -17,7 +17,7 @@ export function Timestamp({ value, now, live = false, className }) {
     return () => clearInterval(timer);
   }, [live, now]);
 
-  const date = value instanceof Date ? value : new Date(value);
+  const date = parseDate(value);
   const valid = !Number.isNaN(date.getTime());
 
   return (

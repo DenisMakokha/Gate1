@@ -38,6 +38,36 @@ describe('DataTable', () => {
     expect(screen.getByRole('columnheader', { name: 'Clips' }).className).toContain('text-right');
   });
 
+  it('sorts only when the page does: the header is a button, says the direction, and leaves the order to the page', async () => {
+    const order = [];
+    const { container, rerender } = render(
+      <DataTable caption="Cards" columns={columns.slice(0, 2).map((column) => ({ ...column, sortable: true }))} rows={rows.slice(0, 2)} rowKey={(row) => row.name} sort={{ key: null, dir: 'asc' }} onSort={(key) => order.push(key)} />,
+    );
+
+    // Nothing asked for yet: every column offers itself, none claims to be the order
+    expect(screen.getByRole('button', { name: 'Sort by Card' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort by Clips' })).toBeInTheDocument();
+    expect(container.querySelectorAll('[aria-sort]')).toHaveLength(0);
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('SD-001');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sort by Clips' }));
+    expect(order).toEqual(['clips']);
+
+    rerender(
+      <DataTable caption="Cards" columns={columns.slice(0, 2).map((column) => ({ ...column, sortable: true }))} rows={[rows[1], rows[0]]} rowKey={(row) => row.name} sort={{ key: 'clips', dir: 'desc' }} onSort={(key) => order.push(key)} />,
+    );
+
+    // The sorted column is named by its header alone, and the header says which way
+    expect(screen.getByRole('columnheader', { name: 'Clips' })).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByRole('columnheader', { name: 'Card' })).not.toHaveAttribute('aria-sort');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('SD-002');
+
+    // A column that cannot be sorted is a plain header, even next to sorted ones
+    rerender(<DataTable caption="Cards" columns={[columns[0], { ...columns[1], sortable: true }]} rows={rows.slice(0, 2)} rowKey={(row) => row.name} sort={{ key: 'clips', dir: 'asc' }} onSort={(key) => order.push(key)} />);
+    expect(screen.getByRole('columnheader', { name: 'Clips' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.queryByRole('button', { name: 'Sort by Card' })).not.toBeInTheDocument();
+  });
+
   it('says so when there is nothing, unless told what to say', () => {
     const { rerender } = render(<DataTable columns={columns} rows={[]} rowKey={(row) => row.name} caption="Cards" />);
     expect(screen.getByRole('heading', { name: 'Nothing here yet' })).toBeInTheDocument();

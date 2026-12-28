@@ -427,6 +427,7 @@ class OversightService
             $rows[] = [
                 'user_id' => $id,
                 'name' => $person?->name ?? 'Editor '.$id,
+                'phone' => $person?->phone,
                 'agent_id' => $device?->agent_id,
                 'group_ids' => isset($memberships[$id]) ? [(int) $memberships[$id]] : [],
                 'presence' => $presence,
@@ -553,7 +554,7 @@ class OversightService
                 $list[] = ['type' => 'copy_problem', 'severity' => 'warning', 'editor' => $who, 'count' => $c['copy_failed'], 'action' => 'view', 'message' => "{$c['copy_failed']} clip(s) of {$row['name']} could not be copied or read."];
             }
             if (in_array('offline_with_undecided', $row['alerts'], true)) {
-                $list[] = ['type' => 'offline_with_undecided', 'severity' => 'info', 'editor' => $who, 'count' => $c['undecided'], 'action' => 'call', 'message' => "{$row['name']} is ".($row['presence'] === 'stale' ? 'stale' : 'off')." with {$c['undecided']} clip(s) still to name."];
+                $list[] = ['type' => 'offline_with_undecided', 'severity' => 'info', 'editor' => $who, 'count' => $c['undecided'], 'action' => 'call', 'phone' => $row['phone'], 'message' => "{$row['name']} is ".($row['presence'] === 'stale' ? 'stale' : 'off')." with {$c['undecided']} clip(s) still to name."];
             }
             foreach (['no_encryption' => ['device_risk', 'No disk encryption on %s’s computer.'], 'hard_disk' => ['device_risk', '%s’s computer has a hard disk: copies will be slow.'], 'low_disk' => ['device_risk', '%s’s computer has under 20 GB free.']] as $alert => [$type, $text]) {
                 if (in_array($alert, $row['alerts'], true)) {

@@ -274,6 +274,7 @@ class OversightTest extends ApiTestCase
 
         $this->assertEqualsCanonicalizing(['hard_disk', 'low_disk', 'no_encryption'], $peters->pluck('risk')->filter()->values()->all());
         $this->assertSame(1, $peters->where('type', 'offline_with_undecided')->count());
+        $this->assertArrayHasKey('phone', $peters->firstWhere('type', 'offline_with_undecided'), 'the number to call travels with the exception');
         $this->assertSame(0, $peters->where('type', 'sync_stuck')->count(), 'a failure of five minutes is not stuck yet');
         $this->assertSame([], collect($list['exceptions'])->where('editor.id', $this->mary->id)->all());
     }

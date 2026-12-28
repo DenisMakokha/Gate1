@@ -17,9 +17,42 @@ export function formatCount(value) {
   return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
 }
 
+/** A size in bytes, as the agent's window writes it too, so one file reads the same on both surfaces: 39.0 GB, 12 MB */
+export function formatBytes(value) {
+  const bytes = Number(value);
+
+  if (value == null || !Number.isFinite(bytes)) return '—';
+  if (bytes <= 0) return '0 B';
+
+  const kb = 1024;
+  const mb = kb * 1024;
+  const gb = mb * 1024;
+
+  if (bytes >= 10 * gb) return `${(bytes / gb).toFixed(1)} GB`;
+  if (bytes >= gb) return `${(bytes / gb).toFixed(2)} GB`;
+  if (bytes >= 10 * mb) return `${Math.round(bytes / mb)} MB`;
+  if (bytes >= mb) return `${(bytes / mb).toFixed(1)} MB`;
+  if (bytes >= kb) return `${Math.round(bytes / kb)} KB`;
+
+  return `${Math.round(bytes)} B`;
+}
+
+/** A share between 0 and 1 as a whole percent for a sentence: 0.614 → 61 */
+export function percent(share) {
+  return share == null ? null : Math.round(Number(share) * 100);
+}
+
+/** A server timestamp as a moment. The server writes microseconds ("…:12.638224Z"); Safari reads only three, so they are trimmed for it. */
+export function parseDate(value) {
+  if (value instanceof Date) return value;
+  if (typeof value !== 'string') return new Date(value);
+
+  return new Date(value.replace(/(\.\d{3})\d+(?=Z|[+-]\d{2}:?\d{2}$)/, '$1'));
+}
+
 /** "4 s ago" while fresh, "12 min ago" for a while, then the date itself */
 export function relativeTime(value, now = Date.now()) {
-  const at = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  const at = parseDate(value).getTime();
   const seconds = Math.max(0, Math.round((now - at) / 1000));
 
   if (seconds < 2) return t('time.justNow');
@@ -31,7 +64,7 @@ export function relativeTime(value, now = Date.now()) {
 
 /** "in 30 s" for a moment still to come */
 export function timeUntil(value, now = Date.now()) {
-  const at = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  const at = parseDate(value).getTime();
   const seconds = Math.max(0, Math.round((at - now) / 1000));
 
   if (seconds < 60) return t('time.inSeconds', { count: seconds });
@@ -45,7 +78,7 @@ const TIME_FORMAT = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-
 
 /** The absolute moment, for a tooltip: "27 Dec 2026, 14:02" */
 export function absoluteTime(value) {
-  const at = value instanceof Date ? value : new Date(value);
+  const at = parseDate(value);
 
   return at.toLocaleString('en-GB', TIME_FORMAT);
 }
