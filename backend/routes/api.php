@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\IssueController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OversightController;
+use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\MediaDeletionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\QualityControlController;
@@ -256,6 +257,26 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
     Route::middleware('role:broadcast,admin,team-lead')->prefix('clips')->group(function () {
         Route::get('/{media}/download-url', [ClipFileController::class, 'downloadUrl']);
+    });
+
+    // The Broadcast library (03-api, section 7; 06, S-17): named, stored clips and only the fields
+    // Broadcast may see; the flagged queue; a manifest of signed links with a download row each
+    Route::middleware('role:broadcast,admin,team-lead')->group(function () {
+        Route::prefix('broadcast')->group(function () {
+            Route::get('/search', [BroadcastController::class, 'search']);
+            Route::get('/flagged', [BroadcastController::class, 'flagged']);
+            Route::post('/downloads', [BroadcastController::class, 'downloads']);
+        });
+
+        Route::prefix('clips')->group(function () {
+            Route::post('/{media}/download-complete', [BroadcastController::class, 'downloadComplete']);
+        });
+    });
+
+    // Flagging a clip for Broadcast is anyone's on the staff; Broadcast itself only reads
+    Route::middleware('role:admin,team-lead,group-leader,qa,qa-lead,backup-lead,backup,editor')->prefix('clips')->group(function () {
+        Route::post('/{media}/flag', [BroadcastController::class, 'flag']);
+        Route::delete('/{media}/flag', [BroadcastController::class, 'unflag']);
     });
 
     // Live oversight (docs/upgrade/05-oversight.md; 03-api.md, section 7): every number counted

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\DownloadEvent;
 use App\Models\Media;
 use App\Models\User;
 use Carbon\Carbon;
@@ -81,8 +82,12 @@ class ClipFileService
         return ['status' => 200, 'body' => $body];
     }
 
-    /** A signed link to the original, with what the download is checked against. */
-    public function downloadUrl(Media $clip, User $user): array
+    /**
+     * A signed link to the original, with what the download is checked against, and a row in
+     * `download_events` for it (03, section 7). `source` says whether one clip was asked for or it
+     * came in a manifest.
+     */
+    public function downloadUrl(Media $clip, User $user, string $source = 'single', ?string $ip = null): array
     {
         if ($clip->storage_state !== Media::STORAGE_STORED || $this->fileOf($clip, 'original') === null) {
             return $this->refuse(409, 'not_stored', 'This clip is not on the server.');
@@ -90,7 +95,12 @@ class ClipFileService
 
         $until = $this->until();
 
-        AuditLog::log('media.download_url', $user, 'Media', $clip->id, null, ['sha256' => $clip->storage_sha256]);
+        AuditLog::log('media.download_url', $user, 'Media', $clip->id, null, ['sha256' => $clip->storage_sha256, 'source' => $source]);
+
+        DownloadEvent::create([
+            'user_id' => $user->id, 'media_id' => $clip->id, 'event_id' => $clip->event_id, 'source' => $source,
+            'requested_at' => now(), 'sha256' => $clip->storage_sha256, 'ip' => $ip,
+        ]);
 
         return [
             'status' => 200,
