@@ -154,6 +154,9 @@ describe('a notification', () => {
     expect(targetOf(unread(1))).toBe('/oversight');
     expect(targetOf(unread(2))).toBe('/oversight');
     expect(targetOf(unread(3, { data: null, type: 'notice' }))).toBeNull();
+    // What the close-out tells leads to the close-out, whoever it is about
+    expect(targetOf(unread(4, { type: 'signoff_open', data: { key: 'signoff:open:9', event_id: 7, editor_id: 2, closeout: true } }))).toBe('/closeout');
+    expect(targetOf(unread(5, { type: 'closeout_ready', data: { key: 'closeout:ready', event_id: 7, closeout: true } }))).toBe('/closeout');
     expect(targetOf(null)).toBeNull();
   });
 

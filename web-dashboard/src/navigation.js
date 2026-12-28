@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, BarChart3, Calendar, Camera, CheckCircle2, Clock, FileText, Film, Gauge, HardDrive, Heart,
-  Clapperboard, Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
+  Clapperboard, ClipboardCheck, Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
 } from 'lucide-react';
 import Home from './pages/Home';
 import Events from './pages/Events';
@@ -9,6 +9,7 @@ import Cameras from './pages/Cameras';
 import Operations from './pages/Operations';
 import Oversight from './pages/oversight/Oversight';
 import Broadcast from './pages/broadcast/Broadcast';
+import Closeout from './pages/closeout/Closeout';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
 import SearchPage from './pages/Search';
 import Media from './pages/Media';
@@ -67,6 +68,7 @@ export const navigation = [
       { name: 'Events', path: '/events', icon: Calendar, roles: ['admin', 'team-lead'], page: Events },
       { name: 'Operations center', path: '/operations', icon: Gauge, roles: meeting, page: Operations },
       { name: 'Oversight', path: '/oversight', icon: Eye, roles: meeting, page: Oversight },
+      { name: 'Close-out', path: '/closeout', icon: ClipboardCheck, roles: meeting, page: Closeout },
       { name: 'Analytics', path: '/analytics-dashboard', icon: BarChart3, roles: meeting, page: AnalyticsDashboard },
       { name: 'Cameras', path: '/cameras', icon: Camera, roles: ['admin', 'team-lead'], page: Cameras },
     ],

@@ -129,7 +129,7 @@ export default function Notifications() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        {target && <Button variant="quiet" size="sm" onClick={() => navigate(target)}>{say('open')}</Button>}
+                        {target && <Button variant="quiet" size="sm" onClick={() => navigate(target)}>{say(target === '/closeout' ? 'openCloseout' : 'open')}</Button>}
                         {!note.read_at && <Button variant="secondary" size="sm" busy={busy === note.id} onClick={() => markRead(note)}>{say('markRead')}</Button>}
                       </div>
                     </li>

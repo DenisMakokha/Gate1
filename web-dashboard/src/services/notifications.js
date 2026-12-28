@@ -13,10 +13,11 @@ export const notificationService = {
   markAllRead: () => api.post('/notifications/read-all'),
 };
 
-/** The page a notification leads to, from what it carries: oversight for anything about a meeting. */
+/** The page a notification leads to, from what it carries: the close-out for what it says about sign-offs, oversight for anything else about a meeting. */
 export function targetOf(note) {
   const data = note?.data || {};
 
+  if (data.closeout) return '/closeout';
   if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
 
   return null;

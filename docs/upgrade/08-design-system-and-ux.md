@@ -426,6 +426,18 @@ A screen is not finished until all of these exist for it.
   the Issues player and the Broadcast preview, so one state reads the same on
   every screen.
 
+- **Close-out is a stepper with one thing to do** (the Meeting group of
+  section 8.1; 5, section 6; 6.1b): the five steps of a meeting's close-out on
+  the kit's `Stepper`, the numbers of the moment, and a box that says what to
+  do next and who may: *Start the close-out* (with the sentence that starting
+  uploads nothing, because that is the first thing everyone asks), *Sign off
+  the ready editors*, *Close the meeting*. A step that cannot be taken yet
+  says why (*The meeting cannot close while a sign-off is open*), and a step
+  that is someone else's says whose (*An administrator closes the meeting*).
+  Closing and exempting are asked for in a dialog, since the first has no way
+  back from here and the second keeps a reason. The moments of a close-out are
+  written as dates, never as *just now*, since they are read the next day.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

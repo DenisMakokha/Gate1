@@ -13,6 +13,7 @@ export default {
   empty: 'Nothing has been told yet.',
   emptyFilter: 'Nothing here.',
   open: 'Open Oversight',
+  openCloseout: 'Open Close-out',
   loadFailed: 'The notifications could not be read.',
   retry: 'Try again',
   saved: 'Marked as read.',
