@@ -1,0 +1,20 @@
+# What the scan of the server image leaves out, and why (CI, job "Server image"; the standing of
+# every accepted advisory is in docs/upgrade/06-infrastructure-security-testing.md, section 7.2).
+# The scan fails the run on any other HIGH or CRITICAL that has a fix.
+#
+# Laravel 10 is past its security fixes (D-21). These three are its HIGH advisories that name a
+# path Gate 1 uses; each is closed by a control of Gate 1's own, with a test:
+vulnerabilities:
+  - id: CVE-2026-142612
+    statement: >-
+      Denial of service through a crafted JSON body. Closed by LimitsInputKeys: the names of a
+      request may not come to more than two megabytes together before anything walks them
+      (backend/tests/Feature/Security/InputKeysBoundTest.php).
+  - id: CVE-2026-142610
+    statement: >-
+      Numeric validation with an extreme exponent. Not used: Gate 1 has no numeric rule; every
+      number is checked as an integer or by its own service.
+  - id: GHSA-5vg9-5847-vvmq
+    statement: >-
+      A line break in the email rule. Closed by clean_email, used wherever an address is taken
+      (backend/tests/Feature/Auth/EmailRuleTest.php).

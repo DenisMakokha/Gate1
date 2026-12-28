@@ -45,6 +45,10 @@ RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --no
 # ---------------------------------------------------------------------------
 FROM php:8.3-fpm-alpine
 
+# Every package of the base image at its fixed version: the makers of the image rebuild it at
+# their own pace, and the scan of the image (CI, 06 S-20) refuses a HIGH or CRITICAL that is fixed
+RUN apk upgrade --no-cache
+
 # System dependencies, with ffmpeg for the previews
 RUN apk add --no-cache \
     git \
