@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cardWorkDue, ClearedPanel, TodayPage } from '../TodayPage';
 import type { useToday } from '../useToday';
-import type { Card, ClearCheck, ClearResult, IngestView, Plan, Seen } from '../types';
+import type { Card, ClearCheck, ClearResult, Closeout, IngestView, OwnCounts, Plan, Seen } from '../types';
 
 afterEach(cleanup);
 
@@ -99,6 +99,46 @@ describe('Today', () => {
     expect(dismiss).toHaveBeenCalledWith(11);
     fireEvent.click(screen.getAllByRole('button', { name: 'Name them now' })[0]);
     expect(start).toHaveBeenCalled();
+  });
+
+  it('at the close-out, says what is still asked of the person with the way to do it, and when nothing is', () => {
+    const base = { ok: true as const, event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' }, updated_at: '2026-12-28T11:02:12.000000Z', counts: { loaded: 30, renamed: 21, undecided: 9, on_nas: 18, sync_queued: 3, syncing: 0, sync_failed: 0, copy_failed: 0, backlog_bytes: 0 }, card: null, alerts: [], presence: 'online' };
+    const started = '2026-12-28T10:30:00.000000Z';
+    const at = (closeout: Partial<Closeout> = {}): OwnCounts => ({ ...base, closeout: { state: 'in_progress', started_at: started, signoff: 'open', undecided: 2, sync_pending: 1, ...closeout } });
+    const start = vi.fn();
+
+    const { rerender } = render(<TodayPage today={today()} meeting="Nairobi 2027" own={at({})} undecided={2} onStartTagging={start} />);
+
+    // The meeting is closing: what is left, in the server's count, and the way to the next clip
+    const banner = screen.getByText('The meeting is closing').closest('[role="status"]');
+
+    expect(banner).toHaveTextContent('The meeting is closing — 2 clips still need a name · 1 is still on its way to the server.');
+    fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: 'Name the next clip' }));
+    expect(start).toHaveBeenCalled();
+
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={at({ undecided: 1, sync_pending: 0 })} undecided={1} onStartTagging={start} />);
+    expect(screen.getByText('The meeting is closing').closest('[role="status"]')).toHaveTextContent('1 clip still needs a name.');
+
+    // Nothing to name from here: said, without a way that cannot work
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={at({ undecided: 0, sync_pending: 2 })} onStartTagging={start} />);
+    expect(screen.getByText('The meeting is closing').closest('[role="status"]')).toHaveTextContent('0 clips still need a name · 2 are still on their way to the server.');
+    expect(screen.queryByRole('button', { name: 'Name the next clip' })).not.toBeInTheDocument();
+
+    // Nothing left on the person's side, then signed off, then the meeting closed
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={at({ signoff: 'ready', undecided: 0, sync_pending: 0 })} />);
+    expect(screen.getByText('Nothing left on your side').closest('[role="status"]')).toHaveTextContent('Nothing left on your side — Your leader signs you off when the close-out reaches you.');
+    expect(screen.queryByText('The meeting is closing')).not.toBeInTheDocument();
+
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={at({ state: 'ready', signoff: 'signed_off' })} />);
+    expect(screen.getByText('You are signed off').closest('[role="status"]')).toHaveTextContent('You are signed off — Nothing more is asked of you for this meeting.');
+
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={at({ state: 'closed', signoff: 'exempt' })} />);
+    expect(screen.getByText('The meeting is closed').closest('[role="status"]')).toHaveTextContent('The meeting is closed — Clips can no longer be named or changed from this computer.');
+    expect(screen.queryByText('You are exempt')).not.toBeInTheDocument();
+
+    // Before the close-out starts, nothing of it is shown
+    rerender(<TodayPage today={today()} meeting="Nairobi 2027" own={{ ...base, closeout: { state: 'not_started', started_at: null, signoff: null, undecided: 9, sync_pending: 3 } }} />);
+    expect(screen.queryByText('The meeting is closing')).not.toBeInTheDocument();
   });
 
   it('says a card is being read, and that the server could not be asked, in the window’s words', () => {

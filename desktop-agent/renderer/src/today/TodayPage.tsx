@@ -62,6 +62,9 @@ export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = nu
       </section>
       {today.waiting > 0 && <p className="-mt-2 text-caption text-ink-secondary">{t('today.numbers.waitingHelp', { n: today.waiting })}</p>}
 
+      {/* The close-out of the meeting as it asks something of this person (05, section 6) */}
+      {own?.closeout && <CloseoutBanner closeout={own.closeout} onStartTagging={own.closeout.undecided > 0 && onStartTagging ? onStartTagging : undefined} />}
+
       {/* What the server has told this person, newest last: said until dismissed */}
       {notes.length > 0 && (
         <div className="flex flex-col gap-2" aria-live="polite">
@@ -170,6 +173,36 @@ export function cardWorkDue(today: Today): boolean {
       ? today.clear[here.drive.mountPoint]?.ok === true
       : plan !== null && plan !== undefined && plan !== 'reading' && plan.files > 0;
   });
+}
+
+/**
+ * The close-out of the meeting as this person's part of it (05, section 6): what is still asked of
+ * them, with the way to do it, or that nothing is. Said until the meeting is closed.
+ */
+function CloseoutBanner({ closeout, onStartTagging }: { closeout: NonNullable<OwnCounts['closeout']>; onStartTagging?: () => void }) {
+  if (closeout.state === 'not_started' || closeout.state === 'closed') {
+    return closeout.state === 'closed'
+      ? <InlineNotice role="status" tone="primary"><span className="font-semibold">{t('today.closeout.closed.title')}</span> — {t('today.closeout.closed.text')}</InlineNotice>
+      : null;
+  }
+
+  if (closeout.signoff === 'open') {
+    return (
+      <InlineNotice role="status" tone="warning" action={onStartTagging ? <Button size="sm" variant="quiet" onClick={onStartTagging}>{t('today.closeout.open.goName')}</Button> : undefined}>
+        <span className="font-semibold">{t('today.closeout.open.title')}</span>
+        {' — '}
+        {t('today.closeout.open.text', { n: closeout.undecided, sync: closeout.sync_pending })}
+      </InlineNotice>
+    );
+  }
+
+  const signoff = closeout.signoff === 'signed_off' || closeout.signoff === 'exempt' ? closeout.signoff : 'ready';
+
+  return (
+    <InlineNotice role="status" tone="success">
+      <span className="font-semibold">{t(`today.closeout.${signoff}.title`)}</span> — {t(`today.closeout.${signoff}.text`)}
+    </InlineNotice>
+  );
 }
 
 /** Clips copied and verified, waiting for their names: the way into the tagging screen (04, section 7). */

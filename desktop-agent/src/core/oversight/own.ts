@@ -16,6 +16,15 @@ export type Note = {
   read_at?: string | null;
 };
 
+/** The close-out as the server keeps it for this editor (05, section 6): the meeting's state, where their own sign-off stands, and what is still outstanding */
+export type Closeout = {
+  state: 'not_started' | 'open' | 'in_progress' | 'ready' | 'closed';
+  started_at: string | null;
+  signoff: 'open' | 'ready' | 'signed_off' | 'exempt' | null;
+  undecided: number;
+  sync_pending: number;
+};
+
 export type OwnCounts = {
   ok: true;
   event: { id: number; code: string; name: string };
@@ -24,6 +33,7 @@ export type OwnCounts = {
   card: { label: string; minutes: number; overdue: boolean } | null;
   alerts: string[];
   presence: string;
+  closeout?: Closeout | null;
 };
 
 export type OwnDeps = {

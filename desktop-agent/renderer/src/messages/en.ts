@@ -87,6 +87,18 @@ export default {
       goName: 'Name them now',
       critical: 'Needs attention now',
     },
+    // The close-out of the meeting as it asks something of this person (05, section 6)
+    closeout: {
+      open: {
+        title: 'The meeting is closing',
+        text: '{n, plural, one {1 clip still needs a name} other {# clips still need a name}}{sync, plural, =0 {} one { · 1 is still on its way to the server} other { · # are still on their way to the server}}.',
+        goName: 'Name the next clip',
+      },
+      ready: { title: 'Nothing left on your side', text: 'Your leader signs you off when the close-out reaches you.' },
+      signed_off: { title: 'You are signed off', text: 'Nothing more is asked of you for this meeting.' },
+      exempt: { title: 'You are exempt', text: 'An administrator decided that your remaining clips do not need a name.' },
+      closed: { title: 'The meeting is closed', text: 'Clips can no longer be named or changed from this computer.' },
+    },
     caughtUp: { title: 'All caught up.', text: 'Put a camera card in this computer: its clips are copied and checked, you name them, and they go to the server.' },
     // Clips copied and verified, waiting for their names (the tagging screen is 04 section 7)
     tagging: {

@@ -100,6 +100,15 @@ export function cameraNumberIn(label: string): number | null {
   return found ? Number(found[1]) : null;
 }
 
+/** The close-out as the server keeps it for this editor (05, section 6): the meeting's state, where their own sign-off stands, and what is still outstanding */
+export type Closeout = {
+  state: 'not_started' | 'open' | 'in_progress' | 'ready' | 'closed';
+  started_at: string | null;
+  signoff: 'open' | 'ready' | 'signed_off' | 'exempt' | null;
+  undecided: number;
+  sync_pending: number;
+};
+
 /** What the server counts for this editor (05-oversight, section 3.6), as the agent's main process sends it */
 export type OwnCounts = {
   ok: true;
@@ -109,6 +118,7 @@ export type OwnCounts = {
   card: { label: string; minutes: number; overdue: boolean } | null;
   alerts: string[];
   presence: string;
+  closeout?: Closeout | null;
 };
 
 /** Something the server told this person: a leader's nudge, an alert of 05 section 5 */

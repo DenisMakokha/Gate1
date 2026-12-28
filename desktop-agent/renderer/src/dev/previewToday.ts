@@ -88,8 +88,11 @@ export function installTodayPreview(params: URLSearchParams) {
   const nudge = params.get('nudge');
   const OWN = { ok: true as const, event: { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' }, updated_at: new Date().toISOString(), counts: { loaded: 30, renamed: 21, undecided: 9, on_nas: 18, sync_queued: 3, syncing: 0, sync_failed: 0, copy_failed: 0, backlog_bytes: 0 }, card: null, alerts: [], presence: 'online' };
 
+  // &closeout=open|ready|signed|exempt|closed puts the meeting at its close-out, this person where the word says
+  const closeout = params.get('closeout');
+  const atClose = closeout ? { ...OWN, closeout: { state: closeout === 'closed' ? 'closed' : closeout === 'ready' ? 'ready' : 'in_progress', started_at: new Date(Date.now() - 31 * 60_000).toISOString(), signoff: closeout === 'closed' ? 'signed_off' : closeout, undecided: closeout === 'open' ? 9 : 0, sync_pending: closeout === 'open' ? 3 : 0 } } : OWN;
   if (ownOn || nudge) {
-    window.setTimeout(() => { if (ownOn) emit('oversight:me', OWN); }, 900);
+    window.setTimeout(() => { if (ownOn) emit('oversight:me', atClose); }, 900);
     if (nudge) window.setTimeout(() => emit('notify:note', nudge === 'alert'
       ? { id: 12, type: 'deleted_locally', severity: 'critical', title: 'Clip deleted locally', body: '1 clip(s) of Mary were deleted from their computer before reaching the server.', created_at: new Date().toISOString(), read_at: null }
       : { id: 11, type: 'nudge', severity: 'info', title: 'A nudge from Leader East', body: 'Card SD-014 is needed at camera 4', created_at: new Date().toISOString(), read_at: null }), 1800);
