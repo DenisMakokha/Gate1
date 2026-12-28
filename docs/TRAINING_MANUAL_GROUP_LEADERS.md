@@ -1,195 +1,133 @@
-# Gate 1 System
+# Gate 1
 ## Group Leader Training Manual
-### Version 1.0
+### Version 2.0, 29 December 2026
+
+This manual is written only for group leaders, and only for what is built.
+A group leader is the first line of coordination for their own editors: they
+see their groups and nobody else's, they nudge, and they sign their group off
+at the close. Where a rule is enforced the manual says so.
 
 ---
 
-## 1. Purpose
+## 1. Your role
 
-This manual is written ONLY for Group Leaders.
+- Keep your editors moving through the day: cards in, clips named, uploads
+  gone, cards cleared only when the app says so.
+- Be the person the server tells first when one of your editors falls behind.
+- Sign off your group at the close of the meeting.
+- Keep the group's members, with the **Users** page.
 
-You are the first line of coordination and accountability for your team.
-
----
-
-## 2. Your Role as a Group Leader
-
-You are responsible for:
-- Supporting editors in your group
-- Monitoring group progress and health
-- Responding to alerts promptly
-- Escalating issues when necessary
-- Coordinating with other leaders
-
-**You are NOT an editor.** You do not rename files or edit videos.
+You do not see other groups, in the board or anywhere else: the server refuses
+another group's id to you, not the page.
 
 ---
 
-## 3. Daily Group Leader Duties
+## 2. Your pages
 
-### Morning
-- Check group dashboard
-- Verify team members are online
-- Review any overnight issues
-
-### During Operations
-- Monitor real-time alerts
-- Respond to issues within 15 minutes
-- Contact editors when problems arise
-- Coordinate fixes with your team
-
-### End of Day
-- Review group summary
-- Ensure all issues are addressed
-- Confirm backup coverage
-- Report any concerns
+| Group | Page | What it is for |
+|---|---|---|
+| Home | **Home**, **Notifications**, **Profile** | The day, what the server told you, your account |
+| Meeting | **Groups** | Your groups and their members |
+| | **Operations center** | The attention queue, the cards, the backup status |
+| | **Oversight** | Your groups' board |
+| | **Close-out** | Your sign-off |
+| | **Analytics**, **Healing cases**, **Reports**, **Activity** | The numbers, the cases, the exports, what happened |
+| Review | **Quality control**, **Issues**, **Search and playback** | Review and search |
+| People | **Users**, **Shifts**, **Approvals** | Accounts, who is on when, registrations to approve |
+| | **Help** | Answers in the app |
 
 ---
 
-## 4. Using the Mobile App
+## 3. During the meeting
 
-### Dashboard
-- View team status at a glance
-- See online/offline members
-- Track files indexed today
-- Monitor open issues
+### 3.1 Your board, in Oversight
 
-### Issues Tab
-- View all group issues
-- Filter by status/severity
-- Acknowledge issues
-- Mark as resolved
-- Escalate when needed
+For every editor of your groups, the board counts:
 
-### Team Tab
-- See all team members
-- Check online status
-- View individual performance
-- Contact via call/WhatsApp
+- **cards overdue**: copied and not cleared past the time;
+- **clips still to name**: copied and not yet saved;
+- **syncs stuck**: named clips not yet on the server;
+- what is on a backup disk.
 
----
+The numbers are the server's own, from the records. An editor sees the same
+numbers for themselves on the app's Today — *counted by the server, as your
+leader sees them* — so what you say and what they see agree.
 
-## 5. Issue Response Protocol
+**Nudge** an editor from a line of the board. It lands on their Today as *a
+nudge from your leader*, with a button to go and name the clips. Use it for
+the editor who has not noticed; do not use it twice for the same thing.
 
-### When an Issue is Reported
+### 3.2 The alerts, to you first
 
-1. **Acknowledge** within 15 minutes
-2. **Contact** the editor if clarification needed
-3. **Assess** the severity
-4. **Coordinate** the fix
-5. **Verify** resolution
-6. **Close** the issue
+The server tells **you** first when a card of one of your editors is overdue,
+and the coordinator if it stays overdue or is very overdue. A clip deleted
+locally on a computer is critical: you and the coordinator are told at once.
+Stuck syncs, failed copies and an editor away with clips to name are told to
+you too. Everything is in **Notifications**.
 
-### Severity Guidelines
+When an alert arrives, the board says which editor and which clip. Go there.
 
-| Severity | Response Time | Action |
-|----------|---------------|--------|
-| Critical | Immediate | Escalate if not fixable |
-| High | 30 minutes | Prioritize resolution |
-| Medium | 2 hours | Schedule fix |
-| Low | End of day | Address when possible |
+### 3.3 Cards and clearing
 
----
+You never clear a card. The editor's app offers *Clear card* only when every
+clip on it is safe on the computer **and** the server agrees; the server
+refuses while an administrator has clearing switched off. If an editor says
+the app will not clear, the app is right: look at the reason it gives, and
+only an administrator can change what is not the editor's to change.
 
-## 6. Issue Escalation Discipline
+### 3.4 The close, in Close-out
 
-Escalate ONLY when:
-- Issue repeats multiple times
-- Issue affects multiple interviews
-- Editor cannot resolve after guidance
-- Technical failure (disk, agent, network)
-- Group is overwhelmed
+At the end of the meeting you **sign off** your group. A sign-off stands for:
 
-### Escalation Flow
-```
-Editor → Group Leader → QA/Admin
-```
+- every clip of your editors is named, or set aside with a reason;
+- every named clip is on the server;
+- every clip somebody kept is on a backup disk with the server's hash.
 
-**Do not escalate minor issues.** Handle them at your level.
+The board shows, per editor, the share of renamed clips that are on a disk in
+service, and names what is missing. A copy that hashes otherwise never
+counts; a disk that was lost counts for nothing until it is read back.
+
+Sign only when it is true. If an editor cannot finish, do not sign for them:
+the coordinator or an administrator exempts them, with a reason, and the
+exemption is recorded.
 
 ---
 
-## 7. Early SD Removal Alerts
+## 4. What you must not do
 
-When an editor removes an SD card early:
-
-1. You receive immediate notification
-2. Contact the editor
-3. Understand the reason
-4. Ensure files are recovered if possible
-5. Log the incident
-
-**This is not punishment.** It's accountability.
-
----
-
-## 8. Team Communication
-
-### Best Practices
-- Be calm and supportive
-- Focus on solutions, not blame
-- Provide clear guidance
-- Follow up on issues
-- Celebrate successes
-
-### Contact Methods
-- In-app messaging (preferred)
-- WhatsApp for urgent matters
-- Phone call for critical issues
+- Sign off a group with a reason standing.
+- Clear a card for an editor, or tell them to clear it by hand.
+- Look at another group's board. You cannot; do not ask for it.
+- Look at footage you do not need to. Watching is recorded, per clip, with
+  your name on it.
+- Change an editor's details yourself in Tagging. The editor names the clip;
+  a correction is the editor's, as a revision, and the first stays in the
+  record.
 
 ---
 
-## 9. What You Must NOT Do
+## 5. When something goes wrong
 
-- ❌ Rename files yourself
-- ❌ Edit videos
-- ❌ Change group membership (Admin only)
-- ❌ Ignore alerts
-- ❌ Blame editors publicly
-- ❌ Escalate everything
-
----
-
-## 10. Group Leader Conduct
-
-- Be calm under pressure
-- Be visible and available
-- Be supportive of your team
-- Protect your team's dignity
-- Lead by example
+| What you see | Do |
+|---|---|
+| An editor is behind | Nudge once from Oversight; then go and see them |
+| A card was pulled mid-copy | Tell them to put it back in: the copy goes on from where it was |
+| An editor's app says the server is not to be trusted | Stop that editor. Tell the coordinator at once |
+| A disk of the backup team is lost | Tell the backup team and the coordinator; the disk is marked lost on their page, and your editors are given another at the next round |
+| An editor left with clips to name | Tell the coordinator; an administrator exempts them at the close |
 
 ---
 
-## 11. Group Readiness Confirmation
+## Quick reference
 
-Before major services, confirm:
-- ✅ All editors online
-- ✅ Storage checked
-- ✅ No unresolved issues
-- ✅ Backup disks ready
-- ✅ Communication channels working
-
----
-
-## Quick Reference
-
-| Situation | Action |
-|-----------|--------|
-| New issue | Acknowledge → Contact → Resolve |
-| Early SD removal | Contact editor → Understand → Log |
-| Repeated errors | Provide guidance → Escalate if needed |
-| Editor offline | Contact via phone → Report if unreachable |
-| Critical issue | Immediate escalation |
+| To | Where |
+|---|---|
+| See who is behind | Oversight |
+| Tell an editor | Oversight → nudge |
+| Add or remove a member | Groups, Users |
+| Sign off | Close-out |
+| What the server told you | Notifications |
 
 ---
 
-## Support
-
-If you need help:
-1. Contact Admin via the system
-2. Reach out to other Group Leaders
-3. Use the escalation feature
-
----
-
-*Gate 1 System - Leadership with Accountability*
+*Gate 1 — preserving evidence with dignity.*

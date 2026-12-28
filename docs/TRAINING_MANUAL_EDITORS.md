@@ -43,8 +43,9 @@ The app has these screens:
 |---|---|
 | **Today** | Your numbers for the meeting, counted by the server; what the server told you (a nudge from your leader, an alert); the closing of the meeting as it asks something of you |
 | **Sync** | Your uploads, and the backup disks when the backup team's round is at your desk |
-| **Tagging** | Naming the clips, one by one |
+| **Tagging** (its own window) | Naming the clips, one by one |
 | **Issues** | What could not be copied, and what you reported |
+| **Settings** | The server's address and its fingerprint; where this computer keeps its working folder |
 
 A card put in the computer opens its own small window.
 

@@ -1,243 +1,229 @@
-# Gate 1 System
+# Gate 1
 ## Administrator Training Manual
-### Version 1.0
+### Version 2.0, 29 December 2026
+
+This manual is written only for administrators, and only for what is built:
+the dashboard at `https://<the server>/`, its pages as the menu lists them for
+an administrator, and the rules the server enforces. Where a rule is enforced
+the manual says so; nothing here asks you to be careful about something the
+server allows you to do carelessly.
+
+The operator's book — installing, upgrading, going back, copies of the
+database — is separate: [`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md).
 
 ---
 
-## 1. Purpose
+## 1. Your role
 
-This manual is written ONLY for Admin users.
+You decide what the system does for everyone, and you are the last pair of
+eyes on what leaves it:
 
-Admins govern structure and oversight, not day-to-day operations.
+- accounts, roles and groups;
+- the form every clip is named with, and the file name it produces;
+- the switches and policies on Data protection;
+- removing footage from the server, with a second administrator;
+- saying a meeting may be archived, when every reason not to has gone.
 
----
-
-## 2. Your Role as Admin
-
-You are responsible for:
-- Creating events and groups
-- Assigning roles to users
-- Monitoring system health
-- Reviewing escalations
-- Reviewing audit logs
-- Managing cameras and SD cards
-
-You are NOT responsible for:
-- Renaming files
-- Editing videos
-- Micromanaging editors
+You do not do the daily work of the meeting. The coordinator and the group
+leaders do, and the less they need you during a meeting, the better the
+meeting goes. Set everything the day before.
 
 ---
 
-## 3. Admin Dashboard
+## 2. Your pages
 
-### Overview Section
-- Total media indexed
-- Open issues count
-- Pending backups
-- Online agents
-- Active sessions
+The menu has six groups. An administrator sees all of them.
 
-### Groups Health
-- Issues by group
-- Problem patterns
-- Leader performance
-
-### Recent Issues
-- Critical issues requiring attention
-- Escalated items
-
----
-
-## 4. Event Management
-
-### Creating an Event
-1. Go to Events page
-2. Click "New Event"
-3. Enter name, dates, location
-4. Save as Draft
-5. Activate when ready
-
-### Event Lifecycle
-```
-Draft → Active → Completed → Archived
-```
-
-### Event Statistics
-- Total media
-- Before/After videos
-- Issues count
-- Backup coverage
-- Healing cases verified
+| Group | Page | What it is for |
+|---|---|---|
+| Home | **Home** | The meeting in progress and its queues: open, acknowledged, in progress, resolved, pending backups, by editor |
+| | **Notifications** | Everything the server told you |
+| | **Profile** | Your name, address and password |
+| Meeting | **Groups** | The groups and their members |
+| | **Events** | The meeting: created, activated, closed, archived |
+| | **Operations center** | The attention queue, the cards, the backup status, the productivity of the day |
+| | **Oversight** | Every group's board: cards overdue, clips to name, syncs stuck |
+| | **Close-out** | The closing of the meeting: sign-offs, exemptions, the share on disks |
+| | **Analytics** | The numbers over the day |
+| | **Cameras** | Cameras and the cards bound to them |
+| Review | **Broadcast library** | The clips a broadcast may see, and their downloads |
+| | **Quality control**, **Issues**, **Search and playback**, **Media library** | Review and search |
+| | **Healing cases** | The cases the team follows, each verified and published when it is ready |
+| Storage | **Backup** | The backup team's disks, rounds and report |
+| | **Storage forecast** | Storage and backup as they stand: by disk, by group, by editor |
+| | **Data protection** | The clearing switch, the local cleanup policy, removal requests, the retention report |
+| People | **Users**, **Shifts**, **Approvals** | Accounts, who is on when, registrations to approve |
+| Administration | **Reports**, **Activity**, **Audit**, **Tag form**, **Settings** | Exports, what happened, the record, the naming form, the server's mail and name |
+| | **Help** | Answers in the app |
 
 ---
 
-## 5. Group Management
+## 3. Set these the day before a meeting
 
-### Creating a Group
-1. Go to Groups page
-2. Click "New Group"
-3. Select event
-4. Enter group name
-5. Assign leader (optional)
-6. Save
+### 3.1 The meeting, in Events
 
-### Managing Members
-- Add members to groups
-- Remove members when needed
-- Reassign leaders
+Create the meeting, then activate it on the day. Only one meeting is in
+progress at a time; the editors' apps name clips for it. A meeting is closed
+in **Close-out** and archived in **Data protection** (section 4.4).
 
-### Group Monitoring
-- View open issues per group
-- Track member activity
-- Identify struggling groups
+### 3.2 Accounts, in Users
 
----
+An account has a name, an address and one or more roles. Roles decide the
+menu: an editor sees almost nothing of the dashboard, because an editor's work
+is in the app. An account can be switched off; it then stops working at once,
+everywhere. You cannot switch your own account off, and nobody can give
+themselves a role.
 
-## 6. Role Assignment
+An invitation may be sent from the same page; many accounts at once come from
+a CSV (`name,email,phone`). Every address is checked as an address, with no
+line break in it.
 
-### Available Roles
-| Role | Capabilities |
-|------|-------------|
-| Admin | Full system access |
-| Editor | Copy, rename, report, backup |
-| Group Leader | Monitor group, coordinate |
-| QA | Review issues, confirm fixes |
-| Backup | Verify backups, disk rotation |
+### 3.3 The naming form, in Tag form
 
-### Assigning Roles
-1. Go to user management
-2. Select user
-3. Add/remove roles
-4. Save changes
+This is the most important page for the footage. It decides:
 
-**Role changes are audited.**
+- which fields the editor fills for each clip, and in which order;
+- which are required (by default the full name, the condition, the region and
+  the agreement to be filmed);
+- the lists of conditions and regions the editor chooses from;
+- the reasons a clip may be set aside for;
+- the **template** the file name is made from.
 
----
+Change it between meetings, never during one: clips named with one form and
+clips named with another in the same meeting cannot be told apart afterwards.
 
-## 7. Global Search
+### 3.4 Settings
 
-### Search Capabilities
-- Search by name
-- Search by condition
-- Search by region
-- Filter by event
-- Filter by status
-- Filter by date range
+**General**: the server's name and its address on the network (the address
+every password reset link is built from). **Email (SMTP)**: the account the
+server sends from, and **Send a test**, which you run before every meeting.
+**Security**: the server's security settings.
 
-### Search Ethics
-- Use responsibly
-- Only for legitimate purposes
-- All searches are logged
+### 3.5 Data protection
 
----
+Four things live here, and three of them are tabs kept in the address.
 
-## 8. Audit Logs
+**Clearing cards** (a card, not a tab). A switch for everyone. When it is
+off, no card is cleared at any computer, the server refuses every computer
+that asks, and the app tells editors an administrator switched it off. The
+server refuses first, so an app changed by hand cannot ask around it. Turn it
+with the button; a word of confirmation says what it means; the audit log
+keeps who turned it and when.
 
-### What's Logged
-- User logins/logouts
-- Role changes
-- Media access
-- Issue actions
-- Backup operations
-- Search queries
-- System changes
+**Local cleanup** (a tab). What happens to the copies on the editors'
+computers after a meeting closes. The rule that never bends: *a clip somebody
+kept leaves a computer only when it is on the server and on a backup disk in
+service with the server's hash.* It is checked when the copy goes to the
+computer's trash and again before it is purged, and a copy is put back if the
+disk is lost in between. The policy sets whether cleanup is on (it is, by
+default), the days before a copy goes to the trash and before it is purged,
+and whether the clips nobody kept are cleaned too (they are, by default: they
+have no copy anywhere by design). A meeting can be **held** with a reason,
+released, or started today. The coordinator sees all of this and changes
+nothing.
 
-### Reviewing Logs
-1. Go to Audit section
-2. Filter by user/action/date
-3. Export if needed
+**Removal requests** (a tab). Footage leaves the server only by a request:
+an administrator asks, with a reason, for clips by id or tag; the server reads
+them back first and says of each whether it may be asked for and why not; a
+**second administrator approves** — never the same person. Whoever asked may
+take the request back before it is carried out. What is removed: the footage,
+its preview and its picture. Its copies on the editors' computers go by the
+cleanup plan at once; its copies on disks are erased when each disk is next
+plugged in at a desk; a lost disk keeps its copy until it is found, and the
+page says so. A removed clip is in no count and no list from then on, and is
+never uploaded again.
 
-**Logs are immutable.**
+**Retention** (a tab). What each closed meeting keeps on the server, where its
+second copies are, and whether it may be archived: closed, every kept clip on
+a disk in service, no copy left on a computer, and the days passed — thirty by
+default, which you set once here. Archiving is a **record**: from then on the
+disks are the only copy and the masters leave the server by the backup team's
+hands, so nothing is moved by the page. The clock says once, to you, the
+coordinator and the backup team, when a meeting may be archived.
 
----
+### 3.6 Backup
 
-## 9. Escalation Handling
-
-### When Issues Escalate to You
-1. Review the issue details
-2. Understand the context
-3. Contact relevant parties
-4. Make a decision
-5. Document resolution
-
-### Escalation Reasons
-- Repeated unresolved issues
-- Technical failures
-- Policy violations
-- Resource constraints
+The backup team runs the disks; you see the same page. A backup lead or an
+administrator sets the team's numbers: the rounds of the day, and how often a
+disk is read back.
 
 ---
 
-## 10. System Health Monitoring
+## 4. During the meeting
 
-### Key Metrics
-- Online agents count
-- Active sessions
-- Backup coverage percentage
-- Issue resolution rate
-- Camera health scores
+### 4.1 Oversight and Close-out
 
-### Warning Signs
-- Many offline agents
-- Low backup coverage
-- High issue count
-- Repeated escalations
+You see every group. You can **nudge** an editor from the board; the app shows
+it on the editor's Today as *a nudge from your leader*. At the close, group
+leaders sign off their groups; you may **exempt** a clip that cannot be
+named, and you may have clips uploaded as untagged. The meeting closes when
+every sign-off stands or is exempted; a close is refused while a reason stands.
 
----
+### 4.2 What only an administrator does
 
-## 11. Admin Best Practices
+| Action | Where | What the server checks |
+|---|---|---|
+| Switch clearing off or on | Data protection | Recorded; every device told in its next config |
+| Set the cleanup policy, hold, release, start | Data protection | Days within range; a reason for a hold |
+| Ask for removal, approve, refuse, retry | Data protection | The approver is not the asker; clips read back first |
+| Set the retention days; archive a meeting | Data protection | 7 to 3650 days; no reason standing |
+| Exempt a clip; close the meeting | Close-out | Every editor accounted for |
+| Manage accounts and roles | Users | Nobody gives themselves a role |
+| Set the naming form, the lists, the template | Tag form | The template names the clip's tag once |
 
-- Use global search responsibly
-- Look for patterns, not individuals
-- Trust the escalation chain
-- Avoid micromanagement
-- Document decisions
-- Review audits regularly
+### 4.3 Audit
 
----
-
-## 12. What Admins Must NOT Do
-
-- ❌ Rename files directly
-- ❌ Edit videos
-- ❌ Bypass workflows
-- ❌ Disable audit logs
-- ❌ Share credentials
-- ❌ Ignore escalations
+Everything above is in **Audit**, in order, with who, when, from where, and
+what changed. The record is a chain: each entry carries the hash of the one
+before it, and the database refuses any change to a row. When something
+disagrees with what you remember, the record is right.
 
 ---
 
-## 13. Admin Conduct
+## 5. What you must not do
 
-- Be fair and consistent
-- Be structured in decisions
-- Be calm under pressure
-- Protect system integrity
-- Support the teams
-
----
-
-## Quick Reference
-
-| Task | Location |
-|------|----------|
-| Create event | Events → New Event |
-| Create group | Groups → New Group |
-| Assign roles | Users → Edit User |
-| Global search | Media → Search |
-| View audits | Settings → Audit Logs |
-| Check health | Dashboard |
+- Remove footage from the server by hand, or by the file manager. It is a
+  removal request, with a reason and a second administrator.
+- Empty an editor's *Gate 1 Trash*, or a disk, by hand. The server counts
+  what is there.
+- Change the naming form during a meeting.
+- Approve your own removal request (the server refuses it: find another
+  administrator).
+- Give anybody a role because they asked for it in person; the request is in
+  **Approvals**, and it is recorded.
+- Look at footage you do not need to. Watching is recorded, per clip, with
+  your name on it.
 
 ---
 
-## Support
+## 6. When something goes wrong
 
-For system issues:
-1. Check documentation
-2. Review audit logs
-3. Contact technical support
+The operator's book has the table: [`DEPLOYMENT_GUIDE.md`, section 10](DEPLOYMENT_GUIDE.md).
+For what is the server's and not the operator's:
+
+| What you see | Do |
+|---|---|
+| An editor's app says the server is not to be trusted | The certificate was replaced without the authority. Stop everything; it is a security event, not a fault |
+| Clearing is refused everywhere | Look at **Clearing cards** on Data protection: you or another administrator switched it off |
+| A removal request fails when carried out | Open it: the page says which clip stayed and why; **Retry** runs it again |
+| A meeting may not be archived | The page says every reason: a clip on no disk, a copy on a computer, the day not yet come |
+| The mail does not arrive | **Settings**, Email, **Send a test** |
 
 ---
 
-*Gate 1 System - Governance with Integrity*
+## Quick reference
+
+| To | Where |
+|---|---|
+| Stop every card from being cleared | Data protection → *Clearing cards* |
+| Set what happens to editors' computers after a meeting | Data protection → *Local cleanup* |
+| Remove footage from the server | Data protection → *Removal requests* |
+| Say a meeting may be archived | Data protection → *Retention* |
+| Change how clips are named | Tag form |
+| Add accounts, switch one off | Users |
+| See who did what | Audit |
+| Close the meeting | Close-out |
+
+---
+
+*Gate 1 — preserving evidence with dignity.*
