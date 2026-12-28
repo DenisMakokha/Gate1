@@ -172,7 +172,7 @@ describe('the window', () => {
     const { say } = bridge();
     const shown = vi.fn(async () => undefined);
 
-    window.gate1.notify.shown = shown;
+    window.gate1!.notify!.shown = shown;
     const opened = render(<AppShell />);
 
     await screen.findByRole('heading', { level: 1, name: 'Today' });
@@ -190,7 +190,7 @@ describe('the window', () => {
     // Said once on Today, in a notice, though sent twice; said in passing once too
     await waitFor(() => expect(screen.getAllByText('A nudge from your leader')).toHaveLength(1));
     expect(screen.getByText('A nudge from your leader').closest('[role="status"]')).toHaveTextContent('A nudge from your leader — Card SD-014 is needed at camera 4');
-    const notice = screen.getByText('A nudge from your leader').closest('[role="status"]');
+    const notice = screen.getByText('A nudge from your leader').closest('[role="status"]') as HTMLElement;
 
     expect(screen.getByText('A nudge from Leader East — Card SD-014 is needed at camera 4')).toBeInTheDocument();
     await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
