@@ -15,6 +15,8 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\BackupService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\ApiTestCase;
 use Tests\Support\MakesClips;
@@ -817,6 +819,79 @@ class BackupDisksTest extends ApiTestCase
         $this->assertSame([5, 10, 50], [$report['team']['on_disk'], $report['team']['clips'], $report['team']['percent']]);
         $this->assertSame('retired', collect($report['disks'])->firstWhere('label', 'ARCHIVE-1')['state']);
         $this->assertSame(3, Notification::where('type', 'backup_round')->where('user_id', $this->lead->id)->count(), 'told once for each of the three rounds, and never again');
+    }
+
+    /**
+     * A hundred editors and thirty thousand clips, half of them on one of three disks: the report, the
+     * leaders' summary, the close-out board and the minute of the clock, timed. The rows are written as
+     * they are made, an editor at a time, so that the test itself asks for little memory.
+     */
+    public function test_the_report_the_leaders_summary_and_the_close_out_answer_quickly_for_a_hundred_editors_and_thirty_thousand_clips(): void
+    {
+        foreach (['ARCHIVE-1', 'ARCHIVE-2', 'ARCHIVE-3'] as $label) {
+            $this->markedDisk($label);
+        }
+        $disks = BackupDrive::query()->where('label', 'like', 'ARCHIVE-%')->orderBy('id')->get();
+        $now = now();
+        $pairs = [];
+
+        for ($at = 0; $at < 100; $at++) {
+            $editor = $this->personOf('editor');
+            $disk = $disks[$at % 3]->id;
+            $rows = [];
+            $copies = [];
+
+            for ($clip = 0; $clip < 300; $clip++) {
+                $mediaId = 'MED-'.Str::random(8);
+                $rows[] = [
+                    'media_id' => $mediaId, 'clip_tag' => Str::random(8), 'filename' => 'C.MP4', 'original_filename' => 'C.MP4', 'file_path' => '/c.mp4', 'size_bytes' => 1000,
+                    'event_id' => $this->meeting->id, 'editor_id' => $editor->id, 'status' => 'indexed', 'ingest_state' => Media::INGEST_LOCAL_VERIFIED, 'tag_status' => Media::TAG_TAGGED,
+                    'storage_state' => Media::STORAGE_STORED, 'checksum' => self::A, 'created_at' => $now, 'updated_at' => $now,
+                ];
+            }
+
+            DB::table('media')->insert($rows);
+            unset($rows);
+
+            // Half of the editor's clips have a verified copy on their disk
+            $ids = DB::table('media')->where('editor_id', $editor->id)->orderBy('id')->pluck('id')->all();
+
+            foreach ($ids as $at2 => $id) {
+                if ($at2 % 2 === 0) {
+                    $copies[] = ['media_id' => $id, 'backup_drive_id' => $disk, 'backed_up_by' => $editor->id, 'backup_path' => 'x.mp4', 'checksum' => self::A, 'is_verified' => true, 'verified_by' => $editor->id, 'verified_at' => $now, 'bytes' => 1000, 'created_at' => $now, 'updated_at' => $now];
+                }
+            }
+
+            DB::table('backups')->insert($copies);
+            $pairs[] = ['backup_drive_id' => $disk, 'user_id' => $editor->id, 'current' => true, 'first_at' => $now, 'last_at' => $now, 'created_at' => $now, 'updated_at' => $now];
+        }
+
+        DB::table('backup_drive_editors')->insert($pairs);
+        unset($pairs);
+
+        $time = function (callable $call): float {
+            $started = microtime(true);
+            $call();
+
+            return round((microtime(true) - $started) * 1000);
+        };
+        $lead = $this->personOf('team-lead');
+        $admin = $this->personOf('admin');
+        $seeded = memory_get_peak_usage(true);
+
+        $ms = [
+            'the report' => $time(fn () => $this->actingAs($this->lead, 'api')->getJson('/api/backup')->assertStatus(200)->assertJsonPath('team.clips', 30_000)),
+            'the leaders\' summary' => $time(fn () => $this->actingAs($lead, 'api')->getJson('/api/backup/summary')->assertStatus(200)->assertJsonPath('team.on_disk', 15_000)),
+            'the close-out board' => $time(fn () => $this->actingAs($admin, 'api')->getJson('/api/closeout')->assertStatus(200)),
+            'the minute of the clock' => $time(fn () => $this->artisan('gate1:backup')->assertSuccessful()),
+            'the report again, a round open' => $time(fn () => $this->actingAs($this->lead, 'api')->getJson('/api/backup')->assertStatus(200)),
+        ];
+
+        fwrite(STDERR, "\n".collect($ms)->map(fn (float $took, string $name) => "{$name} {$took} ms")->implode(', ').', for a hundred editors and thirty thousand clips on the test runner; '.round((memory_get_peak_usage(true) - $seeded) / 1048576).' MB more at the most while answering'."\n");
+
+        foreach ($ms as $name => $took) {
+            $this->assertLessThan(5000, $took, $name.' must not be one query per editor');
+        }
     }
 
     public function test_leaders_see_the_share_of_their_own_editors_and_the_close_out_carries_it(): void

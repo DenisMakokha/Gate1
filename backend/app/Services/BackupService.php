@@ -16,6 +16,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -130,26 +131,43 @@ class BackupService
      */
     public function coverage(Event $meeting): array
     {
-        $clips = $this->clips($meeting)->get(['id', 'editor_id', 'size_bytes', 'created_at']);
+        // Kept five seconds, as the oversight board is: every leader's board asks for it every ten. A write
+        // that changes what counts forgets it at once, so a lead who marks a disk lost sees the numbers fall on the same read.
+        return Cache::remember("backup.coverage.{$meeting->id}", 5, fn () => $this->countCoverage($meeting));
+    }
+
+    /** The count itself: one read of each table. */
+    private function countCoverage(Event $meeting): array
+    {
         $editorOf = [];
         $editors = [];
 
-        foreach ($clips as $clip) {
-            $editorOf[$clip->id] = (int) $clip->editor_id;
+        // Plain rows read in batches, never models: a full meeting is tens of thousands of clips, and each
+        // one as a model does not fit in the memory a request is given (found with a hundred editors and
+        // thirty thousand clips, which ran out of the 128 MB PHP is given)
+        foreach (DB::table('media')->select('id', 'editor_id', 'size_bytes', 'created_at')->where('event_id', $meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->orderBy('id')->lazy(2000) as $clip) {
+            $editorOf[(int) $clip->id] = (int) $clip->editor_id;
             $mine = &$editors[(int) $clip->editor_id];
             $mine ??= ['clips' => 0, 'bytes' => 0, 'on_disk' => 0, 'first_at' => null, 'disks' => []];
             $mine['clips']++;
             $mine['bytes'] += (int) $clip->size_bytes;
 
-            if ($mine['first_at'] === null || $clip->created_at->lt($mine['first_at'])) {
+            if ($mine['first_at'] === null || $clip->created_at < $mine['first_at']) {
                 $mine['first_at'] = $clip->created_at;
             }
             unset($mine);
         }
 
-        $inService = BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->keyBy('id');
-        $copies = $editorOf === [] ? collect() : Backup::query()->whereIn('media_id', array_keys($editorOf))->where('is_verified', true)
-            ->whereIn('backup_drive_id', $inService->keys()->all())->get(['media_id', 'backup_drive_id', 'bytes']);
+        // The first clip of each, as a moment: a hundred at most, parsed once
+        foreach ($editors as &$mine) {
+            $mine['first_at'] = $mine['first_at'] === null ? null : Carbon::parse($mine['first_at']);
+        }
+        unset($mine);
+
+        $inService = BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
+        $copies = $editorOf === [] ? collect() : DB::table('backups')->join('media', 'media.id', '=', 'backups.media_id')->where('media.event_id', $meeting->id)
+            ->whereIn('media.tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService)
+            ->get(['backups.media_id', 'backups.backup_drive_id', 'backups.bytes']);
 
         $disks = [];
         $counted = [];
@@ -185,6 +203,16 @@ class BackupService
         }
 
         return ['editors' => $editors, 'disks' => $disks, 'totals' => $totals];
+    }
+
+    /** After a write that changes what counts: the kept count of the meeting is dropped (a disk is no meeting's, so the meeting in progress is meant). */
+    private function forgetCoverage(?int $eventId = null): void
+    {
+        $eventId ??= $this->activeMeeting()?->id;
+
+        if ($eventId !== null) {
+            Cache::forget("backup.coverage.{$eventId}");
+        }
     }
 
     public static function percent(int $part, int $whole): int
@@ -378,17 +406,31 @@ class BackupService
     /** An editor's current disk: the last one used at their desk, which the team brings next. Null when it is lost, retired or none was ever used. */
     public function currentDisk(int $editorId): ?BackupDrive
     {
-        $pairs = BackupDriveEditor::where('user_id', $editorId)->get()->sortBy([['current', 'desc'], ['last_at', 'desc']]);
+        return $this->currentDisksOf([$editorId])[$editorId] ?? null;
+    }
 
-        foreach ($pairs as $pair) {
-            $drive = $pair->drive;
+    /**
+     * The disk to bring to each of the editors: the one marked current, else the last one used at their
+     * desk, among the disks in service. Read once for all of them, from pairs and disks already in hand.
+     *
+     * @param  int[]  $editorIds
+     * @return array<int, BackupDrive>
+     */
+    private function currentDisksOf(array $editorIds, ?Collection $pairs = null, ?Collection $drives = null): array
+    {
+        $pairs ??= BackupDriveEditor::whereIn('user_id', $editorIds)->get();
+        $drives ??= BackupDrive::query()->get()->keyBy('id');
+        $current = [];
 
-            if ($drive !== null && $drive->status !== BackupDrive::RETIRED && $drive->lost_at === null) {
-                return $drive;
+        foreach ($pairs->sortBy([['current', 'desc'], ['last_at', 'desc']]) as $pair) {
+            $drive = $drives->get($pair->backup_drive_id);
+
+            if (! array_key_exists($pair->user_id, $current) && $drive !== null && $drive->status !== BackupDrive::RETIRED && $drive->lost_at === null) {
+                $current[$pair->user_id] = $drive;
             }
         }
 
-        return null;
+        return $current;
     }
 
     public function verificationDue(BackupDrive $drive): bool
@@ -587,6 +629,8 @@ class BackupService
             $drive->forceFill(['last_used_at' => now()])->save();
         }
 
+        $this->forgetCoverage($run?->event_id);
+
         return ['copied' => $copied, 'refused' => $refused];
     }
 
@@ -636,6 +680,8 @@ class BackupService
         $drive->forceFill(['last_verified_at' => now(), 'next_verification_at' => now()->addDays(self::verifyEveryDays()), 'needs_check' => false, 'last_seen_at' => now()])->save();
         AuditLog::log('backup_disk.checked', $device->user, 'BackupDrive', $drive->id, null, ['files' => count($results), 'problems' => $problems]);
 
+        $this->forgetCoverage();
+
         return ['disk' => $this->describeDisk($drive), 'problems' => $problems];
     }
 
@@ -647,6 +693,8 @@ class BackupService
         if ($expected === null) {
             return;
         }
+
+        $this->forgetCoverage($clip->event_id);
 
         $copies = Backup::where('media_id', $clip->id)->where('is_verified', true)->get()->filter(fn (Backup $copy) => ! hash_equals($expected, strtolower((string) $copy->checksum)));
 
@@ -739,6 +787,7 @@ class BackupService
 
         $drive->forceFill(['lost_at' => now(), 'note' => $note !== null && $note !== '' ? $note : $drive->note])->save();
         AuditLog::log('backup_disk.lost', $by, 'BackupDrive', $drive->id, null, ['note' => $note]);
+        $this->forgetCoverage();
 
         return $drive;
     }
@@ -752,6 +801,7 @@ class BackupService
 
         $drive->forceFill(['lost_at' => null, 'needs_check' => $drive->marked(), 'next_verification_at' => now()])->save();
         AuditLog::log('backup_disk.found', $by, 'BackupDrive', $drive->id);
+        $this->forgetCoverage();
 
         return $drive;
     }
@@ -760,6 +810,7 @@ class BackupService
     {
         $drive->forceFill(['status' => BackupDrive::RETIRED])->save();
         AuditLog::log('backup_disk.retired', $by, 'BackupDrive', $drive->id);
+        $this->forgetCoverage();
 
         return $drive;
     }
@@ -797,10 +848,11 @@ class BackupService
      * disk), settles the lines as runs end at desks or the window closes, and tells the leads and
      * the team lead once per round how it went. Run every minute.
      */
-    public function rounds(Event $meeting): array
+    public function rounds(Event $meeting, ?array $coverage = null): array
     {
         $now = now();
         $times = self::roundTimes();
+        $coverage ??= $this->coverage($meeting);
         $opened = 0;
         $settled = 0;
         $told = 0;
@@ -816,7 +868,7 @@ class BackupService
                 continue;
             }
 
-            foreach ($this->editorRows($meeting, $this->coverage($meeting), $now) as $row) {
+            foreach ($this->editorRows($meeting, $coverage, $now) as $row) {
                 if ($row['new_clips'] === 0 && $row['current_disk'] !== null) {
                     continue;
                 }
@@ -843,7 +895,7 @@ class BackupService
             $run = BackupRun::where('event_id', $meeting->id)->where('user_id', $line->user_id)->where('started_at', '>=', $line->at)->orderByDesc('id')->first();
 
             if ($run !== null && $run->ended_at !== null && $run->id !== $line->run_id) {
-                $left = $this->newClips($meeting, $line->user_id, $this->coverage($meeting));
+                $left = $this->newClips($meeting, $line->user_id, $coverage);
                 $line->forceFill(['state' => $left === 0 ? BackupRound::DONE : BackupRound::PARTIAL, 'run_id' => $run->id])->save();
                 $settled++;
             }
@@ -957,16 +1009,18 @@ class BackupService
         }
 
         $users = User::whereIn('id', $ids)->with('groups')->get()->keyBy('id');
-        $pairs = BackupDriveEditor::whereIn('user_id', $ids)->get(['backup_drive_id', 'user_id', 'current']);
+        $pairs = BackupDriveEditor::whereIn('user_id', $ids)->get(['backup_drive_id', 'user_id', 'current', 'last_at']);
         $drives = BackupDrive::query()->get()->keyBy('id');
+        // The disk to bring to each of them, read once: not two queries per editor
+        $toBring = $this->currentDisksOf($ids, $pairs, $drives);
         $open = BackupRun::whereIn('user_id', $ids)->whereNull('ended_at')->get()->keyBy('user_id');
         $last = BackupRun::whereIn('user_id', $ids)->whereNotNull('ended_at')->orderByDesc('ended_at')->get()->groupBy('user_id')->map(fn (Collection $runs) => $runs->first());
         $disksOf = fn (int $editorId) => $pairs->where('user_id', $editorId)->map(fn (BackupDriveEditor $pair) => $drives->get($pair->backup_drive_id))->filter()->values();
 
-        return collect($ids)->map(function (int $editorId) use ($coverage, $now, $users, $pairs, $drives, $open, $last, $disksOf) {
+        return collect($ids)->map(function (int $editorId) use ($coverage, $now, $users, $pairs, $drives, $open, $last, $disksOf, $toBring) {
             $mine = $coverage['editors'][$editorId];
             $user = $users->get($editorId);
-            $current = $this->currentDisk($editorId);
+            $current = $toBring[$editorId] ?? null;
             $newClips = $this->newClipsFrom($mine, $current);
             $lastRun = $last->get($editorId);
             $since = $lastRun?->ended_at ?? $mine['first_at'];
@@ -1110,11 +1164,12 @@ class BackupService
     /** The dashboard of the backup team: the team, every editor, every disk, today's rounds, the problems and the recent runs. */
     public function reportOf(Event $meeting): array
     {
-        // The worksheet is settled as it is read, so it is never behind the runs even between two minutes of the clock
-        $this->rounds($meeting);
-
+        // The worksheet is settled as it is read, so it is never behind the runs even between two minutes of
+        // the clock; the count is made once for the worksheet and the report
         $now = now();
         $coverage = $this->coverage($meeting);
+
+        $this->rounds($meeting, $coverage);
         $editors = $this->editorRows($meeting, $coverage, $now);
         $totals = $coverage['totals'];
         $disks = BackupDrive::query()->get()->sortBy(fn (BackupDrive $drive) => [$drive->state !== 'in_service', mb_strtolower($drive->display_label)])->values();

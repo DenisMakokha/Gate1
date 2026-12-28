@@ -176,7 +176,7 @@ The editor sees the same counts for themselves in the agent's home screen: **Loa
 | Item | Rule |
 |---|---|
 | Board refresh | Every 10 seconds while the board is visible; immediately on click |
-| Server cache | 5 seconds per (meeting, scope) |
+| Server cache | 5 seconds per (meeting, scope); the second copy's count (the leaders' summary, the close-out board) is kept 5 seconds too, and forgotten at once by a write that changes it (6.3g) |
 | Time shown | "updated N s ago" and the server time, so nobody argues about a stale screen |
 | Activity feed | The existing feed, now fed by custody events and audit rows: "SD-014 cleared by Jane", "Peter renamed 5 clips" |
 

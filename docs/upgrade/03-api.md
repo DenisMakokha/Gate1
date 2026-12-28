@@ -376,7 +376,7 @@ Called by the editor's agent (the `agent` group, `X-Agent-Id`):
 
 A run may be spoken of only by the computer that started it (`403`).
 
-The backup team's dashboard and what the team does (`GET /backup/summary`: administrators, team leads, group leaders, backup leads and the backup team; `GET /backup`: administrators, the team lead, backup leads and the backup team; `event_id` is optional, the meeting in progress by default):
+The backup team's dashboard and what the team does (what is on the disks is counted on plain rows, kept five seconds and forgotten at once by every write that changes it, 6.3g; `GET /backup/summary`: administrators, team leads, group leaders, backup leads and the backup team; `GET /backup`: administrators, the team lead, backup leads and the backup team; `event_id` is optional, the meeting in progress by default):
 
 | Route | Who | What |
 |---|---|---|
