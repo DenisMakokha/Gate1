@@ -230,6 +230,11 @@ export default {
     },
     savedAs: 'Will be saved as',
     savedAsTagged: 'Saved before as {name}. Saving again makes a new version.',
+    fileRenamed: 'The file was renamed in the folder to {file}. Its name should be {name}.',
+    giveItsName: 'Give it its name',
+    nameGiven: 'The file has its name again: {name}.',
+    nameNotGiven: 'The file could not be given its name: {problem}',
+    nameNotGivenTaken: 'Another file has that name, so this file keeps its own. Move or rename the other one, then try again.',
     clearTyping: 'Clear what I typed',
     discard: {
       title: 'Set this clip aside?',

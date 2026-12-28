@@ -23,7 +23,7 @@ const saved: TagValues = { full_name: 'Amina Otieno', age: '34', condition: 'sta
 function clip(at: number, over: Partial<ClipView> = {}): ClipView {
   return {
     mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null,
-    storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false, ...over,
+    storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false, needsName: false, ...over,
   };
 }
 

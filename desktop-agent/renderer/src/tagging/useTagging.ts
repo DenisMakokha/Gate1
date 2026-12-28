@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { t } from '../messages';
-import type { ClipAnswer, ClipView, FieldErrors, ListAnswer, Playback, SaveAnswer, TagForm, TagValues } from './types';
+import type { ClipAnswer, ClipView, FieldErrors, ListAnswer, Playback, SaveAnswer, TagForm, TagValues, NameFileAnswer } from './types';
 
 /**
  * What the tagging screen knows and can do (docs/upgrade/04-editor-agent.md, section 7). The
@@ -493,6 +493,35 @@ export function useTagging(api: Bridge | undefined, shown = true, floating: Floa
     }
   }, [tagging, say, floatingApi]);
 
+  /**
+   * The person renamed the clip's file in the folder to a name of another kind (04, section 9):
+   * the file takes the clip's name again, and the clip is shown as it stands after.
+   */
+  const nameFile = useCallback(async (mediaId: string) => {
+    const here = latest.current;
+    const clip = currentOf(here);
+
+    if (!tagging || !clip || clip.mediaId !== mediaId || here.busy) return;
+
+    dispatch({ type: 'busy', busy: 'saving' });
+
+    try {
+      const answer: NameFileAnswer = await tagging.nameFile({ mediaId });
+
+      dispatch({ type: 'busy', busy: null });
+
+      if (answer.ok) {
+        dispatch({ type: 'clips', clips: [answer.clip] });
+        tell('success', 'tagging.nameGiven', { name: answer.clip.displayFilename ?? '' });
+      } else {
+        tell('warning', answer.reason === 'taken' ? 'tagging.nameNotGivenTaken' : 'tagging.nameNotGiven', { problem: answer.message });
+      }
+    } catch {
+      dispatch({ type: 'busy', busy: null });
+      tell('warning', 'tagging.refused.unreachable', {}, 'save');
+    }
+  }, [tagging, tell]);
+
   /** The clip as the server has it now: the person's typing is dropped for it. */
   const reload = useCallback(async () => {
     const clip = currentOf(latest.current);
@@ -578,6 +607,7 @@ export function useTagging(api: Bridge | undefined, shown = true, floating: Floa
     openAt,
     refresh,
     resume,
+    nameFile,
     goTo,
     goToFirstWaiting: () => { void goTo(firstUndecided(state.order, state.clips)); },
     next,

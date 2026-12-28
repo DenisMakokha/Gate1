@@ -191,6 +191,11 @@ export class UploadQueue extends EventEmitter {
     this.kick();
   }
 
+  /** Where a clip's upload stands, as this computer knows it; null for a clip it never asked for. */
+  stateOf(mediaId: string): SyncState | null {
+    return this.records[mediaId]?.state ?? null;
+  }
+
   /** What the queue holds, the oldest renamed first. */
   view(): SyncQueueView {
     const counting: SyncCounting = { queued: 0, uploading: 0, stored: 0, failed: 0, waiting: 0, skipped: 0 };

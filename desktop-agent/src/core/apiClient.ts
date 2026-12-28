@@ -224,6 +224,18 @@ export class ApiClient {
     return res.data;
   }
 
+  /** The computer saw the copy of a clip disappear (03, section 5). */
+  async agentDeleted(mediaId: string, payload: { path: string; detected_at: string }): Promise<any> {
+    const res = await this.client.post(`/agent/clips/${encodeURIComponent(mediaId)}/deleted`, payload);
+    return res.data;
+  }
+
+  /** A file a person put in the working folder, hashed in full (03, section 4; 04, section 9). */
+  async manualCopies(files: Array<{ name: string; path: string; size_bytes: number; sha256: string; mtime: number }>): Promise<any> {
+    const res = await this.client.post('/agent/manual-copies', { files });
+    return res.data;
+  }
+
   /* The upload of a renamed clip, in pieces (03, section 6): asking for the upload, a piece as
    * it is with its token and offset, the last call, and one that takes the upload back. Each
    * throws the server's refusal as it came, which core/sync/uploadQueue.ts reads. */

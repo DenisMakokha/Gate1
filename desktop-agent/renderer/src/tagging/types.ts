@@ -49,7 +49,11 @@ export type ClipView = {
   originalFilename: string | null;
   /** Something is typed for this clip that was not saved yet */
   hasDraft: boolean;
+  /** The clip was named, and its file on this computer is not under that name (the person renamed it in the folder) */
+  needsName: boolean;
 };
+
+export type NameFileAnswer = { ok: true; clip: ClipView } | { ok: false; reason: 'unknown' | 'taken'; message: string };
 
 export type Playback =
   | { how: 'window'; container: 'mp4' | 'mov'; video: string; audio: string | null }

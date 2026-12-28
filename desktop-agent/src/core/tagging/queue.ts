@@ -54,7 +54,11 @@ export type ClipView = {
   originalFilename: string | null;
   /** Something is typed for this clip that was not saved yet */
   hasDraft: boolean;
+  /** The clip was named, and its file on this computer is not under that name (the person renamed it in the folder: 04, section 9) */
+  needsName: boolean;
 };
+
+export type NameFileAnswer = { ok: true; clip: ClipView } | { ok: false; reason: 'unknown' | 'taken'; message: string };
 
 export type ListAnswer =
   | { ok: true; clips: ClipView[]; /** Who knows the list: the server now, or this computer because the server is away */ from: 'server' | 'this-computer'; atIso: string }
@@ -104,6 +108,15 @@ export type TaggingDeps = {
 };
 
 const UNREACHABLE = 'The server could not be reached. Nothing was changed; what you typed is kept on this computer.';
+
+/** Whether the file on this computer carries the clip's name: a name the person gave the file in the folder is not it */
+function needsName(displayFilename: string | null | undefined, localPath: string | null): boolean {
+  if (!displayFilename || !localPath) return false;
+
+  const file = localPath.slice(Math.max(localPath.lastIndexOf('/'), localPath.lastIndexOf('\\')) + 1);
+
+  return file !== displayFilename;
+}
 
 const statusOf = (clip: { status?: string; ingest_state?: string }): ClipStatus => {
   if (clip.status === 'tagged' || clip.status === 'discarded' || clip.status === 'failed') return clip.status;
@@ -472,7 +485,7 @@ export class Tagging {
   }
 
   private emptyView(mediaId: string): ClipView {
-    return { mediaId, clipTag: null, eventName: null, cardLabel: null, status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: null, sidecars: [], sizeBytes: 0, originalFilename: null, hasDraft: false };
+    return { mediaId, clipTag: null, eventName: null, cardLabel: null, status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: null, sidecars: [], sizeBytes: 0, originalFilename: null, hasDraft: false, needsName: false };
   }
 
   /** A clip as this computer keeps it, for the window: where the copy is, and whether a draft waits */
@@ -500,7 +513,32 @@ export class Tagging {
       sizeBytes: Number(clip.size_bytes ?? 0),
       originalFilename: clip.original_filename ?? null,
       hasDraft: mediaId in drafts,
+      needsName: needsName(clip.display_filename, held?.localPath ?? clip.local_path ?? null),
     };
+  }
+
+  /**
+   * The person renamed the clip's file in the folder to a name of another kind (04, section 9):
+   * the copy takes the clip's name again, and the server is told. Offered from the screen.
+   */
+  async nameFile(mediaId: string): Promise<NameFileAnswer> {
+    const held = this.deps.registry.get(mediaId);
+    const name = held?.tag?.displayFilename;
+
+    if (!held?.localPath || !name) return { ok: false, reason: 'unknown', message: 'This clip has no name on this computer to give its file.' };
+
+    const renamed = await renameClip(held.localPath, name, held.sidecars);
+
+    if (!renamed.ok) return { ok: false, reason: 'taken', message: renamed.message };
+
+    const telling = await this.tellRename(mediaId, name, renamed.path);
+
+    await this.deps.registry.patch(mediaId, { localPath: renamed.path, sidecars: renamed.sidecars, tag: { ...held.tag!, reported: telling.told } });
+
+    const again = await this.readList();
+    const clip = again.ok ? again.clips.find((here) => here.mediaId === mediaId) ?? null : null;
+
+    return clip ? { ok: true, clip } : { ok: false, reason: 'unknown', message: 'The clip is not on the list any more.' };
   }
 
   /** A clip as this computer alone knows it, while the server is away (04, section 8: tagging goes on, nothing is lost) */
@@ -525,6 +563,7 @@ export class Tagging {
       sizeBytes: held.size,
       originalFilename: held.name,
       hasDraft: draft !== null,
+      needsName: needsName(held.tag?.displayFilename, held.localPath),
     };
   }
 }

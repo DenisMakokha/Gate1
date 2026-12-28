@@ -46,6 +46,8 @@ import { fileResponse } from './core/tagging/serve';
 import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
 import { UploadQueue, policyOf } from './core/sync/uploadQueue';
 import { Uploads } from './core/sync/resume';
+import { Observation, hashInWorker } from './core/observe/observation';
+import { DEFAULT_EXTENSIONS } from './core/ingest/listFiles';
 import { FLOATING_FORM, floatingBounds } from './core/tagging/floating';
 
 // The clips the window plays come through a way of the agent's own (core/tagging/serve.ts): the
@@ -364,6 +366,8 @@ let clips: ClipRegistry | null = null;
 let tagging: Tagging | null = null;
 /** The clips going to the server (core/sync/uploadQueue.ts; 04, section 8): named copies, the oldest renamed first */
 let sync: UploadQueue | null = null;
+/** The working folder watched (core/observe/observation.ts; 04, section 9): what appears in it, what is renamed, what is gone */
+let observation: Observation | null = null;
 /** The small form beside the system's player (core/tagging/floating.ts): one at a time; the form says when it is done */
 let floatingForm: BrowserWindow | null = null;
 let floatingFormClip: string | null = null;
@@ -806,6 +810,9 @@ async function tick(): Promise<void> {
 
     // Copies named here whose telling did not arrive, or whose name is not so yet (3.3)
     void tagging?.settle();
+
+    // The working folder looked at: a file put in, a file renamed in the folder, a copy gone (3.5)
+    void observation?.look();
 
     // The queue of what goes up follows the server's list of the meeting's clips (a clip it has is
     // stored, one it no longer queues goes for nothing), and is woken: what waits is asked for again
@@ -1299,6 +1306,28 @@ async function initCore() {
   sync.on('change', (view) => mainWindow?.webContents?.send('sync:progress', view));
   sync.on('trouble', (here) => audit.warn('sync.trouble', { mediaId: here.mediaId, reason: here.message ?? 'unknown' }));
   await sync.load();
+
+  // The working folder watched (core/observe; 04, sections 7.5 and 9): on every tick a look at
+  // what is there against what this computer holds. A file a person put in is hashed in a thread
+  // of its own and taken in; a copy gone is raised among the issues at once and told to the server
+  observation = new Observation({
+    registry: clips,
+    workingRoot: () => store.get('config')?.workingRoot ?? null,
+    extensions: () => deviceConfig.policies().ingest?.extensions ?? DEFAULT_EXTENSIONS,
+    copying: () => ingest?.view()?.state === 'copying',
+    hash: (file) => hashInWorker(path.join(__dirname, 'core', 'observe', 'hashWorker.js'), file),
+    api: {
+      manualCopies: (files) => api.manualCopies(files),
+      renamed: (mediaId, payload) => api.agentRenamed(mediaId, { ...payload }),
+      deleted: (mediaId, payload) => api.agentDeleted(mediaId, payload),
+    },
+    // Whether a deleted clip's bytes are on the server, as the queue knows: a loss is said as one
+    stored: (mediaId) => sync?.stateOf(mediaId) === 'stored',
+    issues: issueEngine ?? undefined,
+    // A clip taken in waits for a name: Today's number and the tagging screen read the list again
+    takenIn: () => { void tagging?.list(); },
+    log: (action, detail) => audit.info(action, detail),
+  });
   // A copy starting or ending changes what the queue may do (one at a time, slower, or held): the
   // queue is asked for its turn when that changes, not on every piece of the copy
   let copying = ingest.view()?.state === 'copying';
@@ -1500,6 +1529,8 @@ function registerIpc() {
     tagging?.discard(mediaId, reason, note ?? null) ?? noTagging
   ));
   ipcMain.handle('tagging:undiscard', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => tagging?.undiscard(mediaId) ?? noTagging);
+  // A clip whose file the person renamed in the folder (04, section 9): the file takes the clip's name again
+  ipcMain.handle('tagging:name-file', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => tagging?.nameFile(mediaId) ?? { ok: false as const, reason: 'unknown' as const, message: 'Tagging is not ready. Try again in a moment.' });
   ipcMain.handle('tagging:open-external', async (_evt: IpcMainInvokeEvent, { mediaId }: { mediaId: string }) => {
     const clip = await clipHere(mediaId);
 

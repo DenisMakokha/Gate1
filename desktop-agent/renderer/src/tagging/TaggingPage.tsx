@@ -233,8 +233,14 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
             <Button type="button" size="sm" variant="quiet" onClick={() => { void tagging.dropTyping(); }}>{t('tagging.clearTyping')}</Button>
           )}
         </div>
-        {clip.status === 'tagged' && clip.displayFilename && <p className="text-caption text-ink-secondary">{t('tagging.savedAsTagged', { name: clip.displayFilename })}</p>}
+        {clip.status === 'tagged' && clip.displayFilename && !clip.needsName && <p className="text-caption text-ink-secondary">{t('tagging.savedAsTagged', { name: clip.displayFilename })}</p>}
         <code className="block break-all font-mono text-caption text-ink">{name}</code>
+        {clip.needsName && (
+          <div className="mt-2 flex items-start justify-between gap-3 rounded-control border border-warning bg-warning-soft px-3 py-2" role="status">
+            <p className="min-w-0 text-caption text-ink">{t('tagging.fileRenamed', { file: fileNameOf(clip.localPath), name: clip.displayFilename ?? '' })}</p>
+            <Button type="button" size="sm" className="shrink-0" disabled={readOnly || tagging.busy !== null} onClick={() => { void tagging.nameFile(clip.mediaId); }}>{t('tagging.giveItsName')}</Button>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -481,4 +487,11 @@ function TheirValues({ form, values }: { form: TagForm | null; values: TagValues
       ))}
     </dl>
   );
+}
+
+/** The last part of a path: what a person named the file in the folder */
+function fileNameOf(localPath: string | null): string {
+  if (!localPath) return '';
+
+  return localPath.slice(Math.max(localPath.lastIndexOf('/'), localPath.lastIndexOf('\\')) + 1);
 }

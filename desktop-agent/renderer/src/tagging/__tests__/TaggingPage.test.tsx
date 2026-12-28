@@ -25,7 +25,7 @@ const hevc: Playback = { how: 'system', container: 'mp4', video: 'hvc1', audio: 
 function clip(at: number, over: Partial<ClipView> = {}): ClipView {
   return {
     mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null,
-    storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false, ...over,
+    storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false, needsName: false, ...over,
   };
 }
 
@@ -34,7 +34,7 @@ function tagging(over: Partial<Tagging> = {}): Tagging {
   return {
     phase: 'ready', from: 'server', order: ['MED-1', 'MED-2'], clips: { 'MED-1': clip(1), 'MED-2': clip(2) }, at: 0, form, values: {}, dirty: false, errors: null, playback: plays, src: 'gate1-clip://clip/MED-1',
     busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0, floating: false,
-    current: clip(1), left: 2, open: vi.fn(async () => undefined), openAt: vi.fn(async () => undefined), refresh: vi.fn(async () => null), resume: vi.fn(async () => undefined), goTo: vi.fn(async () => undefined), goToFirstWaiting: vi.fn(),
+    current: clip(1), left: 2, open: vi.fn(async () => undefined), openAt: vi.fn(async () => undefined), refresh: vi.fn(async () => null), resume: vi.fn(async () => undefined), nameFile: vi.fn(async () => undefined), goTo: vi.fn(async () => undefined), goToFirstWaiting: vi.fn(),
     next: vi.fn(async () => undefined), previous: vi.fn(async () => undefined), keep: vi.fn(), save: vi.fn(async () => undefined), discard: vi.fn(async () => undefined), takeBack: vi.fn(async () => undefined),
     openExternal: vi.fn(async () => undefined), reload: vi.fn(async () => undefined), dropTyping: vi.fn(async () => undefined), retry: vi.fn(), flush: vi.fn(async () => undefined),
     askDiscard: vi.fn(), askLeave: vi.fn(), closeDialog: vi.fn(), dismissNotice: vi.fn(), ...over,
@@ -329,6 +329,30 @@ describe('the tagging screen', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Back to Today' }));
     expect(onLeave).toHaveBeenCalledTimes(1);
   });
+  it('a clip whose file the person renamed in the folder says so, with the name it should have, and gives it its name', async () => {
+    const renamed = clip(1, { status: 'tagged', revision: 2, displayFilename: 'MARY_34__C0001.mp4', localPath: '/copies/interview-take-2.mp4', needsName: true });
+    const queue = tagging({ clips: { 'MED-1': renamed, 'MED-2': clip(2) }, current: renamed });
+
+    render(<TaggingPage tagging={queue} platform="darwin" onLeave={() => undefined} />);
+
+    const said = screen.getByRole('status');
+
+    expect(said).toHaveTextContent('The file was renamed in the folder to interview-take-2.mp4. Its name should be MARY_34__C0001.mp4.');
+    expect(screen.queryByText(/Saved before as/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(said).getByRole('button', { name: 'Give it its name' }));
+    await Promise.resolve();
+
+    expect(queue.nameFile).toHaveBeenCalledWith('MED-1');
+  });
+
+  it('a clip whose file carries its name says nothing of a rename', () => {
+    const named = clip(1, { status: 'tagged', revision: 2, displayFilename: 'MARY_34__C0001.mp4', localPath: '/copies/MARY_34__C0001.mp4' });
+
+    render(<TaggingPage tagging={tagging({ clips: { 'MED-1': named, 'MED-2': clip(2) }, current: named })} platform="darwin" onLeave={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: 'Give it its name' })).not.toBeInTheDocument();
+  });
 });
 
 describe('a clip that plays in the system’s player', () => {
@@ -553,7 +577,7 @@ describe('the small form’s window', () => {
   };
   const hevc = { how: 'system' as const, container: 'mp4' as const, video: 'hvc1', audio: 'mp4a', reason: 'video' as const };
   const plays = { how: 'window' as const, container: 'mp4' as const, video: 'avc1', audio: 'mp4a' };
-  const clip = (at: number, over: Partial<ClipView> = {}): ClipView => ({ mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: null, cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: `/c/${at}.MP4`, sizeBytes: 1, originalFilename: '', hasDraft: false, ...over });
+  const clip = (at: number, over: Partial<ClipView> = {}): ClipView => ({ mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: null, cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: `/c/${at}.MP4`, sizeBytes: 1, originalFilename: '', hasDraft: false, needsName: false, ...over });
 
   /** The main process as the small form talks to it */
   function bridge() {
@@ -624,4 +648,5 @@ describe('the small form’s window', () => {
     await act(async () => { shown!({ mediaId: 'MED-3' }); });
     expect(await screen.findByText('SD-014 · Clip 3 of 3')).toBeInTheDocument();
   });
+
 });

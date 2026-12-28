@@ -195,3 +195,26 @@ describe('ApiClient sending a clip up in pieces', () => {
     await expect(api.uploadChunk('MED-1', { token: 't1', offset: 1000, body: Buffer.alloc(10) })).rejects.toMatchObject({ response: { status: 409, data: { error: 'offset_mismatch', offset: 500 } } });
   });
 });
+
+describe('ApiClient and the working folder watched', () => {
+  it('takes files in as they were hashed, and tells of a copy deleted', async () => {
+    const sent: Array<{ method: string | undefined; url: string | undefined; data: unknown }> = [];
+
+    const adapter: AxiosAdapter = async (config) => {
+      // What axios sends is JSON text by then
+      sent.push({ method: config.method, url: config.url, data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data });
+
+      return { data: { ok: true }, status: 201, statusText: '', headers: {}, config };
+    };
+
+    const api = new ApiClient('https://server.test', adapter);
+    const files = [{ name: 'A.MP4', path: '/copies/A.MP4', size_bytes: 10, sha256: 'a'.repeat(64), mtime: 1 }];
+
+    await api.manualCopies(files);
+    await api.agentDeleted('MED-1', { path: '/copies/A.MP4', detected_at: '2026-12-28T10:00:00.000Z' });
+
+    expect(sent.map((call) => [call.method, call.url])).toEqual([['post', '/agent/manual-copies'], ['post', '/agent/clips/MED-1/deleted']]);
+    expect(sent[0].data).toEqual({ files });
+    expect(sent[1].data).toEqual({ path: '/copies/A.MP4', detected_at: '2026-12-28T10:00:00.000Z' });
+  });
+});

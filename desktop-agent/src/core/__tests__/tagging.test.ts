@@ -405,6 +405,63 @@ describe('tagging the clips this computer holds', () => {
   });
 });
 
+describe('a file renamed in the folder (3.5; 04, section 9)', () => {
+  /** The server's list once the clip is named, its file being where the person put it */
+  const named = (file: string) => server({ list: [told({ status: 'tagged', revision: 2, values, display_filename: NAME, local_path: file })] });
+
+  /** A clip saved here, whose file the person then renamed in the folder (the observer kept the new path) */
+  async function renamedInFolder(): Promise<{ folder: string; renamed: string; registry: ClipRegistry }> {
+    const folder = await place('C0001.MP4');
+    const { tagging, registry } = await setup(folder, server().api);
+
+    await tagging.list();
+    await tagging.save('MED-7F3A91C2', values, 1);
+
+    const renamed = path.join(folder, 'interview-take-2.mp4');
+
+    await fs.rename(path.join(folder, NAME), renamed);
+    await registry.patch('MED-7F3A91C2', { localPath: renamed, tag: { ...(await registry.get('MED-7F3A91C2'))!.tag!, reported: true } });
+
+    return { folder, renamed, registry };
+  }
+
+  it('the clip is listed as needing its name, the rename work leaves it alone, and giving it its name renames the file back and tells the server', async () => {
+    const { folder, renamed } = await renamedInFolder();
+    const back = named(renamed);
+    const { tagging, registry } = await setup(folder, back.api, []);
+
+    const listed = await tagging.list();
+
+    expect(listed.ok && listed.clips[0]).toMatchObject({ status: 'tagged', displayFilename: NAME, localPath: renamed, needsName: true });
+
+    // The server was told where the file is, as the person's rename: nothing is owed
+    expect(await tagging.settle()).toEqual({ settled: 0, owed: 0 });
+    expect(await fs.stat(renamed).then(() => true)).toBe(true);
+
+    expect(await tagging.nameFile('MED-7F3A91C2')).toMatchObject({ ok: true, clip: { needsName: false, localPath: path.join(folder, NAME), displayFilename: NAME } });
+    expect(await fs.stat(path.join(folder, NAME)).then(() => true)).toBe(true);
+    expect(await fs.stat(renamed).then(() => true, () => false)).toBe(false);
+    expect(back.asked('renamed').at(-1)!.args).toEqual(['MED-7F3A91C2', { filename: NAME, local_path: path.join(folder, NAME) }]);
+    expect((await registry.get('MED-7F3A91C2'))!).toMatchObject({ localPath: path.join(folder, NAME), tag: { displayFilename: NAME, reported: true } });
+  });
+
+  it('a clip with no name on this computer has nothing to give its file; a name another file has is not forced', async () => {
+    const folder = await place('C0001.MP4');
+    const { tagging } = await setup(folder, server().api);
+
+    await tagging.list();
+    expect(await tagging.nameFile('MED-7F3A91C2')).toMatchObject({ ok: false, reason: 'unknown' });
+
+    const there = await renamedInFolder();
+    const { tagging: again } = await setup(there.folder, named(there.renamed).api, []);
+
+    await fs.writeFile(path.join(there.folder, NAME), 'another file with the name');
+
+    expect(await again.nameFile('MED-7F3A91C2')).toMatchObject({ ok: false, reason: 'taken' });
+    expect(await fs.readFile(path.join(there.folder, NAME), 'utf8')).toBe('another file with the name');
+  });
+});
+
 describe('the rename work (3.3): a telling that did not arrive is said again, and a name that is not so yet is made so', () => {
   it('a telling that does not arrive is owed, and said on the next pass', async () => {
     const folder = await place('C0001.MP4');

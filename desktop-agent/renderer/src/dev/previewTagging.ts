@@ -11,7 +11,7 @@
 //            left) | failed (the list cannot be read) | conflict | closed | refused (what the next
 //            save answers)
 import sample from './sample.mp4';
-import type { ClipAnswer, ClipView, DiscardAnswer, FieldErrors, ListAnswer, Playback, SaveAnswer, TagForm, TagValues, UndiscardAnswer } from '../tagging/types';
+import type { ClipAnswer, ClipView, DiscardAnswer, FieldErrors, ListAnswer, NameFileAnswer, Playback, SaveAnswer, TagForm, TagValues, UndiscardAnswer } from '../tagging/types';
 
 const pause = (ms = 250) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -33,13 +33,14 @@ function clip(at: number, over: Partial<ClipView> = {}): ClipView {
 
   return {
     mediaId: `MED-${at}`, clipTag: tag, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null,
-    storageState: 'not_queued', localPath: `/Users/mary/Movies/Gate1/SD-014/${tag}.MP4`, sizeBytes: 52_180_800, originalFilename: `${tag}.MP4`, hasDraft: false, ...over,
+    storageState: 'not_queued', localPath: `/Users/mary/Movies/Gate1/SD-014/${tag}.MP4`, sizeBytes: 52_180_800, originalFilename: `${tag}.MP4`, hasDraft: false, needsName: false, ...over,
   };
 }
 
 function clipsFor(state: string): ClipView[] {
   switch (state) {
     case 'empty': return [];
+    case 'renamed': return [clip(1, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0001.mp4', localPath: '/Users/mary/Movies/Gate1/SD-014/interview-take-2.mp4', needsName: true }), clip(2), clip(3)];
     case 'done': return [clip(1, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0001.mp4' }), clip(2, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0002.mp4' })];
     case 'skipped': return [clip(1, { status: 'discarded', discard: { reason: 'duplicate', note: null } }), clip(2, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0002.mp4' }), clip(3)];
     case 'discarded': return [clip(1, { status: 'discarded', discard: { reason: 'duplicate', note: 'Same take as C0004' } }), clip(2), clip(3)];
@@ -130,6 +131,18 @@ export function installTaggingPreview(params: URLSearchParams) {
       keep(mediaId, { status: 'discarded', discard: { reason, note: note ?? null } });
 
       return { ok: true, clip: clips.find((here) => here.mediaId === mediaId)! };
+    },
+    // The file takes the clip's name again (?preview&tagging=renamed shows the clip whose file was renamed in the folder)
+    nameFile: async ({ mediaId }: { mediaId: string }): Promise<NameFileAnswer> => {
+      const here = clips.find((clip) => clip.mediaId === mediaId);
+
+      if (!here) return { ok: false, reason: 'unknown', message: 'This clip is not on the list.' };
+
+      const after = { ...here, needsName: false, localPath: here.localPath?.replace(/[^/]+\.mp4$/i, here.displayFilename ?? '') ?? null };
+
+      clips = clips.map((clip) => (clip.mediaId === mediaId ? after : clip));
+
+      return { ok: true, clip: after };
     },
     undiscard: async ({ mediaId }: { mediaId: string }): Promise<UndiscardAnswer> => {
       await pause();

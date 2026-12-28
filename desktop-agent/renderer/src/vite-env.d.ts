@@ -73,6 +73,8 @@ declare global {
         save: (payload: { mediaId: string; values: import('./tagging/types').TagValues; revision: number; reason?: string }) => Promise<import('./tagging/types').SaveAnswer>;
         discard: (payload: { mediaId: string; reason: string; note?: string | null }) => Promise<import('./tagging/types').DiscardAnswer>;
         undiscard: (payload: { mediaId: string }) => Promise<import('./tagging/types').UndiscardAnswer>;
+        /** The file takes the clip's name again, after the person renamed it in the folder (04, section 9) */
+        nameFile: (payload: { mediaId: string }) => Promise<import('./tagging/types').NameFileAnswer>;
         openExternal: (payload: { mediaId: string }) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
       };
       /** Sync (core/sync): the queue of clips going to the server, and the person's word on it; the shapes are sync/types.ts */

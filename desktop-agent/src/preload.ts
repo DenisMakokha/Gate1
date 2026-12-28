@@ -103,6 +103,7 @@ const gate1 = {
     save: (payload: { mediaId: string; values: Record<string, unknown>; revision: number }) => ipcRenderer.invoke('tagging:save', payload) as Promise<any>,
     discard: (payload: { mediaId: string; reason: string; note?: string | null }) => ipcRenderer.invoke('tagging:discard', payload) as Promise<any>,
     undiscard: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:undiscard', payload) as Promise<any>,
+    nameFile: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:name-file', payload) as Promise<any>,
     openExternal: (payload: { mediaId: string }) => ipcRenderer.invoke('tagging:open-external', payload) as Promise<any>,
   },
   // Sync (core/sync): the queue of clips going to the server, and the person's word on it
