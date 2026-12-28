@@ -67,9 +67,22 @@ class TaggingController extends Controller
         $data = $request->validate([
             'filename' => 'required|string|max:255',
             'local_path' => 'required|string|max:500',
+            // The person renamed the file in the folder, not the agent on a save (04, section 9)
+            'from_file_manager' => 'nullable|boolean',
         ]);
 
-        return $this->send($this->tagging->renamed($this->device($request), $request->user(), $this->clip($mediaId), $data['filename'], $data['local_path']));
+        return $this->send($this->tagging->renamed($this->device($request), $request->user(), $this->clip($mediaId), $data['filename'], $data['local_path'], (bool) ($data['from_file_manager'] ?? false)));
+    }
+
+    /** The computer saw the copy of a clip disappear: said here, and escalated. */
+    public function deleted(Request $request, string $mediaId): JsonResponse
+    {
+        $data = $request->validate([
+            'path' => 'required|string|max:500',
+            'detected_at' => 'required|date',
+        ]);
+
+        return $this->send($this->tagging->deleted($this->device($request), $request->user(), $this->clip($mediaId), $data));
     }
 
     private function device(Request $request): Agent

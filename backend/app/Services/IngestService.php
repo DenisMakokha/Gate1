@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Agent;
+use App\Models\AuditLog;
 use App\Models\CameraSession;
 use App\Models\CustodyEvent;
 use App\Models\DeviceMediaCopy;
@@ -140,6 +141,91 @@ class IngestService
                 'clips' => $clips,
             ],
         ];
+    }
+
+    /**
+     * Files a person put in the working folder themselves, brought in as clips like any other
+     * (04, section 9): the computer hashed each in full, so each is a verified copy from here,
+     * with no card behind it and no session. The same bytes this computer brought in before are
+     * not a second clip. A file not said whole refuses the request: the agent sends only what it
+     * saw whole, and sends the rest when it has.
+     *
+     * @return array{status: int, body: array}
+     */
+    public function manualCopies(Agent $device, User $editor, array $asked): array
+    {
+        $meeting = $this->activeMeeting();
+
+        if ($meeting === null) {
+            return $this->refuse(409, 'no_active_event', 'There is no meeting to copy into. Ask an administrator to open one.');
+        }
+
+        $clips = array_map(fn (array $file) => $this->manualCopy($device, $editor, $meeting, $file), $asked['files']);
+
+        return [
+            'status' => 201,
+            'body' => [
+                'event' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name],
+                'clips' => $clips,
+            ],
+        ];
+    }
+
+    /** @return array{media_id: string, already_copied: bool, path: string, size_bytes: int, sha256: string, error?: string, message?: string} */
+    private function manualCopy(Agent $device, User $editor, Event $meeting, array $file): array
+    {
+        $sha256 = strtolower($file['sha256']);
+
+        // The same bytes, brought in by this computer before: not a second clip
+        $before = DeviceMediaCopy::where('agent_id', $device->id)->where('sha256', $sha256)->whereIn('state', [DeviceMediaCopy::PRESENT, DeviceMediaCopy::RENAMED])->first();
+
+        if ($before !== null) {
+            return ['media_id' => (string) $before->media->media_id, 'already_copied' => true, 'path' => (string) $before->path, 'size_bytes' => (int) $before->size_bytes, 'sha256' => $sha256];
+        }
+
+        try {
+            $clip = DB::transaction(function () use ($device, $editor, $meeting, $file, $sha256) {
+                $mediaId = 'MED-'.Str::random(8);
+                $now = now();
+
+                $clip = Media::create([
+                    'media_id' => $mediaId,
+                    'clip_tag' => substr($mediaId, 4),
+                    'filename' => $file['name'],
+                    'original_filename' => $file['name'],
+                    'file_path' => $file['path'],
+                    'size_bytes' => $file['size_bytes'],
+                    'type' => 'before',
+                    'event_id' => $meeting->id,
+                    'editor_id' => $editor->id,
+                    'camera_session_id' => null,
+                    'camera_number' => null,
+                    'sd_card_id' => null,
+                    'status' => 'indexed',
+                    'ingest_state' => Media::INGEST_LOCAL_VERIFIED,
+                    'local_verified_at' => $now,
+                    'source_path' => $file['path'],
+                    'source_mtime' => $file['mtime'] ?? null,
+                    'device_id' => $device->agent_id,
+                ]);
+
+                DeviceMediaCopy::create([
+                    'media_id' => $clip->id, 'agent_id' => $device->id, 'event_id' => $meeting->id, 'editor_id' => $editor->id,
+                    'path' => $file['path'], 'sha256' => $sha256, 'size_bytes' => $file['size_bytes'], 'state' => DeviceMediaCopy::PRESENT,
+                    'verified_at' => $now, 'last_seen_at' => $now,
+                ]);
+
+                AuditLog::log('media.manual_copy', $editor, 'Media', $clip->id, null, ['path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256]);
+
+                return $clip;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['media_id' => '', 'already_copied' => false, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'error' => 'not_taken_in', 'message' => 'The server could not take this file in. It will be tried again.'];
+        }
+
+        return ['media_id' => $clip->media_id, 'already_copied' => false, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'ingest_state' => Media::INGEST_LOCAL_VERIFIED];
     }
 
     /** Bytes and files so far; the clip named is the one being copied. */

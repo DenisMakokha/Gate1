@@ -124,6 +124,7 @@ A `received` event is written when a known card is seen with no open session on 
 | POST | `/agent/ingest-sessions/{session}/pause` · `/resume` | Card removed and reinserted |
 | POST | `/agent/ingest-sessions/{session}/cancel` | The person stopped the copy |
 | POST | `/agent/clips/{media}/copied` | **Dual confirmation**: the server accepts a verified local copy |
+| POST | `/agent/manual-copies` | A file a person put in the working folder, taken in as a clip like any other (04 section 9) |
 | POST | `/agent/ingest-sessions/{session}/finish` | Close the session; set the card's status |
 | GET | `/agent/cards/{card}/release-check` | Which files are safe to clear, and why the rest are not |
 | POST | `/agent/cards/{card}/cleared` | Report exactly what was deleted |
@@ -142,6 +143,13 @@ Side effects: the `camera_sessions` row is created (`state: active`, `bytes_tota
 ### `POST /agent/ingest-sessions/{session}/progress`
 Request: `{ "bytes_copied": 6442450944, "current_media_id": "MED-7F3A91C2", "files_verified": 3, "files_failed": 0 }`
 Response: `204`. The clip named in `current_media_id` moves to `ingest_state: copying` and the session's counters are updated. The agent throttles to one call per 2 seconds, so the live board shows progress without flooding the API.
+
+### `POST /agent/manual-copies`
+Request: `{ "files": [ { "name": "MY_CLIP.mp4", "path": "D:/Gate1/2027-01-NAIROBI/MY_CLIP.mp4", "size_bytes": 1932735283, "sha256": "…64 hex…", "mtime": 1769000000 } ] }`, at most fifty files. The computer hashed each in full, so each is a verified copy from here: a clip of the meeting in progress with no card and no session behind it (`sd_card_id` and `camera_session_id` null, `ingest_state` `local_verified`), and a copy on the device. It is named, uploaded and seen like any clip; it is never offered for card clearing, since no card was copied.
+
+Response `201 { "event": { id, code, name }, "clips": [ { "media_id", "already_copied": false, "path", "size_bytes", "sha256", "ingest_state": "local_verified" } ] }`. The same bytes this computer brought in before are not a second clip: `already_copied: true` with the id of the clip already held and its path. `409 { error: "no_active_event" }` when no meeting is open: the agent waits with the file and asks again. A file not said whole (a name, a path, a size or a hash missing or too long) refuses the request as `422`, so the agent sends only what it saw whole. Audited as `media.manual_copy`.
+
+As implemented (3.5), for 04 section 9. The plan had these files go through `/media/batch-sync`, the earlier agent's way: that makes records of the earlier kind, which the tag form and the upload refuse; a manual copy is a clip like any other instead.
 
 ### `POST /agent/clips/{media}/copied`
 Request: `{ "sha256": "…64 hex…", "size_bytes": 1932735283, "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/FILE0001.MP4" }`
@@ -220,12 +228,12 @@ Errors: `422` with per-field messages; `409 { error: "revision_conflict", "curre
 The server creates a `media_metadata_revisions` row, sets `tag_status`, sets `storage_state = queued` and raises `upload_priority` by 1 for each flag.
 
 ### `POST /agent/clips/{media}/renamed`
-Request: `{ "filename": "MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4", "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/MARY_…__7F3A91C2.mp4" }`. Updates the device copy path and `media.file_path`. If the clip is already stored, the server renames the NAS file in place (queued job) and updates `storage_path`.
+Request: `{ "filename": "MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4", "local_path": "D:/Gate1/2027-01-NAIROBI/SD-014/MARY_…__7F3A91C2.mp4" }`. Updates the device copy path and `media.file_path`. With `"from_file_manager": true` the name is the person's own (they renamed the file in the folder; 04 section 9): it is kept as it is, the copy is `renamed`, audited as `media.renamed_in_folder`, and the answer says `named_so`, false when the name is not the clip's (the tagging screen then lists the clip as needing its name, and the person can give it back). If the clip is already stored, the server renames the NAS file in place (queued job) and updates `storage_path`.
 
 ### `POST /agent/clips/{media}/deleted`
-Request: `{ "path": "…", "detected_at": "…" }`. Marks the device copy `deleted_by_user`, writes `media.deleted_locally_at`, raises a critical issue for the group leader and a notification. This is how "prevents deletion" works in practice on a personal machine: every deletion is seen and escalated.
+Request: `{ "path": "…", "detected_at": "…" }`. Marks the device copy `deleted_by_user`, writes `media.deleted_locally_at`, raises one issue for the group leader and notifies them (as implemented in 3.5: `critical` while the clip is not on the server, since the footage is lost unless another copy exists, and `medium` once it is, the issue saying that nothing is lost; the issue's id is `ISS-DEL-<media id>`, so a second telling answers the same issue and raises nothing again; audited as `media.deleted_locally`). The clip leaves the device's list from then. `404 { error: "clip_not_here" }` when this computer holds no copy of it, `403 { error: "not_your_clip" }` for another editor's clip. This is how "prevents deletion" works in practice on a personal machine: every deletion is seen and escalated.
 
-**As implemented (3.1).** Every route but `deleted` (which is 3.5's) is written, each made by a device in the `agent.device` group of section 2, and each names the clip by its public id.
+**As implemented (3.1).** Every route is written (as implemented in 3.5). Each is made by a device in the `agent.device` group of section 2, and each names the clip by its public id.
 
 - A clip is changed only by its own editor: the signed-in account must be the clip's `editor_id`, else `403 { error: "not_your_clip" }`. A meeting takes no more changes from the editors once its close-out is `closed` or the meeting is `archived`: `423 { error: "meeting_closed" }`, on `tag`, `discard` and `undiscard`.
 - `GET /agent/clips` lists the copies still on the computer (a copy in `present` or `renamed`), the newest copy first, whatever their clip's state. Each is `{ media_id, clip_tag, event: { id, code, name }, card: { id, label }, status, revision, values, display_filename, discard: { reason, note } | null, ingest_state, storage_state, local_path, size_bytes, sha256, original_filename, copied_at }`: `values` is the latest save's, or null before the first; `status` is `undecided` (`pending`), `tagged`, `discarded`, or `failed` for a copy that failed or could not be read. `status=` and `event_id=` narrow the list; any other `status` is `422`. The list is what the tagging screen is made of and what rebuilds the sync queue after a restart.

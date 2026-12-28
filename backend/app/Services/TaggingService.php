@@ -6,6 +6,7 @@ use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\DeviceMediaCopy;
 use App\Models\Event;
+use App\Models\Issue;
 use App\Models\Media;
 use App\Models\MediaMetadataRevision;
 use App\Models\User;
@@ -234,13 +235,17 @@ class TaggingService
     }
 
     /** The device says the file on the computer has the clip's name now (the rename itself is the agent's, 3.3). */
-    public function renamed(Agent $device, User $editor, Media $clip, string $filename, string $localPath): array
+    public function renamed(Agent $device, User $editor, Media $clip, string $filename, string $localPath, bool $fromFileManager = false): array
     {
         if ((int) $clip->editor_id !== (int) $editor->id) {
             return $this->refuse(403, 'not_your_clip', 'Only the editor of a clip renames it.');
         }
 
-        if ($filename !== (string) $clip->display_filename) {
+        // The agent renames a copy to the name the clip was given; a name of another kind is refused, and the copy takes the clip's name again.
+        // A person renaming the file in the folder is heard as it is (04, section 9): the path is kept, and whether the name is the clip's is said.
+        $namedSo = $filename === (string) $clip->display_filename;
+
+        if (!$namedSo && !$fromFileManager) {
             return $this->refuse(409, 'filename_mismatch', 'That is not the name this clip was given. Ask for the clip again.', ['expected' => $clip->display_filename]);
         }
 
@@ -258,9 +263,61 @@ class TaggingService
             $clip->update(['file_path' => $localPath, 'renamed_at' => now()]);
         });
 
-        AuditLog::log('media.renamed', $editor, 'Media', $clip->id, $before, $this->stateOf($clip));
+        AuditLog::log($fromFileManager ? 'media.renamed_in_folder' : 'media.renamed', $editor, 'Media', $clip->id, $before, $this->stateOf($clip));
 
-        return ['status' => 200, 'body' => ['media_id' => $clip->media_id, 'filename' => $filename, 'local_path' => $localPath, 'stored' => $wasStored]];
+        return ['status' => 200, 'body' => ['media_id' => $clip->media_id, 'filename' => $filename, 'local_path' => $localPath, 'stored' => $wasStored, 'named_so' => $namedSo]];
+    }
+
+    /**
+     * The computer saw the copy of a clip disappear (04, section 7.5): the copy is `deleted_by_user`
+     * from then, and one issue is raised for the group leader, critical when the clip had not
+     * reached the server (the footage is lost), and saying so when it had. Said twice, the same
+     * issue is answered and nothing is raised again.
+     *
+     * @return array{status: int, body: array}
+     */
+    public function deleted(Agent $device, User $editor, Media $clip, array $report): array
+    {
+        if ((int) $clip->editor_id !== (int) $editor->id) {
+            return $this->refuse(403, 'not_your_clip', 'Only the editor of a clip says what became of its copy.');
+        }
+
+        $copy = DeviceMediaCopy::where('media_id', $clip->id)->where('agent_id', $device->id)->first();
+
+        if (!$copy) {
+            return $this->refuse(404, 'clip_not_here', 'This computer holds no copy of this clip.');
+        }
+
+        $stored = $clip->storage_state === Media::STORAGE_STORED;
+        // The instant the computer names, kept in the server's own time zone as every time here is
+        $detectedAt = \Illuminate\Support\Carbon::parse($report['detected_at'])->setTimezone(config('app.timezone'));
+        $group = $editor->groups()->first();
+
+        $issue = Issue::firstOrCreate(
+            ['issue_id' => 'ISS-DEL-'.$clip->media_id],
+            [
+                'media_id' => $clip->id,
+                'reported_by' => $editor->id,
+                'group_id' => $group?->id,
+                'type' => 'other',
+                'severity' => $stored ? 'medium' : 'critical',
+                'description' => $stored
+                    ? "The copy of {$clip->original_filename} was deleted from {$device->device_name} at {$detectedAt->toIso8601String()} ({$report['path']}). The clip is on the server already, so nothing is lost."
+                    : "The copy of {$clip->original_filename} was deleted from {$device->device_name} at {$detectedAt->toIso8601String()} ({$report['path']}) before it reached the server. The footage is lost unless another copy exists.",
+                'status' => 'open',
+            ],
+        );
+
+        DB::transaction(function () use ($clip, $copy, $detectedAt) {
+            $copy->update(['state' => DeviceMediaCopy::DELETED_BY_USER, 'last_seen_at' => now()]);
+            $clip->update(['deleted_locally_at' => $detectedAt]);
+        });
+
+        AuditLog::log('media.deleted_locally', $editor, 'Media', $clip->id, null, ['path' => $report['path'], 'detected_at' => $detectedAt->toIso8601String(), 'stored' => $stored, 'issue_id' => $issue->issue_id]);
+
+        app(PushNotificationService::class)->notifyNewIssue($issue);
+
+        return ['status' => 200, 'body' => ['media_id' => $clip->media_id, 'state' => DeviceMediaCopy::DELETED_BY_USER, 'stored' => $stored, 'issue_id' => $issue->issue_id, 'severity' => $issue->severity]];
     }
 
     /** One clip as the tagging list shows it. */

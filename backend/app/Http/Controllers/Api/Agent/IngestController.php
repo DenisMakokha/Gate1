@@ -62,6 +62,23 @@ class IngestController extends Controller
         return response()->json($result['body'], $result['status']);
     }
 
+    /** A file a person put in the working folder, hashed in full by the computer (04, section 9). */
+    public function manualCopies(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'files' => 'required|array|min:1|max:50',
+            'files.*.name' => 'required|string|max:255',
+            'files.*.path' => 'required|string|max:500',
+            'files.*.size_bytes' => 'required|integer|min:1',
+            'files.*.sha256' => ['required', 'string', 'regex:/^[a-fA-F0-9]{64}$/'],
+            'files.*.mtime' => 'nullable|integer',
+        ]);
+
+        $result = $this->ingest->manualCopies($this->device($request), $request->user(), $data);
+
+        return response()->json($result['body'], $result['status']);
+    }
+
     public function pause(Request $request, string $session): JsonResponse
     {
         $result = $this->ingest->setPaused($this->device($request), $this->knownSession($session), true);

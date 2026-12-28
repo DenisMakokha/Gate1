@@ -198,6 +198,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/ingest-sessions/{session}/finish', [IngestController::class, 'finish']);
             Route::post('/clips/{media}/copied', [IngestController::class, 'copied']);
 
+            // A file a person put in the working folder, brought in as a clip like any other (03-api.md, section 4; 04, section 9)
+            Route::post('/manual-copies', [IngestController::class, 'manualCopies']);
+
             // Tagging: the clips this computer holds, and each clip's form (03-api.md, section 5)
             Route::get('/clips', [TaggingController::class, 'clips']);
             Route::get('/tag-form', [TaggingController::class, 'tagForm']);
@@ -205,6 +208,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/clips/{media}/discard', [TaggingController::class, 'discard']);
             Route::post('/clips/{media}/undiscard', [TaggingController::class, 'undiscard']);
             Route::post('/clips/{media}/renamed', [TaggingController::class, 'renamed']);
+
+            // A copy deleted on the computer: seen, said, and escalated (03-api.md, section 5; 04, section 7.5)
+            Route::post('/clips/{media}/deleted', [TaggingController::class, 'deleted']);
         });
     });
 
