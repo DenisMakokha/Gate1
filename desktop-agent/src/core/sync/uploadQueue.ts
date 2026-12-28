@@ -530,7 +530,7 @@ export class UploadQueue extends EventEmitter {
         return { kind: 'stop' };
       }
 
-      if (status === 409 && ['clip_not_tagged', 'clip_discarded', 'file_changed_since_copy'].includes(error)) {
+      if (status === 409 && ['clip_not_tagged', 'clip_discarded', 'file_changed_since_copy', 'clip_removed'].includes(error)) {
         await this.keep(entry.mediaId, { state: error === 'file_changed_since_copy' ? 'failed' : 'skipped', error });
 
         return { kind: 'stop' };

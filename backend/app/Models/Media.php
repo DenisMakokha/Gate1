@@ -34,6 +34,8 @@ class Media extends Model
     public const STORAGE_STORED = 'stored';
     public const STORAGE_FAILED = 'failed';
     public const STORAGE_SKIPPED = 'skipped';
+    /** Gone from the server by a removal request two administrators decided (6.5): in no count and in no list, never uploaded again */
+    public const STORAGE_REMOVED = 'removed';
 
     public const PROXY_PENDING = 'pending';
     public const PROXY_PROCESSING = 'processing';

@@ -82,13 +82,18 @@ class CleanupService
      */
     public function due(Agent $device): bool
     {
+        $mine = DeviceMediaCopy::query()->where('agent_id', $device->id)->whereIn('state', [DeviceMediaCopy::PRESENT, DeviceMediaCopy::RENAMED, DeviceMediaCopy::TRASHED]);
+
+        // A clip removed by a request goes whatever the policy say, in a meeting in progress as in a closed one (6.5)
+        if ($mine->clone()->whereHas('media', fn ($query) => $query->whereNotNull('removed_from_storage_at'))->exists()) {
+            return true;
+        }
+
         if (! CleanupPolicy::current()->enabled) {
             return false;
         }
 
-        return DeviceMediaCopy::query()->where('agent_id', $device->id)->whereIn('state', [DeviceMediaCopy::PRESENT, DeviceMediaCopy::RENAMED, DeviceMediaCopy::TRASHED])
-            ->whereHas('event', fn ($query) => $query->where('closeout_state', Event::CLOSEOUT_CLOSED)->orWhere('status', 'archived'))
-            ->exists();
+        return $mine->clone()->whereHas('event', fn ($query) => $query->where('closeout_state', Event::CLOSEOUT_CLOSED)->orWhere('status', 'archived'))->exists();
     }
 
     /**
@@ -101,19 +106,21 @@ class CleanupService
         $policy = CleanupPolicy::current();
         $answer = ['enabled' => $policy->enabled, 'trash_folder' => self::trashFolder(), 'meetings' => [], 'trash' => [], 'purge' => [], 'put_back' => []];
 
-        if (! $policy->enabled) {
-            return $answer;
-        }
-
-        $now = now();
+        // With the policy off, only the copies of clips removed by a request are looked for: a removal is not undone by a switch or a hold (6.5)
         $copies = DeviceMediaCopy::query()->where('agent_id', $device->id)->whereIn('state', [DeviceMediaCopy::PRESENT, DeviceMediaCopy::RENAMED, DeviceMediaCopy::TRASHED])
-            ->whereHas('event', fn ($query) => $query->where('closeout_state', Event::CLOSEOUT_CLOSED)->orWhere('status', 'archived'))
+            ->where(fn ($query) => $query->whereHas('media', fn ($mine) => $mine->whereNotNull('removed_from_storage_at'))
+                ->orWhereHas('event', fn ($mine) => $mine->where('closeout_state', Event::CLOSEOUT_CLOSED)->orWhere('status', 'archived')))
             ->with(['media' => fn ($query) => $query->withTrashed(), 'event'])->orderBy('id')->get();
+
+        if (! $policy->enabled) {
+            $copies = $copies->filter(fn (DeviceMediaCopy $copy) => $copy->media?->removed_from_storage_at !== null)->values();
+        }
 
         if ($copies->isEmpty()) {
             return $answer;
         }
 
+        $now = now();
         $starts = [];
         $meetings = [];
 
@@ -140,10 +147,10 @@ class CleanupService
             }
 
             if ($trashed) {
-                // Purged when its days in the trash are over; a removal's copy at once. A held meeting waits.
+                // Purged when its days in the trash are over; a removal's copy at once. A held meeting waits, but not a removal's.
                 $purgeAt = $copy->cleanup_reason === self::REMOVED ? Carbon::parse($copy->trashed_at) : Carbon::parse($copy->trashed_at)->addDays($policy->purgeAfterDays);
 
-                if ($start !== null && $now->gte($purgeAt)) {
+                if (($reason === self::REMOVED || $start !== null) && $now->gte($purgeAt)) {
                     $answer['purge'][] = ['media_id' => $clip->media_id, 'copy_id' => $copy->id, 'trash_path' => $copy->trash_path, 'bytes' => (int) $copy->size_bytes, 'why' => $reason];
                 }
 
@@ -158,6 +165,8 @@ class CleanupService
             $answer['trash'][] = [
                 'media_id' => $clip->media_id, 'copy_id' => $copy->id, 'clip_tag' => $clip->clip_tag, 'event_id' => $copy->event_id,
                 'filename' => $clip->display_filename ?: ($clip->original_filename ?: $clip->filename), 'path' => $copy->path, 'bytes' => (int) $copy->size_bytes, 'why' => $reason,
+                // A removal's copy does not wait in the trash for its days: purged in the same breath
+                'purge_at_once' => $reason === self::REMOVED,
             ];
         }
 

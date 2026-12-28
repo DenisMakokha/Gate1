@@ -306,6 +306,57 @@ describe('copies put back', () => {
 
 // ---------------------------------------------------------------- asking for the plan
 
+describe('a removal asked for a copy (6.5)', () => {
+  it('it is trashed and purged in the same run, said in order, with what travelled with it; the registry has it purged', async () => {
+    const { cleanup, plan, item, clips, sent, registry, trashOf } = await made();
+    plan.trash = [item(clips[0], { why: 'removed', purge_at_once: true })];
+
+    await cleanup.run();
+
+    expect(await exists(clips[0].localPath)).toBe(false);
+    expect(await exists(trashOf(clips[0]))).toBe(false);
+    expect(await exists(clips[0].sidecars[0].localPath)).toBe(false);
+    expect(await exists(trashOf(clips[0], clips[0].name.replace('.MP4', '.THM')))).toBe(false);
+    expect(sent.flat().map((one) => [one.media_id, one.action])).toEqual([[clips[0].mediaId, 'trashed'], [clips[0].mediaId, 'purged']]);
+
+    const held = await registry.get(clips[0].mediaId);
+
+    expect(held?.purgedAtIso).toBe('2026-12-31T19:00:00.000Z');
+    expect(onComputer(held!)).toBe(false);
+    expect(cleanup.status().inTrash).toBe(0);
+    expect(cleanup.status().purged).toBe(1);
+  });
+
+  it('it goes with the policy switched off and in a meeting still in progress, which no other copy does', async () => {
+    const { cleanup, plan, item, clips, sent } = await made();
+    plan.enabled = false;
+    plan.meetings = [{ ...plan.meetings[0], closed_at: null, trash_from: null, held: true }];
+    plan.trash = [item(clips[0], { why: 'removed', purge_at_once: true }), item(clips[1])];
+    plan.put_back = [];
+
+    await cleanup.run();
+
+    expect(await exists(clips[0].localPath)).toBe(false);
+    expect(await exists(clips[1].localPath)).toBe(true, 'the policy is off: any other copy stays');
+    expect(sent.flat().map((one) => [one.media_id, one.action])).toEqual([[clips[0].mediaId, 'trashed'], [clips[0].mediaId, 'purged']]);
+  });
+
+  it('said again by the next plan after the word did not arrive, a copy purged here is said missing: nothing is invented', async () => {
+    const { cleanup, plan, item, clips, sent } = await made();
+    plan.trash = [item(clips[0], { why: 'removed', purge_at_once: true })];
+    let drop = true;
+
+    await cleanup.run();
+    sent.length = 0;
+
+    // The registry says purged; the server, whose word never came, asks for the copy again
+    plan.trash = [item(clips[0], { why: 'removed', purge_at_once: true })];
+    await cleanup.run();
+
+    expect(sent.flat().map((one) => [one.media_id, one.action])).toEqual([[clips[0].mediaId, 'missing']]);
+  });
+});
+
 describe('asking for the plan', () => {
   it('happens when the heartbeat says the cleanup could touch this computer; after a plan with nothing to do, not again for ten minutes unless the server comes back', async () => {
     const { cleanup, asked } = await made();

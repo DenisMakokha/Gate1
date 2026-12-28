@@ -32,7 +32,10 @@ export type PlanClip = {
   renamed_at: string;
 };
 
-export type Plan = { root: string; meeting_folder: string; editor_folder: string; unnamed_folder: string; clips: PlanClip[]; to_copy: number; bytes: number };
+/** A copy on the disk of a clip a removal request removed (6.5): erased while the disk is at a desk, wherever the desk is */
+export type PlanErase = { media_id: string; path: string; bytes: number };
+
+export type Plan = { root: string; meeting_folder: string; editor_folder: string; unnamed_folder: string; clips: PlanClip[]; to_copy: number; bytes: number; erase?: PlanErase[] };
 
 export type Seen = {
   ok: true;

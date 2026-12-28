@@ -94,9 +94,16 @@ export class Cleanup extends EventEmitter {
         this.trashFrom.set(meeting.code, meeting.trash_from);
       }
 
+      // With the policy off, only what a removal asked for goes: a removal is not undone by a switch (6.5)
+      if (!plan.enabled) {
+        plan.trash = plan.trash.filter((item) => item.why === 'removed');
+        plan.purge = plan.purge.filter((item) => item.why === 'removed');
+        plan.put_back = [];
+      }
+
       const work = plan.trash.length + plan.purge.length + plan.put_back.length;
 
-      if (!plan.enabled || work === 0) {
+      if (work === 0) {
         this.askAfter = Date.now() + ASK_EVERY_MS;
 
         return this.status();
@@ -182,7 +189,21 @@ export class Cleanup extends EventEmitter {
     }
 
     for (const item of plan.trash) {
-      await this.tryp(() => this.trashOne(item, plan, io), item, reports);
+      const done: { report: ReportItem | null } = { report: null };
+
+      await this.tryp(async () => {
+        done.report = await this.trashOne(item, plan, io);
+
+        return done.report;
+      }, item, reports);
+
+      // A removal's copy does not wait in the trash for its days (6.5): purged in the same breath, and said in order
+      if (item.purge_at_once && done.report?.action === 'trashed') {
+        const trashed = done.report;
+
+        await this.tryp(() => this.purgeOne({ media_id: item.media_id, trash_path: trashed.trash_path, bytes: item.bytes, why: item.why }, io), item, reports);
+      }
+
       await this.spill(reports, io);
     }
 

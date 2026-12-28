@@ -140,6 +140,9 @@ export class Backup extends EventEmitter {
 
     if (seen.verify_due) await this.readBack(here);
 
+    // Copies of clips a removal request removed (6.5) are erased while the disk is at this desk, whoever's desk it is
+    if (seen.plan?.erase?.length) await this.eraseOn(here, seen.plan);
+
     // The disk the team brings to this desk, or the editor's first one, starts at once; another waits for the person
     if (seen.current_for_me || seen.has_current === false) await this.startOn(here);
 
@@ -289,6 +292,47 @@ export class Backup extends EventEmitter {
     this.changed();
 
     await this.runOn(here, plan, run);
+  }
+
+  /**
+   * Erases the copies the server asked to go from this disk, each where the server was told its
+   * file is, and says what became of each. A path that would lead out of the disk's folder is
+   * never followed.
+   */
+  private async eraseOn(here: Present, plan: Plan): Promise<void> {
+    const diskId = here.seen?.disk?.id;
+
+    if (diskId === undefined) return;
+
+    const io = { ...engineIo, ...this.deps.io };
+    const items: Array<{ media_id: string; state: 'erased' | 'missing' | 'failed' }> = [];
+
+    for (const copy of plan.erase ?? []) {
+      const parts = copy.path.split('/').filter((part) => part !== '' && part !== '.');
+
+      if (parts.includes('..') || parts.length === 0) {
+        items.push({ media_id: copy.media_id, state: 'failed' });
+        this.deps.log?.('backup.erase_refused', { mediaId: copy.media_id, path: copy.path });
+        continue;
+      }
+
+      const file = path.join(here.drive.mountPoint, ...plan.root.split('/'), ...parts);
+
+      try {
+        const was = await io.exists(file);
+
+        if (was) await io.remove(file);
+        items.push({ media_id: copy.media_id, state: (await io.exists(file)) ? 'failed' : (was ? 'erased' : 'missing') });
+      } catch (error) {
+        items.push({ media_id: copy.media_id, state: 'failed' });
+        this.deps.log?.('backup.erase_failed', { mediaId: copy.media_id, path: copy.path, reason: (error as Error)?.message ?? 'unknown' });
+      }
+    }
+
+    if (items.length === 0) return;
+
+    this.deps.log?.('backup.erased', { disk: diskId, erased: items.filter((one) => one.state === 'erased').length, failed: items.filter((one) => one.state === 'failed').length });
+    await this.deps.reports.add({ endpoint: `/agent/backup/disk/${diskId}/erased`, payload: { items } });
   }
 
   private async runOn(here: Present, plan: Plan, run: Run): Promise<void> {

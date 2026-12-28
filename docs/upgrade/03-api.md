@@ -404,13 +404,30 @@ The server decides what a computer may clean and when, from its records; the com
 
 | Endpoint | Who | What |
 |---|---|---|
-| `GET /agent/cleanup/plan` | a device | `{enabled, trash_folder, meetings: [{id, code, name, closed_at, trash_from, purge_after_days, held}], trash: [item], purge: [item], put_back: [item]}`. An item: `media_id, copy_id, event_id, clip_tag, filename, path, trash_path, bytes, why` with `why` one of `closed` (the meeting closed and the clip is safe elsewhere), `unkept` (nobody kept it, when the policy says so) and, from 6.5, `removed`. Covers every closed meeting the computer holds copies of; a held meeting is left alone altogether |
+| `GET /agent/cleanup/plan` | a device | `{enabled, trash_folder, meetings: [{id, code, name, closed_at, trash_from, purge_after_days, held}], trash: [item], purge: [item], put_back: [item]}`. An item: `media_id, copy_id, event_id, clip_tag, filename, path, trash_path, bytes, why` with `why` one of `closed` (the meeting closed and the clip is safe elsewhere), `unkept` (nobody kept it, when the policy says so) and `removed` (6.5), and `purge_at_once` for a removal's copy. Covers every closed meeting the computer holds copies of; a held meeting is left alone altogether, except for removed clips, which go whatever the policy, the hold or the meeting's state (below) |
 | `POST /agent/cleanup/report` | a device | `{items: [{media_id, action, trash_path?, path?, error?}]}` with `action` one of `trashed, purged, put_back, missing, failed`, at most 500 at a time. Answer: `{answered: [{media_id, action, ok, state, error, trash_path, path}], trashed, purged, put_back, missing, failed}`. A copy the server finds it may no longer clean is answered `ok: false, error: keep_it, action: put_back` with where it was, and the computer puts it back; a purge before its day is `too_soon`; a report said again changes nothing |
 | `GET /cleanup/board` | an administrator, the coordinator | `{ok, policy, trash_folder, meetings: [card], updated_at}`; `?event_id=` for one meeting. A card: `id, code, name, in_progress, closed_at, state, trash_from, purge_from, purge_after_days, held: {at, by, reason} \| null, started_at, announced_at, finished_at, with_copies, to_clean, to_clean_bytes, kept_back, on_computer, on_computer_bytes, in_trash, in_trash_bytes, purged, purged_bytes, gone, may_hold, may_release, may_start, computers: [{agent_id, editor_id, editor, computer, online, last_seen_at, and the same numbers}]`. `state` is one of `open, disabled, held, waiting, cleaning, done, nothing` |
 | `GET /cleanup/policy`, `PUT /cleanup/policy` | an administrator | `{enabled, trash_after_days (0 to 365), purge_after_days (1 to 90), unkept}`; every value is checked before anything is kept (`422 bad_setting` with the key and a sentence). Audited |
 | `POST /cleanup/meetings/{event}/hold` (`{reason}`), `/release`, `/start` | an administrator | A closed meeting's cleanup held with the reason, released, or started today instead of on its day. `409 meeting_open`, `held`, `already_started`, `not_held`; `422 reason_required`. Audited |
 
 The policy lives in `system_settings` as `cleanup.*` and is read through `App\Support\CleanupPolicy`; until an administrator switches it on nothing is cleaned. A copy's state (02, section 1.2) gains `trashed` and `purged`, with `trashed_at, trash_path, purged_at, cleanup_reason` on the row. The clock's `gate1:cleanup` (every fifteen minutes) says once, as an audit row and a notification of the type `cleanup` (`{cleanup: true, event_id}`, leading to Data protection), when a meeting's cleanup begins and once when its computers are clean.
+
+### Removal requests (Phase 6, 6.5; behaviour in 05-oversight, section 7; 06, S-18)
+
+A clip leaves the server only when an administrator asks for it with a reason and a second administrator approves. The job removes the master, the preview and the picture; the clip is `removed` from then on.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /removal-requests` | an administrator, the coordinator | `{ok, requests: [card], open, waiting, carried_out, failed}`; `waiting` is what this administrator may approve. A card: `id, code, state, reason, event \| null, requested_by, requested_at, reviewed_by, reviewed_at, review_note, done_at, error, clips, bytes, removed, failed, pending, left: {computers, disks}, disks: [{id, label, state: in_service \| lost \| retired \| unmarked, copies, erased}], items: [{media_id, clip_tag, filename, editor, state, bytes, error, on_computer}], may_approve, may_refuse, may_cancel, may_retry` |
+| `POST /removal-requests/lookup` | an administrator, the coordinator | `{clips: [id or tag]}` → each with the clip it names and `may_request`, or `why` (`not_found`, `legacy`, `removed`, `requested`, `not_stored`); the clip's tag is unique, so it names one clip as its id does |
+| `POST /removal-requests` | an administrator | `{reason (3 to 1000 letters), clips: [id or tag] (1 to 200)}`. Every key is read first and the ones that cannot go are said in `refused`; `422 reason_required`, `nothing_to_remove`. The other administrators and whoever asked are told (`type removal`, `{removal: true, id}`, leading to Data protection). Audited `removal.requested` |
+| `POST /removal-requests/{id}/approve` (`{note?}`) | an administrator other than whoever asked | `409 own_request`, `not_open`. Dispatches `RemoveStoredClips`. Audited `removal.approved` |
+| `POST /removal-requests/{id}/refuse` (`{note}`) | an administrator other than whoever asked | `409 own_request`; `422 note_required`. The clips are no longer asked for. Audited `removal.refused` |
+| `POST /removal-requests/{id}/cancel` | whoever asked, before it is approved | `409 not_yours`. Audited `removal.cancelled` |
+| `POST /removal-requests/{id}/retry` | an administrator | The clips that stayed are asked for again |
+| `POST /agent/backup/disk/{drive}/erased` | a device | `{items: [{media_id, state: erased \| missing \| failed}]}` → `{erased, missing, failed, refused}`. Only the copy of a removed clip that was asked for is ever erased (`refused: not_asked` otherwise). Audited `backup.copies_erased` |
+
+What follows from a removal, with no call of its own: the disk's plan (`GET /agent/backup/disk/{drive}/plan`) gains `erase: [{media_id, path, bytes}]`, the copies on that disk to erase while it is at the desk, whoever's desk; the cleanup plan (above) names the clip's copies on computers with `why: removed, purge_at_once: true`, and the heartbeat's `cleanup_due` is true for them even with the policy off; the upload of a removed clip is refused `409 clip_removed`, as are its tagging, setting aside and taking back; it is in no library, no count and no plan to copy. The copies on a disk are not read back as copies, and a copy of a removed clip said to be made again is refused.
 
 ## 8. Authorization for new endpoints
 
@@ -424,6 +441,7 @@ The policy lives in `system_settings` as `cleanup.*` and is read through `App\Su
 | Broadcast search | ✓ | ✓ | – | – | – | – | ✓ |
 | Close-out sign-off, exempt, upload-untagged | ✓ | sign-off | sign-off (own group) | – | – | – | – |
 | Local cleanup: the policy, hold, release, start | ✓ | reads the board | – | – | – | the agent's plan and report with a device | – |
+| Removal requests: ask, approve, refuse, take back, retry | ✓ | reads | – | – | – | – | – |
 
 Row scope is applied in the query, not filtered after: a group leader's requests never read another group's rows.
 

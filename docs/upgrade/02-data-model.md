@@ -205,6 +205,25 @@ One line per editor per round of the day: the worksheet of the backup team.
 
 Unique `(event_id, at, user_id)`; index `(event_id, state)`.
 
+### 1.11 `removal_requests`, `removal_request_items`
+
+**As built (6.5; migration `create_removal_requests`).** A clip leaves the server only when an administrator asks for it with a reason and a second administrator approves (06, S-18; 05, section 7).
+
+| Column | Type | Meaning |
+|---|---|---|
+| id, code | int, string unique | `RR-0007` |
+| event_id | FK events, null | the meeting, when every clip is of one; null for several |
+| reason | text | why, kept with the record |
+| state | string | `requested`, `approved`, `done`, `failed`, `refused`, `cancelled` |
+| requested_by, requested_at | FK users, timestamp | who asked |
+| reviewed_by, reviewed_at, review_note | FK users, timestamp, text | the second administrator who approved or refused it, or whoever took it back, with their word |
+| done_at, error | timestamp, text | when the job ran, and what stayed |
+| clips, bytes | int, bigint | what it covers |
+
+An item is one clip: `media_id`, `state` (`pending`, `removed`, `already_gone`, `failed`), `storage_path` and `proxy_path` as they were, `bytes`, `error`, `removed_at`; unique per request and clip.
+
+The clip's row gains its two lifecycle moments: `removal_requested_at` while a request for it is open, `removed_from_storage_at` when its files are gone, with `storage_state = removed`: in no count and in no list, never uploaded again. `backups` gains `erase_asked_at` and `erased_at`: a copy on a disk of a removed clip is asked to be erased, and is when its disk is next at a desk; until then it is no longer a copy (`is_verified` false, `problem = removed`).
+
 ## 2. Changed tables
 
 ### 2.1 `media` (the clip)
@@ -226,7 +245,7 @@ Unique `(event_id, at, user_id)`; index `(event_id, state)`.
 | Tag | form_version | integer, null | |
 | Tag | revision | integer, default 1 | optimistic concurrency |
 | Tag | display_filename | text, null | filename after rename |
-| Sync | storage_state | string, default `not_queued` | `not_queued`, `queued`, `uploading`, `stored`, `failed`, `skipped` |
+| Sync | storage_state | string, default `not_queued` | `not_queued`, `queued`, `uploading`, `stored`, `failed`, `skipped`, and `removed` (6.5): gone from the server by a request |
 | Sync | storage_path | text, null | relative to masters root |
 | Sync | storage_sha256 | char(64), null | |
 | Sync | storage_bytes | bigint, null | |
@@ -239,7 +258,7 @@ Unique `(event_id, at, user_id)`; index `(event_id, state)`.
 | Broadcast | broadcast_flagged | boolean, default false | |
 | Broadcast | flagged_at, flagged_by | timestamp, FK users | |
 | Lifecycle | deleted_locally_at | timestamp, null | |
-| Lifecycle | removal_requested_at, removed_from_storage_at | timestamps, null | Phase 6 |
+| Lifecycle | removal_requested_at, removed_from_storage_at | timestamps, null | 6.5: set by a removal request and its job (section 1.11) |
 
 Existing `checksum` becomes the full SHA-256 of the source for all new clips. Existing `file_path` is the local path on the editor's machine.
 New indexes: `(event_id, editor_id, ingest_state)`, `(event_id, editor_id, tag_status)`, `(storage_state, upload_priority)`, `(event_id, broadcast_flagged)`, `(camera_session_id)`, `(sd_card_id)`.
@@ -434,7 +453,7 @@ Open (`ended_at` null) `→ finished | disk_removed (unplugged, or seen at anoth
 5. A tag save must carry the current `revision`; otherwise the server answers 409.
 6. `meeting_signoffs` rows exist for every editor with clips in the meeting once close-out starts.
 7. `events.closeout_state` cannot become `closed` while any sign-off is `open` (unless `closeout.block_close` is false).
-8. Masters and proxies have no delete endpoint. Only the Phase 6 removal-request flow may delete them, and every deletion is audited.
+8. Masters and proxies have no delete endpoint. Only the removal-request flow (6.5) may delete them, after two administrators, and every deletion is audited (`media.removed_from_storage` per clip, `removal.*` per request). A file another clip is stored by stays.
 9. `audit_logs` rows can never be updated or deleted.
 10. A clear report is accepted only from the device that verified the copies, and only for clips that are `local_verified`.
 11. A disk is written to, and a run starts on it, only when it is in service (02, section 4.8), and only by the agent of an enrolled device named in `X-Agent-Id`.

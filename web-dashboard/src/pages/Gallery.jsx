@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, Palette } from 'lucide-react';
 import {
   Banner, Board, BoardCard, Button, Checkbox, Count, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Progress,
-  RadioGroup, Select, Skeleton, StatusPill, Stepper, TextArea, TextInput, Timestamp, ToastProvider, useToast, kit,
+  RadioGroup, Select, Skeleton, StatusPill, Stepper, Tabs, TextArea, TextInput, Timestamp, ToastProvider, useToast, kit,
 } from '../ui';
 
 // For developers only, and only outside a production build: every component of the kit in every state,
@@ -233,6 +233,15 @@ export const gallerySections = [
     name: 'Dialog',
     states: ['A decision'],
     examples: { 'A decision': <DialogExample /> },
+  },
+  {
+    name: 'Tabs',
+    wide: true,
+    states: ['Two of three parts, one with a count', 'The last chosen'],
+    examples: {
+      'Two of three parts, one with a count': <Tabs tabs={[{ key: 'a', label: 'Local cleanup' }, { key: 'b', label: 'Removal requests', count: 2 }, { key: 'c', label: 'Retention' }]} value="b" onChange={() => undefined} aria-label="Data protection" />,
+      'The last chosen': <Tabs tabs={[{ key: 'a', label: 'Local cleanup' }, { key: 'b', label: 'Removal requests', count: 0 }, { key: 'c', label: 'Retention' }]} value="c" onChange={() => undefined} aria-label="Data protection" />,
+    },
   },
   {
     name: 'Stepper',

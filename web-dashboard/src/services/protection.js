@@ -14,7 +14,44 @@ export const protectionService = {
   hold: (eventId, reason) => api.post(`/cleanup/meetings/${eventId}/hold`, { reason }),
   release: (eventId) => api.post(`/cleanup/meetings/${eventId}/release`),
   start: (eventId) => api.post(`/cleanup/meetings/${eventId}/start`),
+  // Removal requests (6.5): who asks, who approves, and what became of each clip
+  removals: () => api.get('/removal-requests'),
+  lookUp: (clips) => api.post('/removal-requests/lookup', { clips }),
+  request: (reason, clips) => api.post('/removal-requests', { reason, clips }),
+  approve: (id, note) => api.post(`/removal-requests/${id}/approve`, note ? { note } : {}),
+  refuse: (id, note) => api.post(`/removal-requests/${id}/refuse`, { note }),
+  takeBack: (id) => api.post(`/removal-requests/${id}/cancel`),
+  retry: (id) => api.post(`/removal-requests/${id}/retry`),
 };
+
+/** The standing of a removal request, the open ones first as a reader wants them */
+export const REMOVAL_STATES = ['requested', 'approved', 'failed', 'done', 'cancelled', 'refused'];
+
+/** The tone of each standing: never colour alone, the word is beside it */
+export const removalTone = { requested: 'primary', approved: 'primary', done: 'success', failed: 'danger', refused: 'neutral', cancelled: 'neutral' };
+
+/** What a person typed as clips: ids or tags, one per line or separated by commas, semicolons or spaces, each once */
+export function clipKeysOf(text) {
+  const keys = String(text ?? '').split(/[\s,;]+/).map((key) => key.trim()).filter((key) => key !== '');
+
+  return [...new Set(keys)];
+}
+
+/** What is still elsewhere for a request, in words: copies on computers and on disks */
+export function leftOf(card) {
+  const left = card?.left ?? { computers: 0, disks: 0 };
+  const parts = [];
+
+  if (left.computers > 0) parts.push(left.computers === 1 ? '1 on a computer' : `${formatCount(left.computers)} on computers`);
+  if (left.disks > 0) parts.push(left.disks === 1 ? '1 on a disk' : `${formatCount(left.disks)} on disks`);
+
+  return parts;
+}
+
+/** The numbers above the removal requests, as the board counts them */
+export function removalTotalsOf(board) {
+  return { open: board?.open ?? 0, waiting: board?.waiting ?? 0, carried_out: board?.carried_out ?? 0, failed: board?.failed ?? 0 };
+}
 
 /** How a meeting's cleanup stands, worst first as a reader wants it: what is held or cleaning now before what waits */
 export const CLEANUP_STATES = ['cleaning', 'held', 'waiting', 'done', 'nothing', 'disabled', 'open'];

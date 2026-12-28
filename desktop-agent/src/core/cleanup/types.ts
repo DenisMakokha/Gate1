@@ -30,6 +30,8 @@ export type PlanItem = {
   trash_path?: string | null;
   bytes?: number;
   why?: Why;
+  /** A removal's copy (6.5) does not wait in the trash for its days: purged in the same breath as it is trashed */
+  purge_at_once?: boolean;
 };
 
 export type Plan = {

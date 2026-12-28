@@ -22,6 +22,8 @@ export function targetOf(note) {
   if (data.backup) return data.leaders ? '/oversight' : '/backup';
   // The cleanup of a meeting's computers is seen and managed on Data protection (07, 6.4)
   if (data.cleanup) return '/data-protection';
+  // A removal request is approved or refused on Data protection (07, 6.5)
+  if (data.removal) return '/data-protection?tab=removals';
   if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
 
   return null;
@@ -48,6 +50,7 @@ export function kindOf(note) {
     undecided_near_close: { label: 'Clips to name', tone: 'warning' },
     backup_round: { label: 'Backup round', tone: 'warning' },
     cleanup: { label: 'Local cleanup', tone: 'primary' },
+    removal: { label: 'Removal request', tone: 'warning' },
   };
 
   // A round in which every editor is backed up is good news: said in the primary colour, a round not done as a warning

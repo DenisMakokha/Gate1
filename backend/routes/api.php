@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\QualityControlController;
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
+use App\Http\Controllers\Api\RemovalRequestController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\StorageForecastController;
 use App\Http\Controllers\Api\UserController;
@@ -225,6 +226,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/backup/runs/{run}/end', [AgentBackupDisksController::class, 'end']);
             Route::post('/backup/replicas', [AgentBackupDisksController::class, 'report']);
 
+            // A copy on the disk of a clip removed by a request (07, 6.5), erased while the disk is at this desk
+            Route::post('/backup/disk/{drive}/erased', [AgentBackupDisksController::class, 'erased']);
+
             // Cleaning this computer after a meeting closes (07, 6.4): what may go to the trash, be purged and put back, and what became of each
             Route::get('/cleanup/plan', [AgentCleanupController::class, 'plan']);
             Route::post('/cleanup/report', [AgentCleanupController::class, 'report']);
@@ -412,6 +416,22 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/meetings/{eventId}/hold', [CleanupController::class, 'hold']);
             Route::post('/meetings/{eventId}/release', [CleanupController::class, 'release']);
             Route::post('/meetings/{eventId}/start', [CleanupController::class, 'start']);
+        });
+    });
+
+    // Removal requests (07, 6.5; 06, S-18): an administrator asks that clips leave the server,
+    // with a reason; a second administrator approves or refuses; whoever asked takes it back.
+    // The coordinator reads everything and decides nothing.
+    Route::middleware('role:admin,team-lead')->prefix('removal-requests')->group(function () {
+        Route::get('/', [RemovalRequestController::class, 'index']);
+        Route::post('/lookup', [RemovalRequestController::class, 'lookUp']);
+
+        Route::middleware('role:admin')->group(function () {
+            Route::post('/', [RemovalRequestController::class, 'store']);
+            Route::post('/{removal}/approve', [RemovalRequestController::class, 'approve']);
+            Route::post('/{removal}/refuse', [RemovalRequestController::class, 'refuse']);
+            Route::post('/{removal}/cancel', [RemovalRequestController::class, 'cancel']);
+            Route::post('/{removal}/retry', [RemovalRequestController::class, 'retry']);
         });
     });
 

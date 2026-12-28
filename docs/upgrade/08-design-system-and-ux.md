@@ -491,6 +491,15 @@ A screen is not finished until all of these exist for it.
   held reason under it in one line, and a button at the end that says how many
   computers and opens them. The row keeps its width at 1440 by folding the closing
   under the meeting's name and the two days into one cell of two lines.
+- **Data protection has two parts chosen by a tab, kept in the address** (6.5): the kit's
+  `Tabs` says the chosen part by its place and by the reader's tools, the arrow keys move,
+  and the tab is in the address so that a note leads to the right part. On *Removal
+  requests* the rule comes first (*Two administrators, and a reason*); what may be approved
+  by this administrator stands above their own; the code itself opens a request, so that
+  the actions at the end of a row are only decisions; asking for a removal reads the typed
+  clips back first, each with whether it may be asked for and, if not, why in a word, and
+  only what can is sent; approving and refusing are asked for in a dialog that says what
+  happens for good, the button naming the outcome.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

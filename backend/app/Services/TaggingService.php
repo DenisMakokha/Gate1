@@ -50,6 +50,16 @@ class TaggingService
     }
 
     /** @param array{revision?: mixed, values?: mixed, reason?: mixed} $asked */
+    /** A clip removed from the server by a request (6.5) is decided for good: it is not named, set aside or taken back any more. */
+    private function removedAnswer(Media $clip): ?array
+    {
+        if ($clip->storage_state !== Media::STORAGE_REMOVED && $clip->removed_from_storage_at === null) {
+            return null;
+        }
+
+        return $this->refuse(409, 'clip_removed', 'This clip was removed from the server by a removal request. Its copy on this computer is erased.');
+    }
+
     public function tag(Agent $device, User $editor, Media $clip, array $asked): array
     {
         if ((int) $clip->editor_id !== (int) $editor->id) {
@@ -67,6 +77,10 @@ class TaggingService
         // Kept without a name by an administrator: it is on its way as it is, and is not named any more
         if ($clip->tag_status === Media::TAG_UNTAGGED) {
             return $this->refuse(409, 'clip_untagged', 'This clip is kept without a name by an administrator\'s decision; it can no longer be named from an editor\'s computer.');
+        }
+
+        if ($answer = $this->removedAnswer($clip)) {
+            return $answer;
         }
 
         if (!is_numeric($asked['revision'] ?? null) || (int) $asked['revision'] !== (int) $clip->revision) {
@@ -167,6 +181,10 @@ class TaggingService
             return $this->refuse(403, 'not_your_clip', 'Only the editor of a clip sets it aside.');
         }
 
+        if ($answer = $this->removedAnswer($clip)) {
+            return $answer;
+        }
+
         if ($answer = $this->closedAnswer($clip->event)) {
             return $answer;
         }
@@ -210,6 +228,10 @@ class TaggingService
     {
         if ((int) $clip->editor_id !== (int) $editor->id) {
             return $this->refuse(403, 'not_your_clip', 'Only the editor of a clip takes it back.');
+        }
+
+        if ($answer = $this->removedAnswer($clip)) {
+            return $answer;
         }
 
         if ($answer = $this->closedAnswer($clip->event)) {

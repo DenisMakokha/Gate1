@@ -1,26 +1,33 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { words } from '../../messages';
 import protectionWords from '../../messages/protection';
 import { REFRESH_MS, mayDecide, orderOf, protectionService, totalsOf } from '../../services/protection';
-import { Banner, Button, InlineNotice, Loading, Skeleton, Timestamp, useToast } from '../../ui';
+import { Banner, Button, InlineNotice, Loading, Skeleton, Tabs, Timestamp, useToast } from '../../ui';
 import { ComputersDialog, Headline, MeetingsTable, PolicyCard, Rule, StepDialog, dayOf } from './parts';
+import Removals from './Removals';
+
+const TABS = ['cleanup', 'removals'];
 
 const say = words(protectionWords);
 
 /**
- * Data protection (docs/upgrade/07-delivery-plan.md, 6.4; 05, section 7): what happens to the
- * footage once a meeting closes. The local cleanup comes first: the policy an administrator sets,
- * the rule that is not a setting, and every meeting whose clips are on a computer with when its
- * cleanup runs and what an administrator may do about it. Read again every ten seconds while it
- * is on screen; the time it was true is shown. Every number is the server's.
+ * Data protection (docs/upgrade/07-delivery-plan.md, 6.4 and 6.5; 05, section 7): what happens to
+ * the footage once a meeting closes, in two parts chosen by a tab: the local cleanup, with the
+ * policy an administrator sets, the rule that is not a setting, and every meeting whose clips
+ * are on a computer; and the removal requests, where a clip leaves the server only by two
+ * administrators' decision. The tab is in the address, so that a note leads to the right part.
+ * Each part is read again every ten seconds while it is on screen. Every number is the server's.
  */
 export default function Protection() {
   const { user, loading: signingIn } = useAuth();
   const toast = useToast();
   const decide = mayDecide(user);
 
+  const [search, setSearch] = useSearchParams();
+  const tab = TABS.includes(search.get('tab')) ? search.get('tab') : 'cleanup';
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -72,7 +79,7 @@ export default function Protection() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [read]);
+  }, [read, tab]);
 
   const savePolicy = async (draft) => {
     setSaving(true);
@@ -142,40 +149,58 @@ export default function Protection() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {board && (
+          {tab === 'cleanup' && board && (
             <span className="text-caption text-ink-secondary">
               {say('updated')}
               {' '}
               <Timestamp value={board.updated_at} live />
             </span>
           )}
-          <Button variant="quiet" icon={RefreshCw} onClick={() => { void read({ quiet: true }); }}>{say('refresh')}</Button>
+          {tab === 'cleanup' && <Button variant="quiet" icon={RefreshCw} onClick={() => { void read({ quiet: true }); }}>{say('refresh')}</Button>}
         </div>
       </header>
 
-      <Rule />
+      <Tabs
+        id="protection"
+        tabs={TABS.map((key) => ({ key, label: say(`tabs.${key}`) }))}
+        value={tab}
+        aria-label={say('tabs.label')}
+        onChange={(key) => setSearch(key === 'cleanup' ? {} : { tab: key }, { replace: true })}
+      />
 
-      {loading && shapes.props.children[1]}
-
-      {failed && !board && (
-        <Banner tone="danger" title={say('loadFailed')} action={<Button onClick={() => { void read(); }}>{say('retry')}</Button>} />
+      {tab === 'removals' && (
+        <div id="protection-removals-panel" role="tabpanel" aria-labelledby="protection-removals">
+          <Removals mayDecide={decide} clip={search.get('clip')} />
+        </div>
       )}
 
-      {stale && board && <InlineNotice tone="warning">{say('refreshFailed')}</InlineNotice>}
+      {tab === 'cleanup' && (
+        <div id="protection-cleanup-panel" role="tabpanel" aria-labelledby="protection-cleanup" className="flex flex-col gap-6">
+          <Rule />
 
-      {board && (
-        <>
-          <PolicyCard policy={policy} mayDecide={decide} busy={saving} onSave={savePolicy} error={policyError} />
-          <Headline totals={totalsOf(board)} />
-          <MeetingsTable
-            meetings={meetings}
-            mayDecide={decide}
-            onComputers={setComputers}
-            onHold={setHold}
-            onRelease={setRelease}
-            onStart={onStart}
-          />
-        </>
+          {loading && shapes.props.children[1]}
+
+          {failed && !board && (
+            <Banner tone="danger" title={say('loadFailed')} action={<Button onClick={() => { void read(); }}>{say('retry')}</Button>} />
+          )}
+
+          {stale && board && <InlineNotice tone="warning">{say('refreshFailed')}</InlineNotice>}
+
+          {board && (
+            <>
+              <PolicyCard policy={policy} mayDecide={decide} busy={saving} onSave={savePolicy} error={policyError} />
+              <Headline totals={totalsOf(board)} />
+              <MeetingsTable
+                meetings={meetings}
+                mayDecide={decide}
+                onComputers={setComputers}
+                onHold={setHold}
+                onRelease={setRelease}
+                onStart={onStart}
+              />
+            </>
+          )}
+        </div>
       )}
 
       <ComputersDialog meeting={computers} onClose={() => setComputers(null)} />

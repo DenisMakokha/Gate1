@@ -607,6 +607,20 @@ describe('the queue of clips going to the server', () => {
     expect(queue.view().counting.skipped).toBe(2);
   });
 
+  it('a clip removed from the server by a removal request (6.5) is skipped with the server’s word, and never asked for again from here', async () => {
+    const folder = await place(1000, 1000);
+    const { api, faults } = server();
+
+    faults.push({ call: 'init', mediaId: 'MED-1', answer: () => refuses(409, { error: 'clip_removed' }) });
+    const { queue } = await setup(folder, [held(folder, 1, 1000, '2026-12-28T09:00:00.000Z')], api);
+
+    await queue.rebuild([queued(1)]);
+    await queue.idle();
+
+    expect(queue.view().clips.map((clip) => [clip.state, clip.error])).toEqual([['skipped', 'clip_removed']]);
+    expect(queue.view().counting.skipped).toBe(1);
+  });
+
   it('a copy under way: one upload at a time; on a computer whose folder is a hard disk, nothing until the copy ends', async () => {
     const folder = await place(1000, 1000);
     const { api, calls } = server();

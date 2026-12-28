@@ -69,6 +69,11 @@ class UploadService
             return $this->reply(200, $this->stored($clip, $clip));
         }
 
+        // Removed from the server by a request two administrators decided (6.5): never uploaded again, and its copy on the computer is erased by the cleanup
+        if ($clip->storage_state === Media::STORAGE_REMOVED) {
+            return $this->refuse(409, 'clip_removed', 'This clip was removed from the server by a removal request. Its copy on this computer is erased.');
+        }
+
         $sha256 = strtolower($sha256);
 
         // From here on the checksum is what the stored file must hash to

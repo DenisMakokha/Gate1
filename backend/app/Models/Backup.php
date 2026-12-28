@@ -23,12 +23,16 @@ class Backup extends Model
         'bytes',
         'checked_at',
         'problem',
+        'erase_asked_at',
+        'erased_at',
     ];
 
     protected $casts = [
         'is_verified' => 'boolean',
         'verified_at' => 'datetime',
         'checked_at' => 'datetime',
+        'erase_asked_at' => 'datetime',
+        'erased_at' => 'datetime',
         'bytes' => 'integer',
     ];
 

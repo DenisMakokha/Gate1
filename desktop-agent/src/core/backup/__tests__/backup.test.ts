@@ -10,7 +10,7 @@ import { ReportLine } from '../../ingest/reports';
 import type { HeldClip } from '../../ingest/registry';
 import { Backup, bindDisk, copiesReport, factsOf, readMarker, writeMarker, type BackupApi } from '../index';
 import { copyToDisk, type CopyIo } from '../copy';
-import type { BackupView, ChecklistCopy, DiskState, PlanClip, Seen } from '../types';
+import type { BackupView, ChecklistCopy, DiskState, PlanClip, PlanErase, Seen } from '../types';
 
 const sha = (content: string) => createHash('sha256').update(content).digest('hex');
 
@@ -196,6 +196,8 @@ type World = {
   /** By marker token */
   disks: Record<string, { id: number; label: string; state: Seen['state']; current_for_me: boolean; has_current: boolean; verify_due?: boolean; copies?: ChecklistCopy[] }>;
   plan: PlanClip[];
+  /** Copies on the disk of clips a removal request removed (6.5), to be erased while the disk is at a desk */
+  erase?: PlanErase[];
   /** The server cannot be reached from this call on, until `back` */
   away?: boolean;
   /** The copies are not taken while this is set (a network failure) */
@@ -206,7 +208,7 @@ const token = 'tok-archive-2';
 
 /** The server as a computer talks to it about a backup disk, remembering what it was asked */
 function fakeServer(world: World) {
-  const calls = { seen: [] as Array<Record<string, unknown>>, bound: [] as Array<Record<string, unknown>>, runs: [] as Array<Record<string, unknown>>, progress: [] as Array<Record<string, unknown>>, ends: [] as Array<Record<string, unknown>>, copies: [] as Array<{ drive_id: number; run_id: number; items: Array<Record<string, unknown>> }>, checked: [] as Array<{ drive: number; results: Array<Record<string, unknown>> }>, checklists: 0, detached: 0 };
+  const calls = { seen: [] as Array<Record<string, unknown>>, bound: [] as Array<Record<string, unknown>>, runs: [] as Array<Record<string, unknown>>, progress: [] as Array<Record<string, unknown>>, ends: [] as Array<Record<string, unknown>>, copies: [] as Array<{ drive_id: number; run_id: number; items: Array<Record<string, unknown>> }>, checked: [] as Array<{ drive: number; results: Array<Record<string, unknown>> }>, erased: [] as Array<{ items: Array<Record<string, unknown>> }>, checklists: 0, detached: 0 };
   let runId = 0;
   const refuse = (status: number, error: string) => { throw Object.assign(new Error('refused'), { response: { status, data: { error, message: `${error}.` } } }); };
   const away = () => { throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }); };
@@ -226,7 +228,7 @@ function fakeServer(world: World) {
 
         return {
           ok: true, registered: true, marked: disk.state !== 'unmarked', usable: disk.state === 'in_service', state: disk.state, disk: word,
-          ...(disk.state === 'in_service' ? { current_for_me: disk.current_for_me, has_current: disk.has_current, verify_due: disk.verify_due ?? false, plan: { root: 'Gate 1', meeting_folder: 'NAIROBI-2027', editor_folder: 'Jane Wanjiru', unnamed_folder: 'Kept without a name', clips: world.plan, to_copy: world.plan.length, bytes: world.plan.reduce((sum, clip) => sum + clip.bytes, 0) } } : { message: `${disk.label} cannot be used.` }),
+          ...(disk.state === 'in_service' ? { current_for_me: disk.current_for_me, has_current: disk.has_current, verify_due: disk.verify_due ?? false, plan: { root: 'Gate 1', meeting_folder: 'NAIROBI-2027', editor_folder: 'Jane Wanjiru', unnamed_folder: 'Kept without a name', clips: world.plan, to_copy: world.plan.length, bytes: world.plan.reduce((sum, clip) => sum + clip.bytes, 0), erase: world.erase ?? [] } } : { message: `${disk.label} cannot be used.` }),
         };
       }
 
@@ -245,7 +247,14 @@ function fakeServer(world: World) {
 
       const plan = /^\/agent\/backup\/disk\/(\d+)\/plan$/.exec(url);
 
-      if (plan) return { root: 'Gate 1', meeting_folder: 'NAIROBI-2027', editor_folder: 'Jane Wanjiru', unnamed_folder: 'Kept without a name', clips: world.plan, to_copy: world.plan.length, bytes: 0 };
+      if (plan) return { root: 'Gate 1', meeting_folder: 'NAIROBI-2027', editor_folder: 'Jane Wanjiru', unnamed_folder: 'Kept without a name', clips: world.plan, to_copy: world.plan.length, bytes: 0, erase: world.erase ?? [] };
+
+      const erased = /^\/agent\/backup\/disk\/(\d+)\/erased$/.exec(url);
+
+      if (erased) {
+        calls.erased.push(data as { items: Array<Record<string, unknown>> });
+        return { ok: true, erased: [], missing: [], failed: [], refused: [] };
+      }
 
       if (url === '/agent/backup/runs') {
         calls.runs.push(data as Record<string, unknown>);
@@ -359,6 +368,46 @@ const jane: PlanClip[] = [
 ];
 
 const inService = (over: Partial<World['disks'][string]> = {}) => ({ [token]: { id: 2, label: 'ARCHIVE-2', state: 'in_service' as DiskState, current_for_me: true, has_current: true, ...over } });
+
+describe('a copy a removal request asked to go (6.5)', () => {
+  it('is erased while the disk is at this desk, whoever’s desk it is and with no run started; what became of each is said, and a path out of the folder is never followed', async () => {
+    const world: World = { disks: inService({ current_for_me: false }), plan: [], erase: [
+      { media_id: 'MED-9', path: 'NAIROBI-2027/Jane Wanjiru/NAME_C0009.mp4', bytes: 10 },
+      { media_id: 'MED-8', path: 'NAIROBI-2027/Jane Wanjiru/NAME_C0008.mp4', bytes: 10 },
+      { media_id: 'MED-7', path: '../../outside.mp4', bytes: 1 },
+    ] };
+    const desk = await aDesk(world);
+    const gone = await aFile(desk.disk, path.join('Gate 1', 'NAIROBI-2027', 'Jane Wanjiru', 'NAME_C0009.mp4'), TEXT_A);
+
+    await writeMarker(desk.disk, { gate1: 1, token });
+    await desk.come();
+    await desk.line.flush();
+
+    expect(await fs.access(gone).then(() => true, () => false)).toBe(false);
+    expect(desk.calls.runs).toEqual([]);
+    expect(desk.calls.erased).toEqual([{ items: [{ media_id: 'MED-9', state: 'erased' }, { media_id: 'MED-8', state: 'missing' }, { media_id: 'MED-7', state: 'failed' }] }]);
+    expect(desk.logs.map(([event]) => event)).toContain('backup.erased');
+    expect(desk.backup.view()).toMatchObject({ state: 'in_service', run: null });
+  });
+
+  it('is erased before the disk takes what is new, when it is the editor’s disk', async () => {
+    const world: World = { disks: inService(), plan: jane.slice(0, 1), erase: [{ media_id: 'MED-9', path: 'NAIROBI-2027/Jane Wanjiru/NAME_C0009.mp4', bytes: 10 }] };
+    const desk = await aDesk(world);
+
+    await aFile(desk.disk, path.join('Gate 1', 'NAIROBI-2027', 'Jane Wanjiru', 'NAME_C0009.mp4'), TEXT_A);
+    await desk.clip('MED-1', 'NAME_C0001.mp4', TEXT_A);
+    await writeMarker(desk.disk, { gate1: 1, token });
+
+    await desk.come();
+    await desk.waitIdle();
+    await desk.line.flush();
+
+    expect(await desk.onDisk('Gate 1', 'NAIROBI-2027', 'Jane Wanjiru', 'NAME_C0001.mp4')).toBe(TEXT_A);
+    expect(await fs.access(path.join(desk.disk, 'Gate 1', 'NAIROBI-2027', 'Jane Wanjiru', 'NAME_C0009.mp4')).then(() => true, () => false)).toBe(false);
+    expect(desk.calls.erased).toEqual([{ items: [{ media_id: 'MED-9', state: 'erased' }] }]);
+    expect(desk.calls.ends).toEqual([{ run: 1, reason: 'finished', planned: 1, copied: 1, failed: 0, skipped: 0, bytes: 10 }]);
+  });
+});
 
 describe('a backup disk at the desk', () => {
   it('a disk nobody registered is left alone: not remembered, nothing started', async () => {

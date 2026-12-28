@@ -87,6 +87,18 @@ class BackupDisksController extends Controller
         return response()->json(['ok' => true, 'disk' => ['id' => $drive->id, 'label' => $drive->display_label], 'current_for_me' => $this->backup->currentDisk((int) $this->device($request)->user_id)?->id === $drive->id, 'has_current' => $this->backup->currentDisk((int) $this->device($request)->user_id) !== null, 'verify_due' => $this->backup->verificationDue($drive)] + $this->backup->plan($this->device($request), $drive));
     }
 
+    /** What became of each copy of a removed clip this disk was asked to erase (07, 6.5). */
+    public function erased(Request $request): JsonResponse
+    {
+        $request->validate([
+            'items' => 'present|array|max:500',
+            'items.*.media_id' => 'required|string',
+            'items.*.state' => 'required|string|in:erased,missing,failed',
+        ]);
+
+        return response()->json(['ok' => true] + $this->backup->erased($this->device($request), $this->drive($request), $request->input('items', [])));
+    }
+
     /** Every copy the server believes is on the disk, to be read back. */
     public function checklist(Request $request): JsonResponse
     {

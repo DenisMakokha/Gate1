@@ -242,7 +242,8 @@ class OversightService
                 $query->where('tag_status', Media::TAG_TAGGED)->whereIn('storage_state', [Media::STORAGE_QUEUED, Media::STORAGE_UPLOADING, Media::STORAGE_FAILED]);
                 break;
             case 'deleted_locally':
-                $query->where('storage_state', '!=', Media::STORAGE_STORED)
+                // A clip removed by a request (6.5) left on purpose: not a loss
+                $query->where('storage_state', '!=', Media::STORAGE_STORED)->where('storage_state', '!=', Media::STORAGE_REMOVED)
                     ->whereIn('id', DeviceMediaCopy::whereIn('state', [DeviceMediaCopy::DELETED_BY_USER, DeviceMediaCopy::MISSING])->select('media_id'));
                 break;
             default:
@@ -455,7 +456,7 @@ class OversightService
                 count(*) FILTER (WHERE m.storage_state = ?)                           AS on_nas,
                 count(*) FILTER (WHERE m.storage_state = ?)                           AS sync_failed,
                 count(*) FILTER (WHERE m.storage_state = ? AND m.storage_failed_at < ?) AS sync_stuck,
-                count(*) FILTER (WHERE m.storage_state <> ? AND EXISTS (SELECT 1 FROM device_media_copies c WHERE c.media_id = m.id AND c.state IN (?, ?))) AS deleted_locally,
+                count(*) FILTER (WHERE m.storage_state <> ? AND m.storage_state <> ? AND EXISTS (SELECT 1 FROM device_media_copies c WHERE c.media_id = m.id AND c.state IN (?, ?))) AS deleted_locally,
                 coalesce(sum(m.size_bytes) FILTER (WHERE m.storage_state IN (?, ?, ?)), 0) AS backlog_bytes
              FROM media m
              WHERE m.event_id = ? AND m.editor_id IN ('.implode(',', array_fill(0, count($ids), '?')).')
@@ -464,7 +465,7 @@ class OversightService
                 Media::INGEST_DISCOVERED, Media::INGEST_COPYING, Media::INGEST_LOCAL_VERIFIED, Media::INGEST_COPY_FAILED, Media::INGEST_UNREADABLE,
                 Media::TAG_TAGGED, Media::TAG_TAGGED, Media::TAG_DISCARDED, Media::TAG_PENDING, Media::INGEST_LOCAL_VERIFIED,
                 Media::STORAGE_QUEUED, Media::STORAGE_UPLOADING, Media::STORAGE_STORED, Media::STORAGE_FAILED, Media::STORAGE_FAILED, $now->copy()->subMinutes(self::SYNC_STUCK_MINUTES),
-                Media::STORAGE_STORED, DeviceMediaCopy::DELETED_BY_USER, DeviceMediaCopy::MISSING,
+                Media::STORAGE_STORED, Media::STORAGE_REMOVED, DeviceMediaCopy::DELETED_BY_USER, DeviceMediaCopy::MISSING,
                 Media::STORAGE_QUEUED, Media::STORAGE_UPLOADING, Media::STORAGE_FAILED,
                 $event, ...$ids,
             ],

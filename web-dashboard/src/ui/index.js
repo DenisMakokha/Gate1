@@ -16,6 +16,8 @@ export { Checkbox } from './Checkbox';
 export { RadioGroup } from './RadioGroup';
 export { Dialog } from './Dialog';
 export { Stepper } from './Stepper';
+import { Tabs } from './Tabs';
+export { Tabs } from './Tabs';
 export { Skeleton, Loading } from './Skeleton';
 export { Timestamp } from './Timestamp';
 export { InlineNotice } from './InlineNotice';
@@ -43,4 +45,4 @@ import { Skeleton } from './Skeleton';
 import { Timestamp } from './Timestamp';
 import { InlineNotice } from './InlineNotice';
 
-export const kit = { Button, Field, Select, StatusPill, Count, Progress, Banner, Toast, EmptyState, DataTable, Board, Checkbox, RadioGroup, Dialog, Stepper, Skeleton, Timestamp, InlineNotice };
+export const kit = { Button, Field, Select, StatusPill, Count, Progress, Banner, Toast, EmptyState, DataTable, Board, Checkbox, RadioGroup, Dialog, Stepper, Skeleton, Timestamp, InlineNotice, Tabs };

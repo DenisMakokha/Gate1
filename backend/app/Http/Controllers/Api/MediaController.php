@@ -482,6 +482,7 @@ class MediaController extends Controller
 
         $source = match (true) {
             $result['body']['proxy_url'] !== null => ['type' => 'server_proxy', 'label' => 'Preview from the server', 'url' => $result['body']['proxy_url'], 'available' => true],
+            $clip->storage_state === Media::STORAGE_REMOVED => ['type' => 'removed', 'label' => 'Removed from the server by a removal request', 'url' => null, 'available' => false],
             $clip->storage_state !== Media::STORAGE_STORED => ['type' => 'offline', 'label' => "Only on the editor's machine", 'url' => null, 'available' => false],
             $clip->proxy_state === Media::PROXY_FAILED => ['type' => 'failed', 'label' => 'The preview could not be made', 'url' => null, 'available' => false],
             default => ['type' => 'preparing', 'label' => 'The preview is being made', 'url' => null, 'available' => false],

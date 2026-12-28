@@ -112,10 +112,10 @@ class BackupService
 
     // ---------------------------------------------------------------- what counts
 
-    /** The clips that are backed up: renamed, or kept without a name. A clip set aside is not. */
+    /** The clips that are backed up: renamed, or kept without a name. A clip set aside is not, and one removed by a request (6.5) is copied by nobody. */
     private function clips(Event $meeting)
     {
-        return Media::where('event_id', $meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED]);
+        return Media::where('event_id', $meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->whereNull('removed_from_storage_at');
     }
 
     public function activeMeeting(): ?Event
@@ -145,7 +145,7 @@ class BackupService
         // Plain rows read in batches, never models: a full meeting is tens of thousands of clips, and each
         // one as a model does not fit in the memory a request is given (found with a hundred editors and
         // thirty thousand clips, which ran out of the 128 MB PHP is given)
-        foreach (DB::table('media')->select('id', 'editor_id', 'size_bytes', 'created_at')->where('event_id', $meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->orderBy('id')->lazy(2000) as $clip) {
+        foreach (DB::table('media')->select('id', 'editor_id', 'size_bytes', 'created_at')->where('event_id', $meeting->id)->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->whereNull('removed_from_storage_at')->orderBy('id')->lazy(2000) as $clip) {
             $editorOf[(int) $clip->id] = (int) $clip->editor_id;
             $mine = &$editors[(int) $clip->editor_id];
             $mine ??= ['clips' => 0, 'bytes' => 0, 'on_disk' => 0, 'first_at' => null, 'disks' => []];
@@ -166,7 +166,7 @@ class BackupService
 
         $inService = BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
         $copies = $editorOf === [] ? collect() : DB::table('backups')->join('media', 'media.id', '=', 'backups.media_id')->where('media.event_id', $meeting->id)
-            ->whereIn('media.tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService)
+            ->whereIn('media.tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->whereNull('media.removed_from_storage_at')->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService)
             ->get(['backups.media_id', 'backups.backup_drive_id', 'backups.bytes']);
 
         $disks = [];
@@ -206,7 +206,7 @@ class BackupService
     }
 
     /** After a write that changes what counts: the kept count of the meeting is dropped (a disk is no meeting's, so the meeting in progress is meant). */
-    private function forgetCoverage(?int $eventId = null): void
+    public function forgetCoverage(?int $eventId = null): void
     {
         $eventId ??= $this->activeMeeting()?->id;
 
@@ -445,11 +445,13 @@ class BackupService
      */
     public function plan(Agent $device, BackupDrive $drive): array
     {
+        // Copies on this disk of clips a request removed (6.5): erased while the disk is at this desk, before anything is copied
+        $erase = $this->eraseList($drive);
         $meeting = $this->activeMeeting();
         $editor = User::find($device->user_id);
 
         if ($meeting === null || $editor === null) {
-            return ['root' => self::ROOT, 'clips' => [], 'to_copy' => 0, 'bytes' => 0];
+            return ['root' => self::ROOT, 'clips' => [], 'to_copy' => 0, 'bytes' => 0, 'erase' => $erase];
         }
 
         $driveId = $drive->id;
@@ -477,7 +479,71 @@ class BackupService
             'clips' => $items,
             'to_copy' => count($items),
             'bytes' => (int) $clips->sum('size_bytes'),
+            'erase' => $erase,
         ];
+    }
+
+    /** The copies on this disk of clips removed by a request, each where the server was told its file is (relative to the disk's root). */
+    public function eraseList(BackupDrive $drive): array
+    {
+        return Backup::query()->where('backups.backup_drive_id', $drive->id)->whereNotNull('backups.erase_asked_at')->whereNull('backups.erased_at')
+            ->join('media', 'media.id', '=', 'backups.media_id')->where('media.storage_state', Media::STORAGE_REMOVED)
+            ->orderBy('backups.id')->get(['backups.backup_path', 'backups.bytes', 'media.media_id as clip_code'])
+            ->map(fn (Backup $copy) => ['media_id' => $copy->clip_code, 'path' => (string) $copy->backup_path, 'bytes' => (int) ($copy->bytes ?? 0)])->all();
+    }
+
+    /**
+     * What the computer says became of each copy it was asked to erase from this disk: erased,
+     * or not there any more (gone by a hand, which is the same end), or failed with why. Only
+     * the copy of a clip that is removed is ever erased, and only one asked for; a report of
+     * any other is refused. Said again, an erased copy changes nothing.
+     *
+     * @return array{erased: string[], missing: string[], failed: string[], refused: array<int, array{media_id: ?string, reason: string}>}
+     */
+    public function erased(Agent $device, BackupDrive $drive, array $items): array
+    {
+        $out = ['erased' => [], 'missing' => [], 'failed' => [], 'refused' => []];
+        $asked = [];
+
+        foreach ($items as $item) {
+            $mediaId = is_string($item['media_id'] ?? null) ? $item['media_id'] : null;
+            $copy = $mediaId === null ? null : Backup::query()->where('backups.backup_drive_id', $drive->id)->whereNotNull('backups.erase_asked_at')
+                ->whereIn('backups.media_id', Media::where('media_id', $mediaId)->where('storage_state', Media::STORAGE_REMOVED)->select('id'))->first();
+            $state = (string) ($item['state'] ?? '');
+
+            if ($copy === null) {
+                $out['refused'][] = ['media_id' => $mediaId, 'reason' => $mediaId === null ? 'bad_request' : 'not_asked'];
+                continue;
+            }
+
+            if ($copy->erased_at !== null) {
+                $out['erased'][] = $mediaId;
+                continue;
+            }
+
+            if ($state === 'failed') {
+                $copy->forceFill(['problem' => 'erase_failed', 'checked_at' => now()])->save();
+                $out['failed'][] = $mediaId;
+                continue;
+            }
+
+            if (! in_array($state, ['erased', 'missing'], true)) {
+                $out['refused'][] = ['media_id' => $mediaId, 'reason' => 'bad_state'];
+                continue;
+            }
+
+            $copy->forceFill(['erased_at' => now(), 'is_verified' => false, 'problem' => 'removed', 'checked_at' => now()])->save();
+            $drive->decrement('used_bytes', min((int) ($copy->bytes ?? 0), max(0, (int) $drive->fresh()->used_bytes)));
+            $out[$state === 'erased' ? 'erased' : 'missing'][] = $mediaId;
+            $asked[] = $mediaId;
+        }
+
+        if ($asked !== []) {
+            AuditLog::log('backup.copies_erased', $device->user, 'BackupDrive', $drive->id, null, ['clips' => array_values(array_unique($asked)), 'count' => count($asked)]);
+            $this->forgetCoverage();
+        }
+
+        return $out;
     }
 
     /** The hash a copy of this clip must match: the master's as the server hashed it, else the one it expects, else the one a card copy on a computer was verified by; null until any is known. */
@@ -579,6 +645,12 @@ class BackupService
             $clip = Media::where('media_id', (string) ($item['media_id'] ?? ''))->where('editor_id', $device->user_id)
                 ->whereIn('tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->first();
 
+            if ($clip !== null && $clip->removed_from_storage_at !== null) {
+                $refused[] = ['media_id' => $clip->media_id, 'reason' => 'removed'];
+
+                continue;
+            }
+
             if ($clip === null) {
                 $refused[] = ['media_id' => $item['media_id'] ?? null, 'reason' => 'not_yours'];
 
@@ -637,7 +709,7 @@ class BackupService
     /** Every copy the server believes is on the disk, to be read back file by file. */
     public function checklist(BackupDrive $drive): array
     {
-        $copies = Backup::query()->where('backups.backup_drive_id', $drive->id)->where('is_verified', true)
+        $copies = Backup::query()->where('backups.backup_drive_id', $drive->id)->where('is_verified', true)->whereNull('backups.erase_asked_at')
             ->join('media', 'media.id', '=', 'backups.media_id')->orderBy('backups.backup_path')
             ->get(['backups.media_id', 'backups.backup_path', 'backups.checksum', 'backups.bytes', 'media.editor_id', 'media.display_filename', 'media.original_filename', 'media.media_id']);
 
@@ -663,7 +735,7 @@ class BackupService
             $state = (string) ($result['state'] ?? '');
             $copy = Backup::query()->where('backups.backup_drive_id', $drive->id)->whereIn('backups.media_id', Media::where('media_id', (string) ($result['media_id'] ?? ''))->select('id'))->first();
 
-            if ($copy === null) {
+            if ($copy === null || $copy->erase_asked_at !== null) {
                 continue;
             }
 

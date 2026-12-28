@@ -439,7 +439,7 @@ class CloseoutService
             return [];
         }
 
-        $rows = Media::where('event_id', $meeting->id)->whereIn('editor_id', $editorIds)->where('tag_status', Media::TAG_UNTAGGED)
+        $rows = Media::where('event_id', $meeting->id)->whereIn('editor_id', $editorIds)->where('tag_status', Media::TAG_UNTAGGED)->whereNull('removed_from_storage_at')
             ->selectRaw('editor_id, count(*) AS n, count(*) FILTER (WHERE storage_state = ?) AS stored', [Media::STORAGE_STORED])
             ->groupBy('editor_id')->get();
         $out = [];
