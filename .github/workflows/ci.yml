@@ -313,6 +313,8 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: gate1-app:${{ github.sha }}
+          # The accepted advisories with their reasons, at the root of the repository (06, section 7.2)
+          trivyignores: .trivyignore.yaml
           format: table
           exit-code: '1'
           severity: CRITICAL,HIGH

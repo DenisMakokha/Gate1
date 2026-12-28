@@ -196,8 +196,9 @@ What the rehearsal leaves behind has a name: an event `REHEARSAL-<time>`, the
 accounts `rehearsal-<time>@gate1.local` and `rehearsal-qa-<time>@gate1.local`,
 their clips and files. Nothing else is touched.
 
-The clips are registered in the database from here: the route the agent will
-use for that comes with the tagging work of Phase 3.
+The clips are registered over the API, on the routes the agent itself uses
+(`/api/agent/enrol`, `/api/agent/clips/…`): nothing is written into the
+database from here.
 
 ## What is proven, and what is not
 

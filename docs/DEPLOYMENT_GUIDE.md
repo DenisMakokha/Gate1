@@ -1,299 +1,275 @@
-# Gate 1 System
-## Deployment Guide
-### Version 1.0
+# Gate 1 on its own server: the runbook
+
+### Version 2.0, 29 December 2026
+
+This is the operator's book: what to run, in which order, and what to look at
+when something is wrong. The scripts it names are in [`deploy/nas/`](../deploy/nas/),
+and their own README, [`deploy/nas/README.md`](../deploy/nas/README.md), says what
+each does in detail. The plan behind them is in
+[`docs/upgrade/06-infrastructure-security-testing.md`](upgrade/06-infrastructure-security-testing.md),
+sections 3 to 6. Where a step below is proven by a run of CI, it says so; where
+it has only ever been done on a generic machine and not on the real server, it
+says that too.
+
+Gate 1 is one Docker image, run as five services (the API, two queue workers,
+the clock, and the web server with PHP), beside PostgreSQL, Redis and the Caddy
+reverse proxy. Only ports 80 and 443 are open, and only by the reverse proxy.
+The server needs no internet. Nothing is installed by hand: a **release bundle**
+carries the four images and the stack's files, and the scripts do the rest.
 
 ---
 
-## 1. Prerequisites
+## 1. Before the first installation
 
-### Server Requirements
-- PHP 8.1 or higher
-- MySQL 8.0 or higher
-- Composer 2.x
-- Node.js 18+ (for builds)
-- Git
+| What | How much | Why |
+|---|---|---|
+| Linux, Docker Engine with its compose plugin, `openssl` | — | The scripts check for them and stop without them |
+| Processors and memory | 4 and 8 GB at the least; 16 GB for a meeting | Previews are made while editors upload |
+| Room for the masters | A few terabytes for a meeting day | The masters and the landing folder live on this machine |
+| Room for the database copies | Tens of gigabytes | The newest thirty copies are kept |
+| An unbroken supply (a UPS) for the server and the main switch | — | The NAS shuts down cleanly at low battery; the stack returns by itself |
+| A name for the server on the network, and its address | e.g. `gate1.local`, `192.168.1.50` | The certificate is made for them |
 
-### Development Machine
-- Node.js 18+
-- npm or yarn
-- Electron (for desktop agent)
-- Expo CLI (for mobile app)
-
----
-
-## 2. Backend Deployment
-
-### Step 1: Clone Repository
-```bash
-git clone <repository-url>
-cd Gate1System/backend
-```
-
-### Step 2: Install Dependencies
-```bash
-composer install --optimize-autoloader --no-dev
-```
-
-### Step 3: Environment Configuration
-```bash
-cp .env.example .env
-```
-
-Edit `.env` file:
-```env
-APP_NAME="Gate 1 System"
-APP_ENV=production
-APP_DEBUG=false
-APP_URL=https://your-domain.com
-
-DB_CONNECTION=mysql
-DB_HOST=your-db-host
-DB_PORT=3306
-DB_DATABASE=gate1system
-DB_USERNAME=your-db-user
-DB_PASSWORD=your-db-password
-
-JWT_SECRET=your-jwt-secret
-```
-
-### Step 4: Generate Keys
-```bash
-php artisan key:generate
-php artisan jwt:secret
-```
-
-### Step 5: Database Setup
-```bash
-php artisan migrate --force
-php artisan db:seed --force
-```
-
-### Step 6: Optimize
-```bash
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-```
-
-### Step 7: Web Server Configuration
-
-#### Nginx Example
-```nginx
-server {
-    listen 80;
-    server_name api.gate1.cloud;
-    root /var/www/gate1system/backend/public;
-
-    index index.php;
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location ~ \.php$ {
-        fastcgi_pass unix:/var/run/php/php8.1-fpm.sock;
-        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-        include fastcgi_params;
-    }
-}
-```
+The server's clock must be right. The audit log chains entries in the order
+they are written, and every alert rule counts minutes.
 
 ---
 
-## 3. Web Dashboard Deployment
+## 2. Make a release bundle
 
-### Step 1: Build
+On any machine with internet and Docker, from the repository root:
+
 ```bash
-cd Gate1System/web-dashboard
-npm install
-npm run build
+docker build --file backend/Dockerfile --tag gate1-app:<version> .
+docker pull caddy:2-alpine
+docker pull postgres:15-alpine
+docker pull redis:7-alpine
+deploy/nas/bundle.sh <version>            # → gate1-release-<version>.tar.gz
 ```
 
-### Step 2: Deploy
-Upload contents of `dist/` folder to:
-- Netlify
-- Vercel
-- Any static hosting
+`<version>` is the commit the image was built from. The bundle holds the four
+images, the stack's files, the scripts, the welcome page, `VERSION` and
+`SHA256SUMS`. CI builds the image on every push and scans it (section 9 below).
 
-### Step 3: Configure API URL
-In production, update `src/services/api.js`:
-```javascript
-const API_BASE_URL = 'https://api.gate1.cloud/api';
-```
+Carry the bundle to the server by hand, with its `SHA256SUMS`.
 
 ---
 
-## 4. Desktop Agent Deployment
+## 3. Install, the first time
 
-### Step 1: Configure API
-Edit `src/main.js`:
-```javascript
-const API_BASE_URL = 'https://api.gate1.cloud/api';
-```
-
-### Step 2: Build for Windows
 ```bash
-cd Gate1System/desktop-agent
-npm install
-npm run build:win
+tar xzf gate1-release-<version>.tar.gz
+cd <the folder where it was unpacked>
+sha256sum -c SHA256SUMS                    # everything arrived whole
+sudo ./install.sh
 ```
 
-Output: `dist/Gate 1 Agent Setup.exe`
+Without questions, for a test or a scripted installation:
 
-### Step 3: Build for macOS
 ```bash
-npm run build:mac
+sudo env GATE1_SITE=gate1.local GATE1_ADDRESS=192.168.1.50 \
+  GATE1_ADMIN_NAME="Name" GATE1_ADMIN_EMAIL=who@example.org ./install.sh
 ```
 
-Output: `dist/Gate 1 Agent.dmg`
+Leave `GATE1_ADMIN_PASSWORD` out unless the machine is thrown away afterwards:
+what is typed on a command line stays in the shell's history. Without it the
+installer makes one up and prints it **once**.
 
-### Step 4: Distribution
-- Sign the executables (recommended)
-- Distribute via internal channels
-- Set up auto-update server (optional)
+In order, `install.sh` writes `.env` with a secret for each of `APP_KEY`,
+`JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (an existing `.env` is
+kept); checks the server; makes the folders and gives each to the service that
+writes in it; makes **Gate 1 CA**, the certificate authority (10 years), and the
+server certificate it signs (2 years); prints two fingerprints; starts the
+stack, waits until it is healthy, runs the migrations and the role seeder, and
+caches the configuration and the routes; and creates the first administrator.
+
+**Write the two fingerprints down before the window closes.** Every device will
+compare one of them:
+
+```
+Authority's certificate: 60:42:79:33:…:2F      (what a device shows on installation)
+Authority's public key:   sha256/SpoBwa3Ne89Z…  (what the app for computers asks people to compare)
+```
+
+*Proven:* CI's `install` job does all of this on every push, on a generic Linux
+machine, and signs in as the first administrator over HTTPS.
+*Not proven:* the real NAS — its Docker, its volumes, its permissions. That is
+the cutover rehearsal, work package 1.7.
+
+`install.sh` can be run again at any time: it keeps what exists.
 
 ---
 
-## 5. Mobile App Deployment
+## 4. Have people trust the server
 
-### Development Build
-```bash
-cd Gate1System/mobile-app
-npm install
-npx expo start
-```
+The server issues its own certificates, so the first visit shows a warning.
+That is by design: nothing and nobody outside the network is involved.
 
-### Production Build (Expo)
-```bash
-# Android
-npx expo build:android
+1. Open `https://<the server>/`. The welcome page offers **Save the Gate 1
+   certificate** and shows the fingerprint, with steps for Windows, macOS,
+   iPhone and iPad, and Android.
+2. Install that certificate once on each device. The warning goes away.
+3. The app for computers shows a fingerprint the first time it starts. It must
+   be the one on the welcome page; if it is not, the person stops and tells the
+   coordinator. Nothing is sent to a server whose fingerprint is not the one
+   pinned (`certificatePin.test.ts`).
 
-# iOS
-npx expo build:ios
-```
-
-### EAS Build (Recommended)
-```bash
-npm install -g eas-cli
-eas build --platform android
-eas build --platform ios
-```
+The authority is made once. Renewing the server certificate does not change it,
+so devices keep trusting the server. If the authority itself ever has to be
+replaced, every device must trust the new one: that is a security event, not
+maintenance.
 
 ---
 
-## 6. Database Backup
-
-### Manual Backup
-```bash
-mysqldump -u user -p gate1system > backup_$(date +%Y%m%d).sql
-```
-
-### Automated Backup (Cron)
-```bash
-0 2 * * * mysqldump -u user -p gate1system > /backups/gate1_$(date +\%Y\%m\%d).sql
-```
-
----
-
-## 7. SSL/HTTPS Setup
-
-### Let's Encrypt (Certbot)
-```bash
-sudo certbot --nginx -d api.gate1system.org
-sudo certbot --nginx -d app.gate1system.org
-```
-
----
-
-## 8. Monitoring Setup
-
-### Health Check Endpoint
-```
-GET /api/health
-```
-
-### Recommended Tools
-- UptimeRobot (uptime monitoring)
-- Laravel Telescope (debugging)
-- Sentry (error tracking)
-
----
-
-## 9. First Admin User
-
-### Create via Tinker
-```bash
-php artisan tinker
-```
-
-```php
-$user = \App\Models\User::create([
-    'name' => 'Admin User',
-    'email' => 'admin@gate1.cloud',
-    'password' => bcrypt('secure-password'),
-]);
-
-$adminRole = \App\Models\Role::where('slug', 'admin')->first();
-$user->roles()->attach($adminRole->id);
-```
-
----
-
-## 10. Troubleshooting
-
-### Common Issues
-
-**500 Error**
-- Check storage permissions: `chmod -R 775 storage bootstrap/cache`
-- Check `.env` configuration
-- Review `storage/logs/laravel.log`
-
-**JWT Token Issues**
-- Regenerate: `php artisan jwt:secret`
-- Clear config: `php artisan config:clear`
-
-**Database Connection**
-- Verify credentials in `.env`
-- Check MySQL is running
-- Test connection manually
-
----
-
-## 11. Update Procedure
+## 5. Bring a new release
 
 ```bash
-# Pull latest code
-git pull origin main
-
-# Update dependencies
-composer install --optimize-autoloader --no-dev
-
-# Run migrations
-php artisan migrate --force
-
-# Clear caches
-php artisan config:clear
-php artisan cache:clear
-php artisan route:clear
-
-# Rebuild caches
-php artisan config:cache
-php artisan route:cache
+mkdir -p /tmp/gate1-next && tar xzf gate1-release-<version>.tar.gz -C /tmp/gate1-next
+cd <the folder where Gate 1 is installed>
+sudo ./upgrade.sh /tmp/gate1-next
 ```
 
+`upgrade.sh` loads the images, **saves a copy of the database and of the
+settings**, starts the new version, runs the migrations and caches again. If
+the new version does not answer, or its migrations fail, the previous version
+is started again and, where the migrations had begun, the database copy is put
+back. The previous image stays on the server.
+
+*Proven:* CI runs an upgrade and the return on every push (`install` job).
+*Not proven:* on the real server.
+
+Bring a release **between meetings**, never during one: editors' uploads in
+progress wait for the server and go on when it is back, but nothing is gained
+by asking them to.
+
 ---
 
-## 12. Security Checklist
+## 6. Go back
 
-- [ ] APP_DEBUG=false in production
-- [ ] Strong JWT_SECRET
-- [ ] HTTPS enabled
-- [ ] Database credentials secured
-- [ ] Regular backups configured
-- [ ] Firewall configured
-- [ ] Rate limiting enabled
-- [ ] CORS properly configured
+```bash
+sudo ./rollback.sh <version>                             # the previous program, the database as it is now
+sudo ./rollback.sh <version> --restore-dump <a copy>     # and the database from that copy
+```
+
+The first is for a release that misbehaves while the records are sound. The
+second replaces everything recorded since the copy was taken — every clip
+registered, every tag saved, every audit row — so it is never done without
+being asked for. A copy of the database as it was just before is made first.
+
+Before putting a copy back, **make sure the meeting is not in progress**, and
+say to the coordinator and the backup team what will be lost: clips the server
+has stored since the copy are still in the masters folder, but the server no
+longer knows them, and they must be brought in again or removed by hand.
+
+*Proven:* CI runs a rollback with a copy put back on every push.
+*Not proven:* on the real server, and within the RTO on scratch hardware
+(AT-17).
 
 ---
 
-*Gate 1 System - Deployment Guide*
+## 7. A copy of the database
+
+```bash
+sudo ./backup.sh
+```
+
+One `pg_dump` copy and a copy of `.env`, in `GATE1_DB_BACKUP_PATH`, named with
+the time, readable by root only. The newest thirty are kept.
+
+| When | What |
+|---|---|
+| Before every upgrade and rollback | Automatic: `upgrade.sh` and `rollback.sh --restore-dump` make one first |
+| Every day of a meeting, after the close-out | By hand, and a copy of that copy taken off the server |
+| The masters | Not in a database copy. Their first copy is the server, their second the backup disks of Phase 6 (`06`, section 5); a RAID is not a backup |
+
+To look at a copy: `pg_restore --list <the file>` names what it holds.
+
+---
+
+## 8. The installers of the app
+
+The welcome page's **Get the app for your computer** leads to `/installers/`,
+which hands out the app for the three systems. The installers are not in the
+release bundle; they have a bundle of their own, made from a run of CI that
+passed and brought to the server by hand:
+
+```bash
+mkdir -p /tmp/gate1-agent && tar xzf gate1-agent-installers-<version>.tar.gz -C /tmp/gate1-agent
+sudo ./publish-installers.sh /tmp/gate1-agent
+```
+
+Every file is checked against the bundle's `SHA256SUMS` before anything is
+touched. A bundle that does not check out leaves the server as it was, and says
+what is wrong with it. `deploy/nas/README.md`, "The installers of the app", has
+the whole way, including how to make the bundle before this branch is merged.
+
+Until certificates are bought (an owner's decision), the installers are
+unsigned, and the page's steps for opening an unsigned app are part of
+installing it.
+
+---
+
+## 9. Before every meeting
+
+Run these the day before, and read what they print:
+
+```bash
+docker compose ps                                     # app, worker, worker-media, scheduler, caddy, postgres, redis: all up
+docker compose exec -T app php artisan migrate:status # no migration pending
+docker compose exec -T app php artisan gate1:audit-verify
+sudo ./backup.sh
+sudo ./rehearse-uploads.sh --count 20                 # one editor brings twenty clips in end to end
+```
+
+`rehearse-uploads.sh` plays one editor's computer against the server: clips are
+made with ffmpeg, registered, uploaded over HTTPS as the agent does it, made
+into previews, and watched back. It ends with what was measured: how fast the
+clips came in, and how long the previews took. What it leaves behind has a
+name: an event `REHEARSAL-<time>` and two accounts, nothing else.
+
+The server certificate lives two years. `upgrade.sh` and `install.sh` make a
+new one when fewer than 90 days remain; a server that runs two years without
+either needs one before the certificate ends.
+
+On the day, the backup team's disks are registered and marked at their desks
+(`docs/TRAINING_MANUAL_BACKUP_TEAM.md`), and an administrator has looked at
+Data protection once.
+
+---
+
+## 10. When something is wrong
+
+| What you see | Look at | Then |
+|---|---|---|
+| The dashboard does not answer | `docker compose ps`, then `docker compose logs --tail 100 caddy` and `app` | If `app` is restarting: the `.env`, the database, the masters folder. If the migrations are pending: `php artisan migrate --force` |
+| An editor's app says the server is not to be trusted | The fingerprint on the welcome page | The certificate was replaced without the authority. Stop; tell the coordinator; it is a security event |
+| Uploads wait and never go on | `docker compose logs --tail 200 app` for `upload` | The landing volume may be full: `df -h` on it. The device is told to wait, nothing is lost; free room or move the landing folder |
+| Previews pile up | `docker compose logs --tail 100 worker-media` | The preview worker; restart it: `docker compose restart worker-media` |
+| An alert was not sent | `docker compose exec -T app php artisan gate1:alerts` (the clock's minute by hand) | Then the settings of the mail on Settings, and **Send a test** |
+| The audit chain does not verify | `php artisan gate1:audit-verify` | Nothing was changed by hand: the database refuses it. Keep the output, and the database copy before anything else |
+| The clock jumped | `timedatectl` | `php artisan gate1:audit-verify`; the chain is sequence and hash, whatever the clock said |
+| A backup disk was lost | Backup page on the dashboard: mark it lost | Its copies count for nothing until it is read back; the editors concerned are told which clips to bring again |
+
+`/api/health` answers without a sign-in and says whether the database and the
+cache are reached. Nothing else does.
+
+---
+
+## 11. What is proven, and what is not
+
+| Step | On a generic Linux machine, on every push (CI, job `install`) | On the real server |
+|---|---|---|
+| The bundle is made and checked | Yes | Not yet (1.7) |
+| Installed from scratch behind the reverse proxy, the authority made | Yes | Not yet (1.7) |
+| The first administrator signs in over HTTPS; the records are verified | Yes | Not yet (1.7) |
+| A copy is made; an upgrade and a rollback with the copy put back are run | Yes | Not yet (1.7) |
+| The installer runs a second time and keeps what exists | Yes | Not yet (1.7) |
+| One editor brings clips in end to end (a hundred with `clips = 100`) | Yes | Not yet (1.7) |
+| The image is scanned for known vulnerabilities | Yes | — |
+| A restore on scratch hardware within the RTO | No | Not yet (AT-17) |
+| A meeting's load | The shape of it, a hundred devices | Not yet (AT-19, `06` section 8.6) |
+| The failure drills | The path of each, by tests | Not yet (AT-18, `06` section 8.6) |
+
+A step reported as *not yet* is not a step that fails; it is a step nobody has
+run where it matters. The cutover rehearsal (work package 1.7) runs each of
+them on the real server with the real disks before the first meeting.
