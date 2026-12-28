@@ -52,6 +52,8 @@ export function AppRoutes() {
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      {/* The earlier Backups page's address: the backup team's dashboard now (05, section 7) */}
+      <Route path="/backups" element={<Navigate to="/backup" replace />} />
 
       {/* Every page of the menu, with the roles that may use it, from one table (navigation.js) */}
       {pages.map(({ path, roles, page: Page }) => (

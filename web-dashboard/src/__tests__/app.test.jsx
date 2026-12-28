@@ -12,6 +12,7 @@ import { signedInAs } from '../test/auth';
 // Where an address leads is what is tested here, not the screens themselves
 vi.mock('../pages/Dashboard', () => ({ default: () => <h1>Home</h1> }));
 vi.mock('../pages/AuditLogs', () => ({ default: () => <h1>Audit</h1> }));
+vi.mock('../pages/backup/Backup', () => ({ default: () => <h1>Backup</h1> }));
 
 const mary = (roles) => ({ id: 7, name: 'Mary', email: 'mary@example.com', roles });
 
@@ -114,7 +115,7 @@ describe('where an address leads', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had, Broadcast on the library', async () => {
+  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had, Broadcast on the library, the backup team on their dashboard', async () => {
     signedInAs(mary(['admin']), { answered: (url) => (url === '/events/active' ? answer(200, { event: { id: 7, name: 'Nairobi 2027', code: 'NAIROBI-2027' } }) : answer(200, {})) });
 
     open('/');
@@ -142,6 +143,17 @@ describe('where an address leads', () => {
     expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Broadcast library' })).toHaveAttribute('href', '/broadcast');
     expect(within(screen.getByRole('navigation', { name: 'Main' })).queryByRole('link', { name: 'Quality control' })).not.toBeInTheDocument();
+
+    // The backup team lives on their dashboard, and the earlier Backups address leads to it
+    for (const role of ['backup-lead', 'backup']) {
+      cleanup();
+      signedInAs(mary([role]));
+
+      open('/backups');
+
+      expect(await screen.findByRole('heading', { name: 'Backup' })).toBeInTheDocument();
+      expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Backup' })).toHaveAttribute('aria-current', 'page');
+    }
   });
 
   it('a server that answers some calls and not others keeps the person and the menu', async () => {

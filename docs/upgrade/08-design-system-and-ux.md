@@ -60,7 +60,7 @@ Each principle is a rule that can be checked on a screen.
 | **Group leader** | Their group's cards and editors moving; step in where stuck | Dashboard · **Group board** | No row on the board is red or amber |
 | **Team lead (coordinator)** | The whole meeting: which group is behind, what to do now | Dashboard · **Exceptions**, then **Meeting headline** | Exceptions list is empty; close-out signed |
 | **QA lead, QA** | Review flagged and sampled clips, raise and resolve issues | Dashboard · **Review queue** | Queue at zero; issues resolved or handed on |
-| **Backup lead, backup** | Disks registered, copies verified, coverage complete | Dashboard · **Storage** | Coverage 100 % for the meeting |
+| **Backup lead, backup** | A disk registered, the right disk at each desk, every renamed clip on one | Dashboard · **Backup** | Every editor complete; *To do now* is empty |
 | **Admin** | Accounts, devices, system health, audit | Dashboard · **Administration** and **System** | No system exceptions; audit verifies |
 | **Sign-in** | Everybody | Both | — |
 
@@ -221,10 +221,10 @@ shown.
 
 | Group | Screens | Who |
 |---|---|---|
-| **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Storage for backup, My day for an editor | All |
+| **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Backup for the backup team, My day for an editor | All |
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
-| **Storage** | Coverage, Disks, Forecast | Admin, team lead, backup lead, backup |
+| **Storage** | Backup, Forecast | Admin, team lead, backup lead, backup |
 | **People** | Users, Groups, Shifts, Approvals | Those who manage them |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
@@ -443,6 +443,23 @@ A screen is not finished until all of these exist for it.
   cannot be sent is a small cruelty; *Set aside* stays, because the footage
   is the editor's. The Sync screen calls it *Kept without a name* over the
   camera's file name, never showing `FILE0001.MP4` as if it were a name.
+- **The backup team's dashboard is a worksheet, and it is where they land** (the
+  Storage group of section 8.1; 6.3d; 05, section 7): a backup lead and a backup
+  member sign in to *Where the team stands*, one share for the whole meeting and
+  *To do now* under it, what is waiting, worst first, each in one sentence, and
+  three or more editors in the same trouble as one sentence with their names, so
+  that a team of thirty reads like a team of five. The rounds of the day follow as
+  the sheet the team works through, the round open now first with the hour it
+  closes; then one row per editor and one per disk, each row one line, and every
+  table fits 1440 and 1366 px without scrolling sideways by saying a disk's
+  standing and keeping under its name and *the disk to bring* under the editor's.
+  The disk to bring to an editor is chosen in a dialog that shows each disk in
+  service with the clips on it and its room, and not from a select that acts as it
+  changes: the choice is made on a disk's room, and a slip would send someone to a
+  desk with the wrong disk. Registering a disk ends with the code to write on it
+  as a step of its own with one way out, *Done*, since the code is the one thing
+  of the page that must not be lost by a key. The earlier Backups page, on a
+  table nothing writes any more, is gone; its address leads here.
 - **Keeping a clip without a name is a choice per clip, with a reason** (6.2c): the
   action sits on an administrator's row of the Close-out board, and the dialog
   lists that editor's clips still to name with nothing chosen for them, since a

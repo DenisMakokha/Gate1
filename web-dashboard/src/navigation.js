@@ -16,7 +16,7 @@ import Media from './pages/Media';
 import QualityControl from './pages/QualityControl';
 import Issues from './pages/Issues';
 import HealingCases from './pages/HealingCases';
-import Backups from './pages/Backups';
+import Backup from './pages/backup/Backup';
 import StorageForecast from './pages/StorageForecast';
 import DataProtection from './pages/DataProtection';
 import UsersPage from './pages/Users';
@@ -87,7 +87,8 @@ export const navigation = [
   {
     name: 'Storage',
     items: [
-      { name: 'Backups', path: '/backups', icon: HardDrive, roles: storage, page: Backups },
+      // The backup team's dashboard (05, section 7; 07, 6.3), in place of the earlier Backups page
+      { name: 'Backup', path: '/backup', icon: HardDrive, roles: storage, page: Backup },
       { name: 'Storage forecast', path: '/storage-forecast', icon: TrendingUp, roles: storage, page: StorageForecast },
       { name: 'Data protection', path: '/data-protection', icon: Shield, roles: ['admin', 'team-lead'], page: DataProtection },
     ],

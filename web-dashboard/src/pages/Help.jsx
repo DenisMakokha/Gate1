@@ -103,15 +103,15 @@ const faqs = [
     questions: [
       {
         q: 'How are backups performed?',
-        a: 'Backups are managed through the Backup Dashboard. Media is backed up to registered disks. The system tracks backup status and verification for each file.'
+        a: 'The first copy of a clip goes to the server as soon as it is named. The second is made at each editor\'s desk by the Gate 1 app, onto the backup team\'s registered disks, a round at a time through the day. The Backup page tells the team which disk to bring to which editor, where each editor has reached, and what is left.'
       },
       {
         q: 'What does backup verification mean?',
-        a: 'Verification ensures backup integrity by comparing checksums. Verified backups are confirmed to be complete and uncorrupted.'
+        a: 'Every file copied to a backup disk is read back and compared with the server\'s own fingerprint of the clip. A copy counts only when the two match, and a disk that was lost is read back in full before anything more goes onto it.'
       },
       {
         q: 'How do I check storage capacity?',
-        a: 'The Storage Forecast page shows current usage and predictions. You\'ll receive alerts when disks approach capacity thresholds.'
+        a: 'The Storage Forecast page shows current usage and predictions, and you\'ll receive alerts when disks approach capacity thresholds. The Backup page shows how full each backup disk is.'
       },
     ]
   },
