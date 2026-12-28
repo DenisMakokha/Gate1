@@ -10,6 +10,7 @@ use App\Models\DeviceMediaCopy;
 use App\Models\Event;
 use App\Models\Media;
 use App\Models\SdCard;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Str;
 use Tests\ApiTestCase;
@@ -39,6 +40,26 @@ class ClearingTest extends ApiTestCase
             'hardware_id' => '4E3A-1B2C:63986471936', 'sd_label' => 'SD-014', 'camera_number' => 14,
             'volume_id' => '4E3A-1B2C:63986471936', 'card_status' => SdCard::COPIED,
         ]);
+    }
+
+    public function test_the_switch_an_administrator_sets_is_the_servers_too(): void
+    {
+        $one = $this->clip('E:/DCIM/FILE0001.MP4', 100, Media::INGEST_LOCAL_VERIFIED, true);
+
+        // Off: a computer that asks anyway is refused by the server, and nothing is written (06, S-11)
+        SystemSetting::set('clear_card.enabled', '0', 'boolean', 'devices');
+
+        $this->getJson("/api/agent/cards/{$this->card->id}/release-check")->assertStatus(403)->assertJsonPath('error', 'clearing_disabled');
+        $this->postJson("/api/agent/cards/{$this->card->id}/cleared", ['deleted' => [['media_id' => $one->media_id, 'path' => 'E:/DCIM/FILE0001.MP4', 'size' => 100, 'mtime' => 1769000000]], 'kept' => []])
+            ->assertStatus(403)->assertJsonPath('error', 'clearing_disabled');
+
+        $this->assertNull($one->fresh()->cleared_from_card_at);
+        $this->assertSame(SdCard::COPIED, $this->card->fresh()->card_status);
+
+        // On again: as before
+        SystemSetting::set('clear_card.enabled', '1', 'boolean', 'devices');
+
+        $this->getJson("/api/agent/cards/{$this->card->id}/release-check")->assertOk()->assertJsonPath('all_clear', true);
     }
 
     public function test_release_check_lists_what_this_computer_may_clear_and_why_the_rest_may_not(): void

@@ -72,6 +72,23 @@ class TrustedProxiesTest extends ApiTestCase
         $this->assertSame('198.51.100.7', AuditLog::where('action', 'media.original_url_issued')->value('ip_address'), 'What a stranger says about who asked changes nothing.');
     }
 
+    public function test_a_forwarded_prefix_that_is_not_a_plain_path_is_not_put_in_front_of_links(): void
+    {
+        // GHSA-mgcq-m6gm-6rf9, fixed in the framework in Laravel 12 only: a proxy passing on a client's
+        // X-Forwarded-Prefix could make every link the server builds, the password reset's included,
+        // point at another address. The request library in use ignores such a prefix; this pins it.
+        config(['trustedproxy.proxies' => '10.0.0.0/8']);
+        $this->actingAsRole('admin');
+        $clip = $this->storedClip();
+
+        foreach (['https://evil.example', '//evil.example', '/\\evil.example', 'https://evil.example/gate1'] as $prefix) {
+            $response = $this->askForTheLink($clip, '10.0.0.5', self::FORWARDED + ['HTTP_X_FORWARDED_PREFIX' => $prefix]);
+
+            $response->assertOk();
+            $this->assertStringStartsWith('https://gate1.local/api/clips/', $response->json('original_url'), "The prefix {$prefix} changes nothing.");
+        }
+    }
+
     public function test_without_a_setting_nobody_is_believed(): void
     {
         config(['trustedproxy.proxies' => null]);

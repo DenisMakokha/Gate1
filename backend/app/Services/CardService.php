@@ -10,6 +10,7 @@ use App\Models\DeviceMediaCopy;
 use App\Models\Event;
 use App\Models\Media;
 use App\Models\SdCard;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -263,6 +264,10 @@ class CardService
      */
     public function releaseCheck(Agent $device, User $editor, SdCard $card): array
     {
+        if ($this->switchedOff()) {
+            return $this->switchedOffAnswer();
+        }
+
         if ($this->openSession($card) !== null) {
             return $this->refuse(409, 'session_open', 'A copy is under way on this card.');
         }
@@ -314,6 +319,11 @@ class CardService
      */
     public function cleared(Agent $device, User $editor, SdCard $card, array $report): array
     {
+        // The switch is the server's as much as the computer's (06, S-11): a computer that asks anyway is refused
+        if ($this->switchedOff()) {
+            return $this->switchedOffAnswer();
+        }
+
         if ($this->openSession($card) !== null) {
             return $this->refuse(409, 'session_open', 'A copy is under way on this card.');
         }
@@ -490,5 +500,16 @@ class CardService
     private function refuse(int $status, string $error, string $message): array
     {
         return ['status' => $status, 'body' => ['error' => $error, 'message' => $message]];
+    }
+
+    /** Whether an administrator switched the clearing of cards off for everyone. */
+    private function switchedOff(): bool
+    {
+        return ! (bool) (SystemSetting::get('clear_card.enabled') ?? true);
+    }
+
+    private function switchedOffAnswer(): array
+    {
+        return $this->refuse(403, 'clearing_disabled', 'Clearing cards is switched off for everyone by an administrator. No card is cleared until it is on again.');
     }
 }

@@ -127,7 +127,8 @@ folders, ports 80 and 443) are exercised by CI.
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push
 and on every pull request: the server on PHP 8.3 with PostgreSQL 15 and Redis
 7, the agent on Node 20, the dashboard on Node 22, the server image, which is
-built, looked into and started once, and the installation: the bundle is made
+built, scanned for known vulnerabilities in its packages (Trivy), looked into
+and started once, and the installation: the bundle is made
 and checked, installed from scratch behind the reverse proxy with the
 certificate authority, the first administrator signs in over HTTPS, the audit
 records are verified, a copy is made, an upgrade and a rollback with the copy
@@ -136,7 +137,14 @@ welcome page (a changed one is refused; every file served is the one its list
 names; a later version takes its place), the installer runs a second time, and
 one editor brings twenty clips in end to end (with **Run workflow** and `clips = 100`, the
 hundred that Gate 1 of the plan asks for). The test report and the list of
-routes are kept with each run. Each run also keeps the installers of the three
+routes are kept with each run.
+
+Every run audits the dependencies too (`06-infrastructure-security-testing.md`,
+section 7.2): `composer audit` on the server, which fails on any advisory not
+listed by id in `backend/composer.json`, and `npm audit --omit=dev` on the
+agent, its renderer and the dashboard. When a new advisory appears, the run
+goes red until it is fixed or, if the fix is a major the owner has not taken,
+listed with its reason beside the others. Each run also keeps the installers of the three
 systems for fourteen days.
 
 [`.github/workflows/agent-release.yml`](../.github/workflows/agent-release.yml)

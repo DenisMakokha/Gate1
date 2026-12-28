@@ -155,30 +155,72 @@ A RAID is not a backup. The backup disks and the dumps are the backup.
 
 ## 7. Security controls
 
-| # | Control | Where | Phase |
-|---|---|---|---|
-| S-1 | Password reset no longer returns the token in the response | `PasswordResetController` | 0 |
-| S-2 | Every route carries a role rule; the matrix in 03 section 8 is tested | `routes/api.php`, `RoleMiddleware` | 0 |
-| S-3 | Inactive or unapproved accounts are refused on every request | `EnsureAccountActive` middleware | 0 |
-| S-4 | Audit rows are hash-chained and immutable; broken `AuditLog::log` calls fixed | `AuditLog`, migration | 0 |
-| S-5 | Rate limits per account and per device; trusted proxies so limits and audit see real addresses | `RouteServiceProvider`, `TrustProxies` | 0 |
-| S-6 | Log-out revokes the token until it expires | `AuthController`, Redis deny list | 0 |
-| S-7 | Repository made private; production secrets and the documented admin password replaced | GitHub, `.env` | 0 |
-| S-8 | Agent routes are bound to an enrolled device | `AgentDevice` middleware | 1 |
-| S-9 | Upload parts live outside the web root, carry a token, and are verified by hash before they become masters | `UploadService`, `MediaStorageService` | 1 |
-| S-10 | The agent never mounts NAS shares and never holds NAS credentials | Architecture | 1 |
-| S-11 | Clearing is refused unless the server's release check and the agent's five checks pass; admins have a kill switch | `clear_card.enabled` | 2 |
-| S-12 | Tokens are stored encrypted by the operating system | `safeStorage` | 2 |
-| S-13 | Server identity is pinned in the agent | 04 section 3 | 2 |
-| S-14 | Person names and conditions never appear in log lines or notification payloads; notifications carry ids | Logging policy, `NotificationService` | 3 |
-| S-15 | Group leaders can read only their own groups, in the query | `OversightService` | 4 |
-| S-16 | Downloads use signed URLs that expire; every download is recorded | `MediaStreamController`, `download_events` | 5 |
-| S-17 | Broadcast sees only `broadcast.visible_fields`; clips with consent *no* are excluded from Broadcast search | `BroadcastController` | 5 |
-| S-18 | Deleting from the NAS is possible only through the removal-request flow: an administrator's reason, a second administrator's approval, an audit row per request and per clip; the copies on computers and on disks go by their own ways and are said where they still are | Phase 6 | 6 |
-| S-19b | A meeting is archived as a record only when every kept clip is on a disk in service and no copy is left on a computer; the masters then leave the server by hand, the disks being the only copy, and the clock said so once | Phase 6 | 6 |
-| S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed; checked at the trash and again at the purge, with the copy put back when it no longer holds. The clips nobody kept (set aside, or unnamed at closing) are the one exception, by the administrator's policy, and have no copy anywhere by design | Phase 6 | 6 |
-| S-20 | Dependency audit (`composer audit`, `npm audit`) in CI; container image scan | CI | 0 |
-| S-21 | Legal review of processing under the Kenya Data Protection Act before real footage is used | Owner | 7 |
+The standing of each control was walked on 29 December 2026 (section 7.1): every row names the test that holds it, or says plainly what is not done. Test names are of the backend suite unless an agent file is named.
+
+| # | Control | Where | Phase | Standing (29 December 2026) |
+|---|---|---|---|---|
+| S-1 | Password reset no longer returns the token in the response | `PasswordResetController` | 0 | Done. `PasswordResetTest` (6): the token is in no answer; an unknown email gets the same answer as a known one; the account is not revealed by the validation message. |
+| S-2 | Every route carries a role rule; the matrix in 03 section 8 is tested | `routes/api.php`, `RoleMiddleware` | 0 | Done. `RouteAuthorizationTest` (10): the public routes are exactly the declared ones; every other route requires an active, approved account and names its roles; a role not named is refused on every route; the report lists every route. |
+| S-3 | Inactive or unapproved accounts are refused on every request | `EnsureAccountActive` middleware | 0 | Done. `AccountStateTest` (9): a token stops working when the account is not approved or is switched off; nobody switches their own account off or gives themselves a role. |
+| S-4 | Audit rows are hash-chained and immutable; broken `AuditLog::log` calls fixed | `AuditLog`, migration | 0 | Done. `AuditLogTest` (13): each entry carries the hash of the one before; the hash covers every part; rows cannot be changed, removed or emptied; a rolled-back transaction leaves the chain whole; verification finds a changed or a removed row. |
+| S-5 | Rate limits per account and per device; trusted proxies so limits and audit see real addresses | `RouteServiceProvider`, `TrustProxies` | 0 | Done. `TrustedProxiesTest` (5): a proxy named in the settings is believed, nobody else is, and a forwarded prefix that is not a plain path changes no link (section 7.2). `RouteAuthorizationTest`: signing in and resetting a password are limited per account. `UploadProtocolTest`: one device cannot take more than its share of the slots. |
+| S-6 | Log-out revokes the token until it expires | `AuthController`, Redis deny list | 0 | Done, and tested since the walk: `LogoutTest` — after signing out, the same token is refused on `/auth/me` and on `/notifications`, and one row records the signing-out. |
+| S-7 | Repository made private; production secrets and the documented admin password replaced | GitHub, `.env` | 0 | **Partly.** The tree and the whole history were checked: only the two `.env.example` files were ever committed and every secret in them is empty; no key, certificate or database dump was ever committed; no account with a known password is seeded on a real server (`AccountStateTest`). **The repository is public**; making it private is the owner's (D-23). |
+| S-8 | Agent routes are bound to an enrolled device | `AgentDevice` middleware | 1 | Done. `DeviceEnrolmentTest` (12): a device of another account is refused; a withdrawn device is refused everywhere until an administrator lets it back; roles that do not use a device cannot join. `UploadProtocolTest`: the device must be known and allowed, and another device cannot take over an upload. |
+| S-9 | Upload parts live outside the web root, carry a token, and are verified by hash before they become masters | `UploadService`, `MediaStorageService` | 1 | Done. Parts are written under the landing path (`gate1.media.landing_path`, `/srv/gate1/landing` by default), which nginx does not serve. `UploadProtocolTest` (31): a chunk with the wrong token is refused; a chunk at the wrong offset is answered with the server's offset; a file that does not hash as expected never becomes a master; another person's clip is refused. |
+| S-10 | The agent never mounts NAS shares and never holds NAS credentials | Architecture | 1 | Holds by construction. The agent names network file systems only to refuse them, as a card (`linux.ts`, `SHARED`) and as a working folder (`workingFolder.ts`, `NETWORK_PROTOCOLS`); `workingFolder.test.ts`. It holds one secret, its own device token, encrypted (S-12). |
+| S-11 | Clearing is refused unless the server's release check and the agent's five checks pass; admins have a kill switch | `clear_card.enabled` | 2 | Done, and the one gap closed by the walk: the switch was the agent's alone, so a modified agent could still ask. The server now refuses first (`ClearingTest`: 403 `clearing_disabled` from the release check and from the report, lifted when the switch is on again), and the agent reads the server's 403 as *switched off* (`ingestClear.test.ts`, 12: refused when the switch is off, the server is gone, a copy is under way, the card is unknown, the server did not say all clear, a clip is not held here or is of another size or volume; everything asked again before anything is deleted). |
+| S-12 | Tokens are stored encrypted by the operating system | `safeStorage` | 2 | Done. `secureToken.test.ts` (8). |
+| S-13 | Server identity is pinned in the agent | 04 section 3 | 2 | Done. `certificatePin.test.ts` (7). |
+| S-14 | Person names and conditions never appear in log lines or notification payloads; notifications carry ids | Logging policy, `NotificationService` | 3 | Done, and tested since the walk. `TaggingTest`: a name nobody else has is in no log line and no notification of a save, and in the record and its revisions. Every notification payload since carries flags and ids only (`removal`, `cleanup`, `backup`, `retention`, `event_id`), as `RetentionReportTest` and `RemovalRequestsTest` assert of theirs. |
+| S-15 | Group leaders can read only their own groups, in the query | `OversightService` | 4 | Done. `OversightTest`: a group leader sees only their own groups and cannot reach another by id. |
+| S-16 | Downloads use signed URLs that expire; every download is recorded | `MediaStreamController`, `download_events` | 5 | Done, and one fix of the framework stood in for since the walk (section 7.2). `ClipPlaybackTest`: links last ten minutes and are refused after, made up, changed or kept; `BroadcastTest`: downloads are a manifest of signed links with a row each. `SignedLinkExpiryTest` (3): a link whose expiry did not survive parsing is refused. `MediaAuditTest`: watching and taking out are recorded. |
+| S-17 | Broadcast sees only `broadcast.visible_fields`; clips with consent *no* are excluded from Broadcast search | `BroadcastController` | 5 | Done. `BroadcastTest`: a person of broadcast sees only the visible fields; a clip with consent *no* is not found. |
+| S-18 | Deleting from the NAS is possible only through the removal-request flow: an administrator's reason, a second administrator's approval, an audit row per request and per clip; the copies on computers and on disks go by their own ways and are said where they still are | Phase 6 | 6 | Done. `RemovalRequestsTest` (8); the agent's `backup` tests of erasing at a desk. |
+| S-19b | A meeting is archived as a record only when every kept clip is on a disk in service and no copy is left on a computer; the masters then leave the server by hand, the disks being the only copy, and the clock said so once | Phase 6 | 6 | Done. `RetentionReportTest` (5). |
+| S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed; checked at the trash and again at the purge, with the copy put back when it no longer holds. The clips nobody kept (set aside, or unnamed at closing) are the one exception, by the administrator's policy, and have no copy anywhere by design | Phase 6 | 6 | Done. `LocalCleanupTest` (10); the agent's `cleanup` tests. |
+| S-20 | Dependency audit (`composer audit`, `npm audit`) in CI; container image scan | CI | 0 | Done since the walk (section 7.2): the three audits and the image scan are steps of CI. What remains is recorded, not hidden: the server's framework is past its security fixes (D-21), and the agent's Electron has advisories fixed only in a later major (D-22). |
+| S-21 | Legal review of processing under the Kenya Data Protection Act before real footage is used | Owner | 7 | Waits for the owner. Nothing here can stand in for it. |
+
+### 7.1 The walk of 29 December 2026
+
+Phase 7.2 went through every control above and through the dependencies, and changed what it found:
+
+| Finding | What was done |
+|---|---|
+| The clearing switch (S-11) lived in the agent's settings alone: a modified agent could ask the server anyway | The server refuses first, from `clear_card.enabled`; the agent reads the refusal as *switched off*. Tests on both sides. |
+| Log-out (S-6) and the privacy of the person filmed (S-14) had no test of their own | `LogoutTest` and a test in `TaggingTest` that listens to every log line and reads every notification of a save. |
+| No dependency was audited in CI and the image was not scanned (the dashboard's tests and build already ran, in the `web` job) | CI gained three audit steps, one a tree, and a Trivy scan of the image (section 8.4). |
+| The server's dependencies were a year behind within their majors | Updated within the majors: Laravel 10.50.5, Symfony 6.4.53 and the rest. The suite is green on them. |
+| The dashboard's router, react-router 6, had an advisory fixed in 7 | Moved to react-router 7.18; 383 tests and the build are green, and the tabs were clicked in a real browser. |
+| The agent carried an unused package, `uuid` | Removed; the agent uses `randomUUID`. |
+| Of the advisories left on Laravel 10, four name a path Gate 1 uses | Each got a control of Gate 1's own, or a test pinning what the request library already does (section 7.2). |
+| The repository is public | Recorded as D-23; the history holds no secret. |
+
+### 7.2 The advisories accepted on Laravel 10, and what stands in for each
+
+Laravel 10 stopped receiving security fixes in February 2025. On 29 December 2026 `composer audit` reports 41 advisories against it and three packages fixed only with Laravel 11 or 12. They are listed by id in `backend/composer.json` (`config.audit.ignore`), so the audit in CI fails on anything new while these stay visible here. Upgrade to a supported framework is the owner's decision (D-21); it cannot be a minor update: Laravel 11 asks for PHP 8.2 and replaces the HTTP kernel and the exception handler with `bootstrap/app.php`; Laravel 12 asks for 8.2 and Laravel 13 for 8.3. Gate 1 runs on PHP 8.3, so the language is not the obstacle; the structure is.
+
+| Package | Advisories | Severity | What touches Gate 1 | What stands in |
+|---|---|---|---|---|
+| laravel/framework | 35 | 3 high, 28 medium, 4 low | *Denial of service through a crafted JSON body* (GHSA-8h64-cpq2-9h2g): the framework walks every value under a name built from the names above it, so one long name with many values cost minutes on a request of ordinary size. | `LimitsInputKeys`, before anything walks the input: the names of a request may not come to more than two megabytes together (`gate1.input.max_key_bytes`). `InputKeysBoundTest` (3) sends the advisory's own shape and is refused at once. |
+| | | | *CRLF in the email rule* (GHSA-5vg9-5847-vvmq): an address with a line break passed validation, and a break in an address can add to a mail what nobody wrote. | `clean_email`, in `AppServiceProvider`: the same address check, with no line break and no address over 254 bytes; used at every place an address is taken. `EmailRuleTest` (2). |
+| | | | *Expiry of a signed link* (GHSA-v5ch-g375-82r6): the signature is checked against the query as sent but the expiry is read from the query as parsed, so a link padded past PHP's `max_input_vars` kept its signature and lost its expiry. | `SignedLinkHasNotExpired`, before the framework's check on every clip link: a link is refused unless its expiry was parsed as a whole number that lies ahead. `SignedLinkExpiryTest` (3). nginx's own request-line limit (8 KB) already refuses the padding; this stands in for the day that limit is raised. |
+| | | | *Forwarded prefix* (GHSA-mgcq-m6gm-6rf9, and two more of the kind): a proxy passing on a client's `X-Forwarded-Prefix` could put another address in front of every link. Gate 1 is reached through nginx, which passes client headers on. | Already closed by Symfony 6.4.53, which ignores a forwarded prefix that is not a path; the dependencies were a year behind it. Pinned by `TrustedProxiesTest`. The password reset link was never built from the request: it uses `app_url`. |
+| | | | *Numeric validation with an extreme exponent*, `distinct`, `decimal`, `in`, `Rule::exists`, the two-argument `whereRelation`/`wherePivot`/`whereNot`, Sanctum, Blade, the JSON schema reader, the file rule with a colliding field, redirects to another origin, Forge and Vapor host detection. | Not used: none of these rules or methods appears in `app/`. Checked by grep on the day; the one `sometimes` rule (`UserController`) is top-level, where the advisory does not reach. |
+| | | | *SQL injection in the PostgreSQL grammar*, *mass assignment through attribute names*: both need a column name or a JSON path taken from the request. | Not used: no column name, order or path comes from a request, and no model is filled from `$request->all()` (grep on the day). |
+| laravel/serializable-closure | 1 | high | *Insecure deserialization on an empty or leaked `APP_KEY`*. | The installer makes `APP_KEY` once and never runs with it empty (`deploy/nas/lib.sh`). |
+| lcobucci/jwt | 1 | medium | *ECDSA verification throws on a correct signature with leading zero bytes*; fixed only in the major Laravel 11 takes. | Nothing to compensate: it concerns ECDSA keys, and Gate 1 signs with HS256 (`config/jwt.php`). |
+| nesbot/carbon | 4 | 3 medium, 1 low | *Quadratic time in `translateTimeString`, `CarbonInterval::createFromFormat` and `fromString`, `isoFormat` and `translatedFormat`* with a long format or duration string. | Not used: none of these methods appears in `app/` (grep on the day); Gate 1 formats dates in English only (D-13), with its own fixed formats. |
+
+Of the npm trees, the production dependencies of the agent, its renderer and the dashboard are clean (`npm audit --omit=dev`), and CI fails on anything new. What remains is in build tooling and in one runtime:
+
+| Tree | What remains | Standing |
+|---|---|---|
+| dashboard (development only) | `vite` (critical), `vitest` and `tinypool` (critical): fixed in vite 8 and vitest 5, both majors | The advisories concern the development server and the test runner, neither of which ships. The dashboard is built to static files. Recorded, not upgraded. |
+| desktop-agent (development only) | `electron-builder` 24 and its `tar` (high, critical), `vitest` 3 and `tinypool` (critical) | Build tooling and the test runner, neither of which ships. Recorded, not upgraded. |
+| desktop-agent (runtime) | `electron` 35.7.5: high, fixed in electron 45.8.2 | **The runtime does ship.** Electron 45 is ten majors away and cannot be verified without the three systems of AT-03: the owner's (D-22). Until then the agent is as safe as the network it runs on: it talks to the pinned server only (S-13) and renders no page of the internet. |
+| renderer (development only) | `vite` 5 (critical): fixed in vite 8 | As the dashboard's. |
 
 ## 8. Tests
 
@@ -214,10 +256,10 @@ Components render the seeded counts correctly; scoping hides other groups; end-t
 
 | Job | Steps |
 |---|---|
-| backend | Install dependencies → migrate an empty database → tests (PHP 8.3, PostgreSQL 15, Redis 7; ffmpeg for the media job) |
-| agent | Type-check the main process → unit tests → build the renderer |
-| web | Unit tests → build |
-| image | Build the image from the repository root → look into it (ffmpeg, PHP, the dashboard, nginx and FPM configurations) → start it once and ask for the dashboard |
+| backend | Install dependencies → **audit the server's dependencies** (`composer audit`; fails on any advisory not accepted in section 7.2) → migrate an empty database → tests (PHP 8.3, PostgreSQL 15, Redis 7; ffmpeg for the media job) |
+| agent | Type-check the main process → unit tests → build the renderer → **audit the agent's dependencies** (production dependencies of the agent and of its renderer fail; development-only advisories are warnings) |
+| web | Install dependencies → **audit the dashboard's dependencies** (production dependencies) → unit tests → build |
+| image | Build the image from the repository root → **scan it with Trivy** (CRITICAL and HIGH, unfixed ones excepted; fails the run) → look into it (ffmpeg, PHP, the dashboard, nginx and FPM configurations) → start it once and ask for the dashboard |
 | install | Needs `image`. Make the bundle and check its sums → install from scratch as root, behind the reverse proxy, with the certificate authority → HTTPS checks → the first administrator signs in → the audit records are verified and refuse a change → no migration pending → a database copy, an upgrade, a rollback with the copy put back → the installer again, which keeps what exists → `rehearse-uploads.sh`: one editor brings twenty clips in end to end (with **Run workflow**, `clips = 100`) |
 | reports | The JUnit report and the route × role report, kept with each run |
 

@@ -54,4 +54,14 @@ return [
         'reserve_mb' => 512,
     ],
 
+    /*
+     | What a request may carry. The names of everything sent, each under the
+     | names above it, may not come to more than this together
+     | (App\Http\Middleware\LimitsInputKeys): the largest body Gate 1 makes,
+     | the manifest of a broadcast round, names a few kilobytes.
+     */
+    'input' => [
+        'max_key_bytes' => 2 * 1024 * 1024,
+    ],
+
 ];

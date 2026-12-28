@@ -22,7 +22,7 @@ class PasswordResetController extends Controller
     public function forgotPassword(Request $request): JsonResponse
     {
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required|clean_email',
         ]);
 
         $email = Str::lower(trim($request->email));

@@ -60,7 +60,7 @@ class UserController extends Controller
 
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => 'required|clean_email|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:8',
             'roles' => 'required|array|min:1',
@@ -115,7 +115,7 @@ class UserController extends Controller
 
         $rules = [
             'name' => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', Rule::unique('users')->ignore($id)],
+            'email' => ['sometimes', 'clean_email', Rule::unique('users')->ignore($id)],
             'phone' => 'nullable|string|max:20',
             'is_active' => 'boolean',
         ];
@@ -522,7 +522,7 @@ class UserController extends Controller
         $request->validate([
             'users' => 'required|array|min:1|max:500',
             'users.*.name' => 'required|string|max:255',
-            'users.*.email' => 'required|email',
+            'users.*.email' => 'required|clean_email',
             'users.*.phone' => 'nullable|string|max:20',
             'role' => 'required|string|exists:roles,slug',
             'group_id' => 'nullable|exists:groups,id',

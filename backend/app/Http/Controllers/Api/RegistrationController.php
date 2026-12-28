@@ -34,7 +34,7 @@ class RegistrationController extends Controller
 
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
+            'email' => 'required|string|clean_email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'phone' => 'nullable|string|max:20',
             'registration_notes' => 'nullable|string|max:1000',
@@ -84,7 +84,7 @@ class RegistrationController extends Controller
     {
         $request->validate([
             'token' => 'required|string',
-            'email' => 'nullable|email',
+            'email' => 'nullable|clean_email',
             'name' => 'required|string|max:255',
             'password' => 'required|string|min:8|confirmed',
             'phone' => 'nullable|string|max:20',
@@ -145,7 +145,7 @@ class RegistrationController extends Controller
         }
 
         $request->validate([
-            'email' => 'required|email|unique:users,email',
+            'email' => 'required|clean_email|unique:users,email',
         ]);
 
         $role = Role::where('slug', $invitation->role_slug)->first();
@@ -214,7 +214,7 @@ class RegistrationController extends Controller
         }
 
         $request->validate([
-            'email' => 'required|email|unique:users,email',
+            'email' => 'required|clean_email|unique:users,email',
             'group_id' => 'nullable|exists:groups,id',
         ]);
 

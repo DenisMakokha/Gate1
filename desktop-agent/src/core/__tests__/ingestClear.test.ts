@@ -185,6 +185,7 @@ describe('asking whether a card may be cleared here', () => {
     expect(await (await plugged(server(times, { enabled: false }))).clearing.check(sd014, known)).toMatchObject({ ok: false, reason: 'switched-off' });
     expect(await (await plugged(server(times, { offline: true }))).clearing.check(sd014, known)).toMatchObject({ ok: false, reason: 'unreachable' });
     expect(await (await plugged(server(times, { refuse: refused(409, 'session_open') }))).clearing.check(sd014, known)).toMatchObject({ ok: false, reason: 'session-open' });
+    expect(await (await plugged(server(times, { refuse: refused(403, 'clearing_disabled') }))).clearing.check(sd014, known)).toMatchObject({ ok: false, reason: 'switched-off', message: 'Clearing cards is switched off. An administrator can switch it on.' });
     expect(await (await plugged(server(times, { refuse: refused(404, 'card_not_found') }))).clearing.check(sd014, known)).toMatchObject({ ok: false, reason: 'unknown-card' });
 
     const notReady = await plugged(server(times, { answer: { all_clear: false, blocked: [{ media_id: 'MED-B', path: B, reason: 'copy_failed' }] } }));

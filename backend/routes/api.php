@@ -80,7 +80,7 @@ Route::get('/auth/invitation/{token}', [RegistrationController::class, 'checkInv
 // A clip's file for a browser, whose video tag cannot send a bearer token. The
 // signature is the permission: it lasts ten minutes and is tied to one clip
 // and one kind of file (docs/upgrade/03-api.md, section 7).
-Route::get('/clips/{media}/file/{kind}', [ClipFileController::class, 'file'])->middleware('signed')->name('clips.file');
+Route::get('/clips/{media}/file/{kind}', [ClipFileController::class, 'file'])->middleware(['link.expiry', 'signed'])->name('clips.file');
 
 // Protected routes
 //

@@ -132,6 +132,43 @@ class TaggingTest extends ApiTestCase
             ->assertJsonPath('clips.0.revision', 2);
     }
 
+    public function test_the_person_filmed_is_in_no_log_line_and_no_notification_only_in_the_record_and_its_revisions(): void
+    {
+        $clip = $this->heldClip();
+        $lines = [];
+
+        $this->app['events']->listen(\Illuminate\Log\Events\MessageLogged::class, function ($event) use (&$lines) {
+            $lines[] = (string) $event->message.' '.json_encode($event->context);
+        });
+
+        $this->postJson("/api/agent/clips/{$clip->media_id}/tag", ['revision' => 1, 'values' => ['full_name' => 'Zawadiuniq Mwangi', 'consent_note' => 'Verbal', 'notes' => ''] + self::VALUES])
+            ->assertOk();
+
+        $secrets = ['Zawadiuniq Mwangi', 'Zawadiuniq'];
+
+        // Not in any log line written on the way (06, S-14): the listener is shown to hear, then every line is read
+        \Illuminate\Support\Facades\Log::info('the listener hears');
+
+        $this->assertContains('the listener hears []', $lines, 'the listener hears the server');
+
+        foreach (array_filter($lines, fn (string $line) => ! str_starts_with($line, 'the listener hears')) as $line) {
+            foreach ($secrets as $secret) {
+                $this->assertStringNotContainsString($secret, $line);
+            }
+        }
+
+        // Not in any note the server has sent anyone
+        foreach (\App\Models\Notification::all() as $note) {
+            foreach ($secrets as $secret) {
+                $this->assertStringNotContainsString($secret, json_encode($note->toArray()));
+            }
+        }
+
+        // In the record and its revisions, where they belong
+        $this->assertSame('Zawadiuniq Mwangi', $clip->fresh()->full_name);
+        $this->assertSame('Zawadiuniq Mwangi', $clip->fresh()->latestRevision->values_json['full_name']);
+    }
+
     public function test_an_empty_optional_field_takes_its_separator_out_of_the_name(): void
     {
         $clip = $this->heldClip();

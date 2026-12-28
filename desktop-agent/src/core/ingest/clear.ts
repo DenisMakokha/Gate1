@@ -70,7 +70,7 @@ const messages: Record<ClearRefusal['reason'], string> = {
   'other-volume': 'The card in the computer is not the volume these clips were copied from.',
 };
 
-type Asked<T> = { ok: true; answer: T } | { ok: false; reason: 'unreachable' | 'session-open' | 'unknown-card'; message: string };
+type Asked<T> = { ok: true; answer: T } | { ok: false; reason: 'unreachable' | 'switched-off' | 'session-open' | 'unknown-card'; message: string };
 
 /** Asks the server, and reads a refusal as what a person can do about it. */
 async function askServer<T>(deps: ClearingDeps, call: () => Promise<T>): Promise<Asked<T>> {
@@ -80,7 +80,8 @@ async function askServer<T>(deps: ClearingDeps, call: () => Promise<T>): Promise
     return { ok: true, answer: await call() };
   } catch (error) {
     const status = (error as { response?: { status?: number } } | null)?.response?.status;
-    const reason = status === 409 ? 'session-open' : status === 404 ? 'unknown-card' : 'unreachable';
+    // The server's switch (S-11): an administrator may switch clearing off for everyone, and the server says so
+    const reason = status === 403 ? 'switched-off' : status === 409 ? 'session-open' : status === 404 ? 'unknown-card' : 'unreachable';
 
     return { ok: false, reason, message: messages[reason] };
   }

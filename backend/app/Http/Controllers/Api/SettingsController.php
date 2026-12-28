@@ -166,7 +166,7 @@ class SettingsController extends Controller
             'smtp_username' => 'nullable|string',
             'smtp_password' => 'nullable|string',
             'smtp_encryption' => 'required|in:tls,ssl,none',
-            'smtp_from_address' => 'required|email',
+            'smtp_from_address' => 'required|clean_email',
             'smtp_from_name' => 'required|string',
         ]);
 
@@ -197,7 +197,7 @@ class SettingsController extends Controller
         }
 
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required|clean_email',
         ]);
 
         $emailService = new EmailService();

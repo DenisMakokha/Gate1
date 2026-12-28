@@ -117,6 +117,10 @@ jobs:
       - name: Validate composer.json
         run: composer validate --strict
 
+      # Every dependency advisory not accepted in composer.json's audit.ignore fails the run (06, S-20)
+      - name: Audit the server's dependencies
+        run: composer audit --no-interaction
+
       - name: Prepare environment
         run: |
           cp .env.example .env
@@ -177,6 +181,14 @@ jobs:
       # dependencies are needed to know what the kit's components take
       - name: Install the kit's dependencies
         run: npm ci --prefix ../web-dashboard
+
+      # What the agent ships with must be clean; what only builds it is reported, since its
+      # advisories are accepted until Electron and the builder give way to newer majors (06, S-20)
+      - name: Audit the agent's dependencies
+        run: |
+          npm audit --omit=dev --audit-level=low
+          npm audit --prefix renderer --omit=dev --audit-level=low
+          npm audit --audit-level=moderate || echo "::warning title=Accepted advisories::The advisories above are in what builds the agent only; see docs/upgrade/06-infrastructure-security-testing.md, S-20"
 
       - name: Type-check the main process
         run: npx tsc --noEmit -p tsconfig.json
@@ -295,6 +307,16 @@ jobs:
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # A critical or high advisory in the image's own packages, with a fix there, fails the run (06, S-20)
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: gate1-app:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
 
       - name: The image has what the server needs
         run: |
@@ -554,6 +576,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # What the dashboard is built from must be clean; its advisories are the browser's (06, S-20)
+      - name: Audit the dashboard's dependencies
+        run: npm audit --omit=dev --audit-level=low
 
       - name: Run unit tests
         run: npm test

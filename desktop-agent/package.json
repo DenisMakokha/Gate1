@@ -39,8 +39,7 @@
   "dependencies": {
     "axios": "^1.6.2",
     "chokidar": "^3.6.0",
-    "electron-store": "^8.1.0",
-    "uuid": "^9.0.1"
+    "electron-store": "^8.1.0"
   },
   "build": {
     "appId": "com.neliumsystems.gate1.agent.v2",
