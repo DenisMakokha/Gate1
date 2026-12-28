@@ -71,6 +71,31 @@ class UploadProtocolTest extends ApiTestCase
         parent::tearDown();
     }
 
+    public function test_a_clip_kept_without_a_name_is_stored_under_the_meetings_untagged_folder_by_its_camera_name(): void
+    {
+        $content = 'KEPT-' . str_repeat('k', self::CHUNK - 4) . 'THE-END';
+        // No name was ever given: what the camera called the file is all there is
+        $clip = $this->clip($content, ['tag_status' => Media::TAG_UNTAGGED, 'tagged_at' => null, 'display_filename' => null, 'filename' => 'FILE0001.MP4', 'original_filename' => 'FILE0001.MP4']);
+
+        $this->uploadFully($clip, $content)
+            ->assertOk()
+            ->assertJsonPath('storage_state', 'stored')
+            ->assertJsonPath('storage_path', '2027-01-NAIROBI/untagged/FILE0001.mp4');
+
+        $this->assertSame($content, file_get_contents($this->root . '/masters/2027-01-NAIROBI/untagged/FILE0001.mp4'));
+
+        // Every card has a FILE0001: a second one is kept beside the first, never over it
+        $twin = $this->clip(strrev($content), ['tag_status' => Media::TAG_UNTAGGED, 'tagged_at' => null, 'display_filename' => null, 'filename' => 'FILE0001.MP4', 'original_filename' => 'FILE0001.MP4']);
+
+        $this->uploadFully($twin, strrev($content))->assertOk()->assertJsonPath('storage_path', '2027-01-NAIROBI/untagged/FILE0001--2.mp4');
+        $this->assertSame($content, file_get_contents($this->root . '/masters/2027-01-NAIROBI/untagged/FILE0001.mp4'), 'the first is as it was');
+
+        // A clip that is neither named nor kept is still refused
+        $pending = $this->clip('PENDING', ['tag_status' => Media::TAG_PENDING, 'tagged_at' => null, 'display_filename' => null]);
+
+        $this->initiate($pending, hash('sha256', 'PENDING'))->assertStatus(409)->assertJsonPath('error', 'clip_not_tagged');
+    }
+
     public function test_a_clip_arrives_in_chunks_and_is_stored_under_its_final_name(): void
     {
         $content = 'FIRST-' . str_repeat('a', self::CHUNK - 10) . 'THE-END';

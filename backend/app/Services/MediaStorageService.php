@@ -90,6 +90,19 @@ class MediaStorageService
     }
 
     /**
+     * Where a clip kept without a name is stored (05, section 6): under the meeting's own
+     * `untagged` folder, by the name the camera gave the file. The same free-name rule
+     * applies, since every card has a FILE0001.
+     */
+    public function untaggedPath(Event $event, string $filename, string $fallbackStem, string $originalName = ''): string
+    {
+        return $this->mastersPath()
+            . '/' . $this->folderName($event->code, 'event-' . $event->id)
+            . '/untagged'
+            . '/' . $this->fileName($filename, $fallbackStem, $originalName);
+    }
+
+    /**
      * A path inside the masters folder, as it is kept with a clip: the path without the
      * masters folder in front of it.
      */

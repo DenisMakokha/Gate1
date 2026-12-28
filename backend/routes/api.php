@@ -308,6 +308,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
     Route::middleware('role:admin')->prefix('closeout')->group(function () {
         Route::post('/signoffs/{signoff}/exempt', [CloseoutController::class, 'exempt']);
+        Route::post('/upload-untagged', [CloseoutController::class, 'uploadUntagged']);
+        Route::post('/untagged-allowed', [CloseoutController::class, 'allowUntagged']);
         Route::post('/finish', [CloseoutController::class, 'finish']);
     });
 

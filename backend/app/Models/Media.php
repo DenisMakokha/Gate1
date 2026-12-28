@@ -25,6 +25,8 @@ class Media extends Model
     public const TAG_PENDING = 'pending';
     public const TAG_TAGGED = 'tagged';
     public const TAG_DISCARDED = 'discarded';
+    /** Kept without a name by an administrator's decision (05, section 6): queued as it is, never named, never shown to Broadcast */
+    public const TAG_UNTAGGED = 'untagged';
 
     public const STORAGE_NOT_QUEUED = 'not_queued';
     public const STORAGE_QUEUED = 'queued';
@@ -54,6 +56,9 @@ class Media extends Model
         'cleared_from_card_at',
         'tag_status',
         'tagged_at',
+        'untagged_reason',
+        'untagged_by',
+        'untagged_at',
         'discarded_at',
         'renamed_at',
         'discard_reason',
@@ -116,6 +121,7 @@ class Media extends Model
         'cleared_from_card_at' => 'datetime',
         'tagged_at' => 'datetime',
         'discarded_at' => 'datetime',
+        'untagged_at' => 'datetime',
         'renamed_at' => 'datetime',
         'storage_verified_at' => 'datetime',
         'storage_failed_at' => 'datetime',
@@ -155,6 +161,12 @@ class Media extends Model
     public function event()
     {
         return $this->belongsTo(Event::class);
+    }
+
+    /** Who decided this clip is kept without a name. */
+    public function untaggedBy()
+    {
+        return $this->belongsTo(User::class, 'untagged_by');
     }
 
     public function editor()

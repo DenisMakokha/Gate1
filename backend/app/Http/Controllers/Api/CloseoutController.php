@@ -51,6 +51,20 @@ class CloseoutController extends Controller
         return $this->answer($this->closeout->exempt($request->user(), MeetingSignoff::whereKey($signoff)->firstOrFail(), $data['reason']));
     }
 
+    public function uploadUntagged(Request $request): JsonResponse
+    {
+        $data = $request->validate(['event_id' => 'nullable|integer', 'media_ids' => 'required|array|min:1|max:500', 'media_ids.*' => 'string|max:64', 'reason' => 'required|string|max:1000']);
+
+        return $this->answer($this->closeout->uploadUntagged($request->user(), $this->meeting($data), $data['media_ids'], $data['reason']));
+    }
+
+    public function allowUntagged(Request $request): JsonResponse
+    {
+        $data = $request->validate(['event_id' => 'nullable|integer', 'allowed' => 'required|boolean']);
+
+        return $this->answer($this->closeout->allowUntagged($request->user(), $this->meeting($data), (bool) $data['allowed']));
+    }
+
     public function finish(Request $request): JsonResponse
     {
         $data = $request->validate(['event_id' => 'nullable|integer']);

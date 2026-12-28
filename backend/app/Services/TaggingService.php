@@ -64,6 +64,11 @@ class TaggingService
             return $this->refuse(409, 'clip_not_copied', 'This clip has no verified copy on a computer yet.');
         }
 
+        // Kept without a name by an administrator: it is on its way as it is, and is not named any more
+        if ($clip->tag_status === Media::TAG_UNTAGGED) {
+            return $this->refuse(409, 'clip_untagged', 'This clip is kept without a name by an administrator\'s decision; it can no longer be named from an editor\'s computer.');
+        }
+
         if (!is_numeric($asked['revision'] ?? null) || (int) $asked['revision'] !== (int) $clip->revision) {
             return $this->conflict($clip);
         }
@@ -351,7 +356,7 @@ class TaggingService
             return 'failed';
         }
 
-        return [Media::TAG_PENDING => 'undecided', Media::TAG_TAGGED => 'tagged', Media::TAG_DISCARDED => 'discarded'][$clip->tag_status] ?? 'undecided';
+        return [Media::TAG_PENDING => 'undecided', Media::TAG_TAGGED => 'tagged', Media::TAG_DISCARDED => 'discarded', Media::TAG_UNTAGGED => 'untagged'][$clip->tag_status] ?? 'undecided';
     }
 
     /** What the clip holds now, for a save that came with a revision it no longer has. */

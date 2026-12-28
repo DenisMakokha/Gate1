@@ -46,8 +46,10 @@ class CloseoutService
         $groupNames = $groupIds === [] ? [] : DB::table('groups')->whereIn('id', $groupIds)->pluck('name', 'id')->all();
         $isAdmin = $viewer->isAdmin();
         $maySign = $isAdmin || $viewer->isTeamLead() || $viewer->isGroupLeader();
+        $untagged = $this->untaggedByEditor($meeting, $editorIds);
+        $closed = $meeting->closeout_state === Event::CLOSEOUT_CLOSED;
 
-        $editors = array_map(function (array $row) use ($signoffs, $groupNames, $meeting, $now, $isAdmin, $maySign) {
+        $editors = array_map(function (array $row) use ($signoffs, $groupNames, $meeting, $now, $isAdmin, $maySign, $untagged, $closed) {
             $counts = $row['counts'];
             $syncPending = $counts['sync_queued'] + $counts['syncing'];
             $signoff = $signoffs->get($row['user_id']);
@@ -71,8 +73,11 @@ class CloseoutService
                 'discarded' => $counts['discarded'],
                 'on_nas' => $counts['on_nas'],
                 'signoff' => $signoff ? $this->describe($signoff, $meeting, $now) : null,
+                'untagged' => $untagged[$row['user_id']] ?? ['count' => 0, 'stored' => 0, 'pending' => 0],
                 'may_sign' => $maySign && $state === MeetingSignoff::READY,
                 'may_exempt' => $isAdmin && in_array($state, [MeetingSignoff::OPEN, MeetingSignoff::READY], true),
+                // Clips still to name that an administrator may keep as they are instead (05, section 6)
+                'may_untag' => $isAdmin && ! $closed && $meeting->upload_untagged_allowed && $counts['undecided'] > 0,
             ];
         }, $rows);
 
@@ -101,7 +106,8 @@ class CloseoutService
                     'exempt' => $all->where('state', MeetingSignoff::EXEMPT)->count(),
                     'undecided' => array_sum(array_column($editors, 'undecided')),
                     'sync_pending' => array_sum(array_column($editors, 'sync_pending')),
-                    'uploaded_untagged' => (int) $all->sum('uploaded_untagged_count'),
+                    // Counted from the clips, so it is right before the close-out starts as well
+                    'uploaded_untagged' => array_sum(array_map(fn (array $row) => $row['untagged']['count'], $editors)),
                 ],
                 'editors' => $editors,
                 'may_start' => ($isAdmin || $viewer->isTeamLead()) && $meeting->closeout_state === Event::CLOSEOUT_NOT_STARTED,
@@ -176,6 +182,8 @@ class CloseoutService
                 $became++;
             }
         }
+
+        $this->countUntagged($meeting);
 
         // Open while nothing is resolved, in progress once some are, ready when none is open any more
         $meeting->refresh();
@@ -254,6 +262,12 @@ class CloseoutService
             return $this->refuse(409, 'meeting_closed', 'This meeting is closed.');
         }
 
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            return $this->refuse(422, 'reason_required', 'Say why these clips do not need a name.');
+        }
+
         if ($signoff->state === MeetingSignoff::SIGNED_OFF) {
             return $this->refuse(409, 'signoff_signed', 'This editor is already signed off.');
         }
@@ -302,9 +316,10 @@ class CloseoutService
         $ids = $this->editorsWithClips($meeting);
         $rows = $ids === [] ? [] : $this->oversight->editorRowsFor($meeting, $ids);
         $signoffs = MeetingSignoff::where('event_id', $meeting->id)->get()->keyBy('editor_id');
+        $untagged = $this->untaggedByEditor($meeting, $ids);
         $cards = $ids === [] ? collect() : DB::table('media')->where('event_id', $meeting->id)->whereIn('editor_id', $ids)->whereNotNull('sd_card_id')->distinct()->select('editor_id', 'sd_card_id')->get()->groupBy('editor_id');
 
-        return array_map(function (array $row) use ($signoffs, $cards) {
+        return array_map(function (array $row) use ($signoffs, $cards, $untagged) {
             $c = $row['counts'];
             $signoff = $signoffs->get($row['user_id']);
 
@@ -315,7 +330,7 @@ class CloseoutService
                 'loaded' => $c['loaded'],
                 'renamed' => $c['renamed'],
                 'discarded' => $c['discarded'],
-                'uploaded_untagged' => $signoff ? (int) $signoff->uploaded_untagged_count : 0,
+                'uploaded_untagged' => $untagged[$row['user_id']]['stored'] ?? 0,
                 'on_nas' => $c['on_nas'],
                 'failed' => $c['copy_failed'] + $c['sync_failed'],
                 'undecided_at_close' => $c['undecided'],
@@ -325,6 +340,119 @@ class CloseoutService
                 'exempt_reason' => $signoff?->exempt_reason,
             ];
         }, $rows);
+    }
+
+    /**
+     * Keep clips without a name (05, section 6): an administrator's decision, never automatic, with
+     * a reason kept on every clip. Each clip is queued as it is for the editor's sync; what cannot
+     * be is named in `refused`, with why.
+     *
+     * @return array{status: int, body: array}
+     */
+    public function uploadUntagged(User $actor, Event $meeting, array $mediaIds, string $reason): array
+    {
+        if (! $meeting->upload_untagged_allowed) {
+            return $this->refuse(403, 'untagged_upload_disabled', 'Keeping clips without a name is not allowed for this meeting.');
+        }
+
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            return $this->refuse(422, 'reason_required', 'Say why the clips are kept without a name.');
+        }
+
+        if ($meeting->closeout_state === Event::CLOSEOUT_CLOSED) {
+            return $this->refuse(409, 'meeting_closed', 'This meeting is closed.');
+        }
+
+        $queued = [];
+        $refused = [];
+
+        foreach (array_values(array_unique(array_filter(array_map('strval', $mediaIds), fn ($id) => $id !== ''))) as $mediaId) {
+            $clip = Media::where('media_id', $mediaId)->first();
+            $why = match (true) {
+                $clip === null || (int) $clip->event_id !== (int) $meeting->id => 'not_in_meeting',
+                $clip->tag_status === Media::TAG_UNTAGGED => 'already_untagged',
+                $clip->tag_status !== Media::TAG_PENDING => 'decided',
+                $clip->ingest_state !== Media::INGEST_LOCAL_VERIFIED => 'no_copy',
+                in_array($clip->storage_state, [Media::STORAGE_STORED, Media::STORAGE_QUEUED, Media::STORAGE_UPLOADING], true) => 'already_going',
+                default => null,
+            };
+
+            if ($why !== null) {
+                $refused[] = ['media_id' => $mediaId, 'reason' => $why];
+
+                continue;
+            }
+
+            $before = ['tag_status' => $clip->tag_status, 'storage_state' => $clip->storage_state];
+
+            $clip->forceFill([
+                'tag_status' => Media::TAG_UNTAGGED,
+                'storage_state' => Media::STORAGE_QUEUED,
+                'upload_queued_at' => now(),
+                'untagged_reason' => $reason,
+                'untagged_by' => $actor->id,
+                'untagged_at' => now(),
+            ])->save();
+
+            // One row per clip: the record that this clip was kept, why, and by whom
+            AuditLog::log('media.upload_untagged', $actor, 'Media', $clip->id, $before, [
+                'event_id' => $meeting->id, 'editor_id' => $clip->editor_id, 'clip_tag' => $clip->clip_tag, 'reason' => $reason,
+            ]);
+            $queued[] = $clip->media_id;
+        }
+
+        $this->refresh($meeting);
+        $answer = $this->board($actor, ['event_id' => $meeting->id]);
+        $answer['body'] += ['queued' => $queued, 'refused' => $refused];
+
+        return $answer;
+    }
+
+    /** Whether clips may be kept without a name for this meeting at all: an administrator's setting, kept with the meeting and audited. @return array{status: int, body: array} */
+    public function allowUntagged(User $actor, Event $meeting, bool $allowed): array
+    {
+        if ((bool) $meeting->upload_untagged_allowed !== $allowed) {
+            $meeting->forceFill(['upload_untagged_allowed' => $allowed])->save();
+
+            AuditLog::log('meeting.untagged_allowed', $actor, 'Event', $meeting->id, ['allowed' => ! $allowed], ['allowed' => $allowed]);
+        }
+
+        return $this->board($actor, ['event_id' => $meeting->id]);
+    }
+
+    /** The clips kept without a name, per editor: how many, and how many have reached the server. @return array<int, array{count: int, stored: int, pending: int}> */
+    private function untaggedByEditor(Event $meeting, array $editorIds): array
+    {
+        if ($editorIds === []) {
+            return [];
+        }
+
+        $rows = Media::where('event_id', $meeting->id)->whereIn('editor_id', $editorIds)->where('tag_status', Media::TAG_UNTAGGED)
+            ->selectRaw('editor_id, count(*) AS n, count(*) FILTER (WHERE storage_state = ?) AS stored', [Media::STORAGE_STORED])
+            ->groupBy('editor_id')->get();
+        $out = [];
+
+        foreach ($rows as $row) {
+            $out[(int) $row->editor_id] = ['count' => (int) $row->n, 'stored' => (int) $row->stored, 'pending' => (int) $row->n - (int) $row->stored];
+        }
+
+        return $out;
+    }
+
+    /** The sign-offs carry how many of the editor's clips were kept without a name, as 02 says. */
+    private function countUntagged(Event $meeting): void
+    {
+        $untagged = $this->untaggedByEditor($meeting, $this->editorsWithClips($meeting));
+
+        foreach (MeetingSignoff::where('event_id', $meeting->id)->get() as $row) {
+            $count = $untagged[(int) $row->editor_id]['count'] ?? 0;
+
+            if ((int) $row->uploaded_untagged_count !== $count) {
+                $row->forceFill(['uploaded_untagged_count' => $count])->save();
+            }
+        }
     }
 
     /** The board as CSV, for the record kept with the meeting. */
@@ -371,6 +499,7 @@ class CloseoutService
             'minutes_since_start' => $meeting->closeout_started_at ? (int) $now->diffInMinutes($meeting->closeout_started_at) : null,
             'open_signoffs' => $open,
             'block_close' => $blockClose,
+            'untagged_allowed' => (bool) $meeting->upload_untagged_allowed,
             'may_close' => $isAdmin && in_array($meeting->closeout_state, self::LIVE, true) && ($open === 0 || ! $blockClose),
         ];
     }

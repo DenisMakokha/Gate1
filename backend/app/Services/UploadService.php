@@ -60,7 +60,8 @@ class UploadService
             return $this->refuse(409, 'clip_discarded', 'A discarded clip is not uploaded.');
         }
 
-        if ($clip->isLegacy() || $clip->tag_status !== Media::TAG_TAGGED) {
+        // A renamed clip, or one an administrator kept without a name (05, section 6)
+        if ($clip->isLegacy() || ! in_array($clip->tag_status, [Media::TAG_TAGGED, Media::TAG_UNTAGGED], true)) {
             return $this->refuse(409, 'clip_not_tagged', 'Only a renamed clip is uploaded.');
         }
 
@@ -655,6 +656,13 @@ class UploadService
     private function freeMasterPath(Media $clip): string
     {
         $event = $clip->event ?? throw new RuntimeException("Clip {$clip->media_id} has no meeting.");
+
+        // A clip kept without a name goes under the meeting's untagged folder by the camera's own name for the file
+        if ($clip->tag_status === Media::TAG_UNTAGGED) {
+            $original = (string) ($clip->original_filename !== null && $clip->original_filename !== '' ? $clip->original_filename : $clip->filename);
+
+            return $this->storage->freeName(dirname($this->storage->untaggedPath($event, $original, (string) $clip->clip_tag, $original)), basename($this->storage->untaggedPath($event, $original, (string) $clip->clip_tag, $original)));
+        }
 
         $name = (string) ($clip->display_filename !== null && $clip->display_filename !== '' ? $clip->display_filename : $clip->filename);
 
