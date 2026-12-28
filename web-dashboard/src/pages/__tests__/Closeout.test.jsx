@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AuthProvider } from '../../context/AuthContext';
-import { ToastProvider } from '../../ui';
+import { ToastProvider, absoluteTime } from '../../ui';
 import { api } from '../../services/api';
 import { problemsOf, rowsOfGroup, stepOf } from '../../services/closeout';
 import Closeout from '../closeout/Closeout';
@@ -280,7 +280,8 @@ describe('the Close-out page', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(mine.get('/closeout/finish')[0].body).toEqual({ event_id: 7 });
-    expect(await screen.findByText(/Closed on/)).toHaveTextContent(/^Closed on \d{1,2} Dec 2026, 14:30 by Administrator\.$/);
+    // The moment is written in the viewer's own time, as the kit writes every moment (CI runs in UTC, this machine does not)
+    expect(await screen.findByText(/Closed on/)).toHaveTextContent(`Closed on ${absoluteTime('2026-12-28T11:30:00.000000Z')} by Administrator.`);
     expect(within(screen.getByRole('list', { name: 'The five steps of the close-out' })).getByText('Closed').closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.queryByRole('button', { name: 'Close the meeting' })).not.toBeInTheDocument();
     expect(await toastWith('Nairobi 2027 is closed.')).toBeInTheDocument();
