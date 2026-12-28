@@ -94,7 +94,15 @@ class BroadcastService
         $total = (clone $query)->count();
         $perPage = min(100, max(1, (int) ($q['per_page'] ?? 50)));
         $page = max(1, (int) ($q['page'] ?? 1));
-        $clips = $query->with('event')->orderByDesc('broadcast_flagged')->orderByDesc('created_at')->forPage($page, $perPage)->get();
+        // Flagged first, latest flagged first as the queue has them (a created time is kept to the second and so ties),
+        // then the newest; the id settles whatever is still equal, so a page never repeats or loses a clip
+        $clips = $query->with('event')
+            ->orderByDesc('broadcast_flagged')
+            ->orderByRaw('flagged_at DESC NULLS LAST')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get();
 
         return [
             'status' => 200,
@@ -117,7 +125,7 @@ class BroadcastService
         }
 
         $fields = $this->visibleFields();
-        $clips = $this->library($meeting)->with('event')->where('broadcast_flagged', true)->orderByDesc('flagged_at')->get();
+        $clips = $this->library($meeting)->with('event')->where('broadcast_flagged', true)->orderByDesc('flagged_at')->orderByDesc('id')->get();
 
         return [
             'status' => 200,

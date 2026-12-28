@@ -146,7 +146,12 @@ class BroadcastTest extends ApiTestCase
         $this->assertSame(1, $this->searchAs($desk, ['age_min' => 40])['total']);
         $this->assertSame(0, $this->searchAs($desk, ['date_from' => now()->addDay()->toDateString()])['total']);
         $this->assertSame(2, $this->searchAs($desk, ['date_from' => now()->toDateString()])['total']);
-        $this->assertCount(1, $this->searchAs($desk, ['per_page' => 1, 'page' => 2])['clips']);
+        // Two clips with the very same created time (the database keeps it to the second): the newest made first,
+        // and one to a page, so a page never repeats or loses one
+        Media::whereKey([$older->id, $grace->id])->update(['created_at' => now()->subMinute()->startOfSecond()]);
+
+        $this->assertSame([$grace->media_id], array_column($this->searchAs($desk, ['per_page' => 1])['clips'], 'media_id'));
+        $this->assertSame([$older->media_id], array_column($this->searchAs($desk, ['per_page' => 1, 'page' => 2])['clips'], 'media_id'));
         $this->assertSame(2, $this->searchAs($desk, ['per_page' => 1])['pages']);
 
         // A field Broadcast may not see cannot be searched
@@ -190,6 +195,23 @@ class BroadcastTest extends ApiTestCase
         $this->assertSame([$second->media_id, $first->media_id], array_column($this->searchAs($this->person('broadcast', 'Desk'), ['flagged' => '1'])['clips'], 'media_id'));
         $this->assertSame(1, $this->searchAs($this->person('broadcast', 'Desk'), ['flagged' => '0'])['total']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'media.flagged', 'target_id' => $first->id, 'user_id' => $leader->id]);
+    }
+
+    public function test_two_clips_flagged_in_the_same_second_keep_a_fixed_order(): void
+    {
+        $early = $this->libraryClip($this->jane, ['clip_tag' => 'C0021']);
+        $late = $this->libraryClip($this->jane, ['clip_tag' => 'C0022']);
+
+        $this->actingAs($this->person('group-leader', 'Leader'), 'api');
+        $this->postJson('/api/clips/'.$early->media_id.'/flag')->assertStatus(200);
+        $this->postJson('/api/clips/'.$late->media_id.'/flag')->assertStatus(200);
+
+        $desk = $this->person('broadcast', 'Desk');
+
+        $this->assertSame([$late->media_id, $early->media_id], array_column($this->searchAs($desk, ['flagged' => '1'])['clips'], 'media_id'));
+        $queue = $this->actingAs($desk, 'api')->getJson('/api/broadcast/flagged')->json();
+
+        $this->assertSame([$late->media_id, $early->media_id], array_column($queue['clips'], 'media_id'));
     }
 
     public function test_any_of_the_staff_may_flag_and_unflag_broadcast_may_not_and_the_library_is_the_limit(): void
