@@ -340,3 +340,20 @@ Borrowed in shape from the reference UAT checklist, rewritten for this architect
 | Close-out | Meeting ends with two editors unfinished; leader signs off one, admin exempts the other |
 | Broadcast | Find flagged clips of one region, preview, download with checksums |
 | Recovery | NAS restarted during all of the above; work continues and catches up |
+
+The scenarios of the work packages built since (Phases 2 to 6), for the same sheet. Each names who does it, what they should see, and what is written down as evidence.
+
+| Area | Scenario | Who | Evidence |
+|---|---|---|---|
+| Trust | A new editor installs the app; it shows a fingerprint; it is compared with the welcome page's, letter by letter, and only then is anything sent | An editor, a group leader | Screen recording; the two fingerprints written side by side |
+| The second copy | The backup team registers two disks, brings them round at the set times; at each desk the app asks for the disk to be marked, copies the round's clips, reads them back; the report says what is on a disk and what is not | Backup lead, two editors | The report before and after each round; the per-editor lines |
+| A lost disk | One disk is marked lost: its copies count for nothing, its editors are given another; found and plugged in, it is read back and counts again | Backup lead | The page's words at each step |
+| The clearing switch | An administrator switches clearing off on Data protection; an editor's app is refused and says an administrator did it; on again, the card clears when every clip is safe | An administrator, an editor | The audit rows; the app's words |
+| Close-out | Two editors unfinished: a leader signs off one group; an administrator exempts one editor with a reason; the close is refused while a reason stands and says which; then it closes | Coordinator, a group leader, an administrator | The close-out board at each step; the download of the record |
+| Local cleanup | After the close, the plan for a computer is read; a clip on the server and on a disk goes to *Gate 1 Trash* and is purged after the set days; a clip not on a disk stays; a hold keeps everything until released | An administrator, an editor | The board per meeting and per computer; the trash folder's contents |
+| Removal | One administrator asks for a clip by tag with a reason; the same administrator tries to approve and is refused; a second approves; the clip is gone from every list and its copies on the computer go at once; its copy on a disk is erased when the disk is next plugged in | Two administrators, the backup team | The request's page at each step; the audit rows |
+| Retention | The report lists a closed meeting; an administrator changes the days and the list follows; archiving is refused with every reason until none stands; then it is marked, and the backup team sees it on their tab | An administrator, the backup team | The report at each step; the notification of the clock |
+| Broadcast | A clip with consent *no* is not found by broadcast; one flagged by staff is listed first; the download comes with a manifest and checksums, and a row is written for each | A person of broadcast, QA | The manifest; the `download_events` rows |
+| A nudge | A leader nudges an editor from the board; the editor's Today says *a nudge from your leader* and names the clips | A group leader, an editor | Screen recordings of both |
+
+**AT-20 is signed by the editors and the group leaders who did these**, on test recordings, with the sheet naming the date, the build and the server. None of these has been run on site: they wait for the server (1.7) and for the editors (7.4).
