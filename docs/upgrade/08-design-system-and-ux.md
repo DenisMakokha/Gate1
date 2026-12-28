@@ -224,7 +224,7 @@ shown.
 | **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Backup for the backup team, My day for an editor | All |
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
-| **Storage** | Backup, Data protection (the local cleanup, the removal requests, the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead |
+| **Storage** | Backup, Data protection (the local cleanup, the removal requests, the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead, and its tab *Retention* for the backup lead and backup too, since the masters leave the server by their hands |
 | **People** | Users, Groups, Shifts, Approvals | Those who manage them |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 

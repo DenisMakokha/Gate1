@@ -438,8 +438,11 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
     // The retention report (07, 6.6): what each closed meeting holds and whether it may be
     // archived; the days are an administrator's, and so is archiving a meeting as a record.
-    Route::middleware('role:admin,team-lead')->prefix('retention')->group(function () {
-        Route::get('/board', [RetentionController::class, 'board']);
+    Route::prefix('retention')->group(function () {
+        // The report is the backup team's too, since the masters leave the server by their hands
+        Route::middleware('role:admin,team-lead,backup-lead,backup')->group(function () {
+            Route::get('/board', [RetentionController::class, 'board']);
+        });
 
         Route::middleware('role:admin')->group(function () {
             Route::put('/policy', [RetentionController::class, 'savePolicy']);

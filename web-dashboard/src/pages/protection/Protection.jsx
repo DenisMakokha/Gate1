@@ -12,6 +12,9 @@ import Retention from './Retention';
 
 const TABS = ['cleanup', 'removals', 'retention'];
 
+/** The tabs a person may open: the report of what may be archived is the backup team's too, the masters leaving the server by their hands (03, section 8) */
+const tabsFor = (user) => TABS.filter((key) => key === 'retention' || user?.roles?.some((role) => role === 'admin' || role === 'team-lead'));
+
 const say = words(protectionWords);
 
 /**
@@ -28,7 +31,9 @@ export default function Protection() {
   const decide = mayDecide(user);
 
   const [search, setSearch] = useSearchParams();
-  const tab = TABS.includes(search.get('tab')) ? search.get('tab') : 'cleanup';
+  const tabs = tabsFor(user);
+  const tab = tabs.includes(search.get('tab')) ? search.get('tab') : tabs[0];
+  const mayReadCleanup = tabs.includes('cleanup');
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -45,7 +50,7 @@ export default function Protection() {
   const reading = useRef(false);
 
   const read = useCallback(async ({ quiet = false } = {}) => {
-    if (reading.current) return;
+    if (!mayReadCleanup || reading.current) return;
 
     reading.current = true;
 
@@ -62,7 +67,7 @@ export default function Protection() {
       reading.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [mayReadCleanup]);
 
   useEffect(() => {
     void read();
@@ -161,13 +166,15 @@ export default function Protection() {
         </div>
       </header>
 
-      <Tabs
-        id="protection"
-        tabs={TABS.map((key) => ({ key, label: say(`tabs.${key}`) }))}
-        value={tab}
-        aria-label={say('tabs.label')}
-        onChange={(key) => setSearch(key === 'cleanup' ? {} : { tab: key }, { replace: true })}
-      />
+      {tabs.length > 1 && (
+        <Tabs
+          id="protection"
+          tabs={tabs.map((key) => ({ key, label: say(`tabs.${key}`) }))}
+          value={tab}
+          aria-label={say('tabs.label')}
+          onChange={(key) => setSearch(key === 'cleanup' ? {} : { tab: key }, { replace: true })}
+        />
+      )}
 
       {tab === 'removals' && (
         <div id="protection-removals-panel" role="tabpanel" aria-labelledby="protection-removals">

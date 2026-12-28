@@ -214,6 +214,20 @@ describe('Data protection, the retention report', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it('the backup team reads the report and nothing else: one tab, no days to change, no archiving, and the cleanup board is never asked for', async () => {
+    const { asked } = retentionServer({ who: 'backup-lead' });
+    renderAt('');
+
+    await screen.findByRole('table', { name: 'Every closed meeting, what may be archived first' });
+
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.getByText('Only an administrator changes this.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Days after closing')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(asked.some((call) => call.url.startsWith('/cleanup'))).toBe(false);
+    expect(asked.some((call) => call.url.startsWith('/removal-requests'))).toBe(false);
+  });
+
   it('with no closed meeting, the way is said; a report that cannot be read is said with the way to try again', async () => {
     retentionServer({ board: { policy: { archive_after_days: 30 }, meetings: [], totals: { meetings: 0, archived: 0, may_archive: 0, may_archive_bytes: 0, bytes: 0, on_computers: 0, not_on_disks: 0 }, updated_at: AT } });
     renderAt('?tab=retention');

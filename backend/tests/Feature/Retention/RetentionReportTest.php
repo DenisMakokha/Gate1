@@ -227,6 +227,16 @@ class RetentionReportTest extends ApiTestCase
         $this->assertSame(1, $this->board()['totals']['archived']);
     }
 
+    public function test_the_backup_team_reads_the_report_and_changes_nothing_of_it(): void
+    {
+        $ready = $this->closed('KISUMU', 40);
+
+        $this->actingAsRole('backup-lead');
+        $this->getJson('/api/retention/board')->assertOk()->assertJsonCount(1, 'meetings');
+        $this->putJson('/api/retention/policy', ['archive_after_days' => 45])->assertStatus(403);
+        $this->postJson("/api/retention/meetings/{$ready->id}/archive")->assertStatus(403);
+    }
+
     public function test_the_clock_says_once_when_a_meeting_may_be_archived_to_those_who_decide_and_whose_hands_do_it(): void
     {
         $ready = $this->closed('KISUMU', 40);

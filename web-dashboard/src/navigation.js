@@ -91,7 +91,7 @@ export const navigation = [
       { name: 'Backup', path: '/backup', icon: HardDrive, roles: storage, page: Backup },
       { name: 'Storage forecast', path: '/storage-forecast', icon: TrendingUp, roles: storage, page: StorageForecast },
       // What happens to the footage once a meeting closes: the local cleanup, removal requests, retention (07, 6.4 to 6.6)
-      { name: 'Data protection', path: '/data-protection', icon: Shield, roles: ['admin', 'team-lead'], page: DataProtection },
+      { name: 'Data protection', path: '/data-protection', icon: Shield, roles: ['admin', 'team-lead', 'backup-lead', 'backup'], page: DataProtection },
     ],
   },
   {
