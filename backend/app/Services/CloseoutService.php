@@ -22,7 +22,7 @@ class CloseoutService
     /** The states in which a meeting's sign-offs are still being watched */
     private const LIVE = [Event::CLOSEOUT_OPEN, Event::CLOSEOUT_IN_PROGRESS, Event::CLOSEOUT_READY];
 
-    public function __construct(private readonly OversightService $oversight)
+    public function __construct(private readonly OversightService $oversight, private readonly BackupService $backups)
     {
     }
 
@@ -48,8 +48,10 @@ class CloseoutService
         $maySign = $isAdmin || $viewer->isTeamLead() || $viewer->isGroupLeader();
         $untagged = $this->untaggedByEditor($meeting, $editorIds);
         $closed = $meeting->closeout_state === Event::CLOSEOUT_CLOSED;
+        // The second copy (07, 6.3): what is on a disk, counted by the backup service, said on each row and in the record
+        $backup = $this->backups->coverageByEditor($meeting);
 
-        $editors = array_map(function (array $row) use ($signoffs, $groupNames, $meeting, $now, $isAdmin, $maySign, $untagged, $closed) {
+        $editors = array_map(function (array $row) use ($signoffs, $groupNames, $meeting, $now, $isAdmin, $maySign, $untagged, $closed, $backup) {
             $counts = $row['counts'];
             $syncPending = $counts['sync_queued'] + $counts['syncing'];
             $signoff = $signoffs->get($row['user_id']);
@@ -72,6 +74,7 @@ class CloseoutService
                 'renamed' => $counts['renamed'],
                 'discarded' => $counts['discarded'],
                 'on_nas' => $counts['on_nas'],
+                'backup' => $backup[$row['user_id']] ?? ['clips' => 0, 'on_disk' => 0, 'percent' => 0],
                 'signoff' => $signoff ? $this->describe($signoff, $meeting, $now) : null,
                 'untagged' => $untagged[$row['user_id']] ?? ['count' => 0, 'stored' => 0, 'pending' => 0],
                 'may_sign' => $maySign && $state === MeetingSignoff::READY,
@@ -108,6 +111,9 @@ class CloseoutService
                     'sync_pending' => array_sum(array_column($editors, 'sync_pending')),
                     // Counted from the clips, so it is right before the close-out starts as well
                     'uploaded_untagged' => array_sum(array_map(fn (array $row) => $row['untagged']['count'], $editors)),
+                    'backup_on_disk' => $onDisk = array_sum(array_map(fn (array $row) => $row['backup']['on_disk'], $editors)),
+                    'backup_clips' => $backupClips = array_sum(array_map(fn (array $row) => $row['backup']['clips'], $editors)),
+                    'backup_percent' => BackupService::percent($onDisk, $backupClips),
                 ],
                 'editors' => $editors,
                 'may_start' => ($isAdmin || $viewer->isTeamLead()) && $meeting->closeout_state === Event::CLOSEOUT_NOT_STARTED,
@@ -310,7 +316,7 @@ class CloseoutService
         return $this->board($actor, ['event_id' => $meeting->id]);
     }
 
-    /** The per-editor summary of a meeting, as it is kept with the close and exported: cards, loaded, renamed, discarded, uploaded untagged, on the server, failed, and where the sign-off stood. */
+    /** The per-editor summary of a meeting, as it is kept with the close and exported: cards, loaded, renamed, discarded, uploaded untagged, on the server, on a backup disk, failed, and where the sign-off stood. */
     public function summary(Event $meeting): array
     {
         $ids = $this->editorsWithClips($meeting);
@@ -318,8 +324,9 @@ class CloseoutService
         $signoffs = MeetingSignoff::where('event_id', $meeting->id)->get()->keyBy('editor_id');
         $untagged = $this->untaggedByEditor($meeting, $ids);
         $cards = $ids === [] ? collect() : DB::table('media')->where('event_id', $meeting->id)->whereIn('editor_id', $ids)->whereNotNull('sd_card_id')->distinct()->select('editor_id', 'sd_card_id')->get()->groupBy('editor_id');
+        $backup = $this->backups->coverageByEditor($meeting);
 
-        return array_map(function (array $row) use ($signoffs, $cards, $untagged) {
+        return array_map(function (array $row) use ($signoffs, $cards, $untagged, $backup) {
             $c = $row['counts'];
             $signoff = $signoffs->get($row['user_id']);
 
@@ -332,6 +339,9 @@ class CloseoutService
                 'discarded' => $c['discarded'],
                 'uploaded_untagged' => $untagged[$row['user_id']]['stored'] ?? 0,
                 'on_nas' => $c['on_nas'],
+                'on_backup_disk' => $backup[$row['user_id']]['on_disk'] ?? 0,
+                'backup_clips' => $backup[$row['user_id']]['clips'] ?? 0,
+                'backup_percent' => $backup[$row['user_id']]['percent'] ?? 0,
                 'failed' => $c['copy_failed'] + $c['sync_failed'],
                 'undecided_at_close' => $c['undecided'],
                 'sync_pending_at_close' => $c['sync_queued'] + $c['syncing'],
@@ -461,10 +471,10 @@ class CloseoutService
         $out = fopen('php://temp', 'r+');
 
         fputcsv($out, ['# meeting '.$meeting->code.', close-out '.$meeting->closeout_state.', exported '.now()->toISOString()], ',', '"', '\\');
-        fputcsv($out, ['editor', 'group', 'cards', 'loaded', 'renamed', 'discarded', 'uploaded_untagged', 'on_server', 'failed', 'undecided_at_close', 'sync_pending_at_close', 'signoff', 'signed_off_by', 'exempt_reason'], ',', '"', '\\');
+        fputcsv($out, ['editor', 'group', 'cards', 'loaded', 'renamed', 'discarded', 'uploaded_untagged', 'on_server', 'on_backup_disk', 'backup_clips', 'backup_percent', 'failed', 'undecided_at_close', 'sync_pending_at_close', 'signoff', 'signed_off_by', 'exempt_reason'], ',', '"', '\\');
 
         foreach ($this->summary($meeting) as $row) {
-            fputcsv($out, [$row['name'], '', $row['cards'], $row['loaded'], $row['renamed'], $row['discarded'], $row['uploaded_untagged'], $row['on_nas'], $row['failed'], $row['undecided_at_close'], $row['sync_pending_at_close'], $row['signoff'], $row['signed_off_by'] ?? '', $row['exempt_reason'] ?? ''], ',', '"', '\\');
+            fputcsv($out, [$row['name'], '', $row['cards'], $row['loaded'], $row['renamed'], $row['discarded'], $row['uploaded_untagged'], $row['on_nas'], $row['on_backup_disk'], $row['backup_clips'], $row['backup_percent'], $row['failed'], $row['undecided_at_close'], $row['sync_pending_at_close'], $row['signoff'], $row['signed_off_by'] ?? '', $row['exempt_reason'] ?? ''], ',', '"', '\\');
         }
 
         rewind($out);

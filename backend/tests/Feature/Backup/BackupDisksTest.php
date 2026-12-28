@@ -486,11 +486,13 @@ class BackupDisksTest extends ApiTestCase
         $this->actingAs($this->personOf('backup'), 'api')->getJson('/api/backup')->assertStatus(200)->assertJsonPath('team.clips', 5);
         $this->actingAs($this->personOf('team-lead'), 'api')->getJson('/api/backup')->assertStatus(200);
 
-        $summary = $this->actingAs($this->personOf('group-leader'), 'api')->getJson('/api/backup/summary')->assertStatus(200);
+        // The leaders' summary: the whole meeting for the coordinator; a group leader who leads no group here, nothing (O-3; their own editors are the test below)
+        $summary = $this->actingAs($this->personOf('team-lead'), 'api')->getJson('/api/backup/summary')->assertStatus(200);
 
         $this->assertSame(['clips' => 5, 'on_disk' => 0, 'percent' => 0, 'not_yet' => 5, 'overdue' => 2], array_intersect_key($summary->json('team'), array_flip(['clips', 'on_disk', 'percent', 'not_yet', 'overdue'])));
-        $this->assertSame(['user_id', 'name', 'groups', 'clips', 'on_disk', 'percent', 'current_disk', 'new_clips', 'last_backup_at', 'overdue', 'running'], array_keys($summary->json('editors.0')));
+        $this->assertSame(['user_id', 'name', 'groups', 'group_ids', 'clips', 'on_disk', 'percent', 'current_disk', 'new_clips', 'last_backup_at', 'overdue', 'running'], array_keys($summary->json('editors.0')));
         $this->assertSame('13:00', $summary->json('team.next_round'));
+        $this->actingAs($this->personOf('group-leader'), 'api')->getJson('/api/backup/summary')->assertStatus(200)->assertJsonPath('team.editors', 0)->assertJsonPath('editors', []);
         $this->actingAs($this->personOf('editor'), 'api')->getJson('/api/backup/summary')->assertStatus(403);
 
         // The team's own numbers: a lead or an administrator sets them
@@ -544,5 +546,106 @@ class BackupDisksTest extends ApiTestCase
     private function personOf(string $role): User
     {
         return $this->userWithRoles($role);
+    }
+
+    /** A group of the meeting with the editors given in it */
+    private function aGroup(string $name, User $leader, array $editors): \App\Models\Group
+    {
+        $group = \App\Models\Group::create(['group_code' => 'GRP-'.\Illuminate\Support\Str::random(4), 'name' => $name, 'event_id' => $this->meeting->id, 'leader_id' => $leader->id]);
+
+        foreach ($editors as $editor) {
+            \Illuminate\Support\Facades\DB::table('group_members')->insert(['group_id' => $group->id, 'user_id' => $editor->id, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return $group;
+    }
+
+    public function test_leaders_see_the_share_of_their_own_editors_and_the_close_out_carries_it(): void
+    {
+        $this->seedClips();
+        $this->markedDisk();
+        $run = $this->runOn($this->janesDevice, $this->theDisk()->id);
+        $this->ask($this->janesDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $this->theDisk()->id, 'run_id' => $run->id, 'items' => [['media_id' => 'MED-C0001', 'sha256' => self::A]]])->assertStatus(200);
+        $this->ask($this->janesDevice, 'POST', "/api/agent/backup/runs/{$run->id}/end", ['reason' => 'finished', 'copied' => 1])->assertStatus(200);
+
+        $leader = $this->personOf('group-leader');
+        $east = $this->aGroup('Nairobi East', $leader, [$this->jane]);
+
+        // The backup team: the whole meeting. Jane has four clips that count (three named, one kept without a name) and one on the disk
+        $team = $this->actingAs($this->lead, 'api')->getJson('/api/backup/summary')->assertStatus(200);
+
+        $team->assertJsonPath('team.editors', 2)->assertJsonPath('team.clips', 5)->assertJsonPath('team.on_disk', 1)->assertJsonPath('team.percent', 20)->assertJsonPath('team.not_yet', 4)->assertJsonPath('team.overdue', 1);
+        $this->assertEqualsCanonicalizing([$this->jane->id, $this->peter->id], array_column($team->json('editors'), 'user_id'));
+        $this->assertSame([$east->id], collect($team->json('editors'))->firstWhere('user_id', $this->jane->id)['group_ids']);
+
+        // A group leader: their own editors only, and the numbers counted over those, never over the meeting (O-3)
+        $mine = $this->actingAs($leader, 'api')->getJson('/api/backup/summary')->assertStatus(200);
+
+        $mine->assertJsonPath('team.editors', 1)->assertJsonPath('team.clips', 4)->assertJsonPath('team.on_disk', 1)->assertJsonPath('team.percent', 25)->assertJsonPath('team.not_yet', 3)->assertJsonPath('team.overdue', 0);
+        $this->assertSame([$this->jane->id], array_column($mine->json('editors'), 'user_id'));
+        $this->assertSame('Nairobi East', $mine->json('editors.0.groups.0'));
+        $this->actingAs($this->personOf('group-leader'), 'api')->getJson('/api/backup/summary')->assertStatus(200)->assertJsonPath('team.editors', 0)->assertJsonPath('team.clips', 0);
+
+        // The close-out board and its record say what is on a disk per editor, counted the same way
+        $admin = $this->personOf('admin');
+        $board = $this->actingAs($admin, 'api')->getJson('/api/closeout')->assertStatus(200);
+
+        $this->assertSame(['clips' => 4, 'on_disk' => 1, 'percent' => 25], collect($board->json('editors'))->firstWhere('user_id', $this->jane->id)['backup']);
+        $this->assertSame(['clips' => 1, 'on_disk' => 0, 'percent' => 0], collect($board->json('editors'))->firstWhere('user_id', $this->peter->id)['backup']);
+        $board->assertJsonPath('totals.backup_on_disk', 1)->assertJsonPath('totals.backup_clips', 5)->assertJsonPath('totals.backup_percent', 20);
+
+        $csv = $this->actingAs($admin, 'api')->get('/api/closeout/export?event_id='.$this->meeting->id)->assertStatus(200);
+        $lines = array_values(array_filter(explode("\n", trim($csv->getContent()))));
+
+        $this->assertStringStartsWith('editor,group,cards,loaded,renamed,discarded,uploaded_untagged,on_server,on_backup_disk,backup_clips,backup_percent,failed', $lines[1]);
+        // A name with a space in it is written quoted, as the record always has
+        $jane = collect($lines)->first(fn (string $line) => str_starts_with($line, '"Jane Wanjiru"'));
+
+        $this->assertNotNull($jane);
+        $this->assertStringContainsString(',1,4,25,', $jane);
+    }
+
+    public function test_a_group_leader_is_told_of_a_round_through_their_own_editors_only(): void
+    {
+        $this->seedClips();
+        SystemSetting::set('backup.round_times', '11:00', 'string', 'backup');
+
+        // East's leader is only a group leader; Coast's leads a group and the team as well
+        $east = $this->personOf('group-leader');
+        $coast = $this->personOf('group-leader');
+        $coast->roles()->attach(\App\Models\Role::firstOrCreate(['slug' => 'team-lead'], ['name' => 'Team lead']));
+        $this->aGroup('Nairobi East', $east, [$this->jane]);
+        $this->aGroup('Coast', $coast, [$this->peter]);
+
+        // The round opens at 11:00, nobody backs up, and its window closes two hours later
+        Carbon::setTestNow('2026-12-28 11:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $this->assertSame(0, Notification::where('type', 'backup_round')->count());
+        Carbon::setTestNow('2026-12-28 13:00:01');
+        $this->artisan('gate1:backup')->assertSuccessful();
+
+        $told = Notification::where('type', 'backup_round')->orderBy('id')->get();
+
+        // The team's note: the whole round, to the backup leads, the coordinator and the administrators
+        $this->assertSame('Backup round 11:00: 2 of 2 not done', $told->firstWhere('user_id', $this->lead->id)->title);
+        $this->assertSame('Jane Wanjiru (missed), Peter Kamau (missed).', $told->firstWhere('user_id', $this->lead->id)->body);
+        $this->assertSame(['backup', 'event_id'], array_keys($told->firstWhere('user_id', $this->lead->id)->data));
+
+        // East's leader: Jane's line only, in words that say whose they are, leading to the board
+        $mine = $told->where('user_id', $east->id);
+
+        $this->assertSame(1, $mine->count());
+        $this->assertSame('Backup round 11:00: 1 of your editors not done', $mine->first()->title);
+        $this->assertSame('Jane Wanjiru (missed).', $mine->first()->body);
+        $this->assertSame('warning', $mine->first()->severity);
+        $this->assertSame(['backup', 'leaders', 'event_id'], array_keys($mine->first()->data));
+
+        // One who leads a group and the team hears of it once, as the coordinator
+        $this->assertSame(1, $told->where('user_id', $coast->id)->count());
+        $this->assertSame('Backup round 11:00: 2 of 2 not done', $told->firstWhere('user_id', $coast->id)->title);
+
+        // Told once
+        $this->artisan('gate1:backup')->assertSuccessful();
+        $this->assertSame($told->count(), Notification::where('type', 'backup_round')->count());
     }
 }

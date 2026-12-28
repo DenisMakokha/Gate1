@@ -16,6 +16,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -882,9 +883,46 @@ class BackupService
             $body = $notDone->map(fn (BackupRound $line) => ($line->editor?->name ?? 'An editor').' ('.($words[$line->state] ?? $line->state).')')->implode(', ').'.';
         }
 
-        foreach ($this->peopleToTell() as $person) {
+        $told = $this->peopleToTell();
+
+        foreach ($told as $person) {
             $this->notifications->tell($person, 'backup_round', $severity, $title, $body, ['backup' => true, 'event_id' => $meeting->id]);
         }
+
+        if ($notDone->isEmpty()) {
+            return;
+        }
+
+        // A group leader hears of a round through their own editors only, and only when one of theirs is not done (05, O-3)
+        $toldIds = $told->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $leaders = $this->leadersOf($notDone->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values()->all());
+        $people = $leaders === [] ? collect() : User::whereIn('id', array_keys($leaders))->whereNull('deleted_at')->get()->keyBy('id');
+
+        foreach ($leaders as $leaderId => $editorIds) {
+            if (in_array($leaderId, $toldIds, true) || ! $people->has($leaderId)) {
+                continue;
+            }
+
+            $mine = $notDone->filter(fn (BackupRound $line) => in_array($line->user_id, $editorIds, true))->values();
+
+            $this->notifications->tell($people->get($leaderId), 'backup_round', 'warning', "Backup round {$hour}: {$mine->count()} of your editors not done", $mine->map(fn (BackupRound $line) => ($line->editor?->name ?? 'An editor').' ('.($words[$line->state] ?? $line->state).')')->implode(', ').'.', ['backup' => true, 'leaders' => true, 'event_id' => $meeting->id]);
+        }
+    }
+
+    /** The leaders of the groups the editors are in: each leader's id and, of the editors given, those in their groups. @param int[] $editorIds @return array<int, int[]> */
+    private function leadersOf(array $editorIds): array
+    {
+        if ($editorIds === []) {
+            return [];
+        }
+
+        $leaders = [];
+
+        foreach (DB::table('group_members')->whereIn('group_members.user_id', $editorIds)->join('groups', 'groups.id', '=', 'group_members.group_id')->whereNotNull('groups.leader_id')->whereNull('groups.deleted_at')->get(['groups.leader_id', 'group_members.user_id']) as $row) {
+            $leaders[(int) $row->leader_id][] = (int) $row->user_id;
+        }
+
+        return array_map(fn (array $ids) => array_values(array_unique($ids)), $leaders);
     }
 
     /** Backup leads, the team lead and administrators: who a round's outcome is told to. */
@@ -937,6 +975,7 @@ class BackupService
                 'user_id' => $editorId,
                 'name' => $user?->name ?? "Editor {$editorId}",
                 'groups' => $user?->groups->pluck('name')->values()->all() ?? [],
+                'group_ids' => $user?->groups->pluck('id')->map(fn ($id) => (int) $id)->values()->all() ?? [],
                 'clips' => $mine['clips'],
                 'bytes' => $mine['bytes'],
                 'on_disk' => $mine['on_disk'],
@@ -1202,17 +1241,42 @@ class BackupService
         ])->all();
     }
 
-    /** What leaders need: the team's numbers and one line per editor. */
-    public function summary(Event $meeting): array
+    /**
+     * What leaders need (05, section 7): the numbers of the editors given, or of the whole meeting,
+     * and one line per editor. A group leader is given their own editors only, so the team's numbers
+     * are counted over those and never over the meeting (O-3).
+     *
+     * @param  int[]|null  $editorIds
+     */
+    public function summary(Event $meeting, ?array $editorIds = null): array
     {
-        $coverage = $this->coverage($meeting);
-        $editors = $this->editorRows($meeting, $coverage);
+        $editors = $this->editorRows($meeting, $this->coverage($meeting));
+
+        if ($editorIds !== null) {
+            $editors = array_values(array_filter($editors, fn (array $row) => in_array($row['user_id'], array_map('intval', $editorIds), true)));
+        }
+
+        $clips = array_sum(array_column($editors, 'clips'));
+        $onDisk = array_sum(array_column($editors, 'on_disk'));
 
         return [
             'event' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name],
-            'team' => ['editors' => count($editors), 'clips' => $coverage['totals']['clips'], 'on_disk' => $coverage['totals']['on_disk'], 'percent' => self::percent($coverage['totals']['on_disk'], $coverage['totals']['clips']), 'not_yet' => $coverage['totals']['clips'] - $coverage['totals']['on_disk'], 'overdue' => count(array_filter($editors, fn (array $row) => $row['overdue'])), 'disks_in_use' => BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->count(), 'next_round' => $this->nextRound()],
-            'editors' => array_map(fn (array $row) => array_intersect_key($row, array_flip(['user_id', 'name', 'groups', 'clips', 'on_disk', 'percent', 'new_clips', 'current_disk', 'last_backup_at', 'overdue', 'running'])), $editors),
+            'team' => ['editors' => count($editors), 'clips' => $clips, 'on_disk' => $onDisk, 'percent' => self::percent($onDisk, $clips), 'not_yet' => $clips - $onDisk, 'overdue' => count(array_filter($editors, fn (array $row) => $row['overdue'])), 'disks_in_use' => BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->count(), 'next_round' => $this->nextRound()],
+            'editors' => array_map(fn (array $row) => array_intersect_key($row, array_flip(['user_id', 'name', 'groups', 'group_ids', 'clips', 'on_disk', 'percent', 'new_clips', 'current_disk', 'last_backup_at', 'overdue', 'running'])), $editors),
         ];
+    }
+
+    /** The share of each editor's renamed clips that is on a disk, by editor id: what the close-out carries. @return array<int, array{clips: int, on_disk: int, percent: int}> */
+    public function coverageByEditor(Event $meeting): array
+    {
+        $coverage = $this->coverage($meeting);
+        $rows = [];
+
+        foreach ($coverage['editors'] as $editorId => $mine) {
+            $rows[$editorId] = ['clips' => $mine['clips'], 'on_disk' => $mine['on_disk'], 'percent' => self::percent($mine['on_disk'], $mine['clips'])];
+        }
+
+        return $rows;
     }
 
     private function nextRound(): ?string

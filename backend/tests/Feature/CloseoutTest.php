@@ -389,7 +389,7 @@ class CloseoutTest extends ApiTestCase
         $lines = array_values(array_filter(explode("\n", trim($csv->getContent()))));
 
         $this->assertCount(5, $lines, 'the note, the header, three editors');
-        $this->assertStringStartsWith('editor,group,cards,loaded,renamed,discarded,uploaded_untagged,on_server,failed', $lines[1]);
+        $this->assertStringStartsWith('editor,group,cards,loaded,renamed,discarded,uploaded_untagged,on_server,on_backup_disk,backup_clips,backup_percent,failed', $lines[1]);
         $this->assertStringContainsString('Mary N.', $lines[4]);
     }
 }

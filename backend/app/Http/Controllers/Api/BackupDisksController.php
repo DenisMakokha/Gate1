@@ -8,6 +8,7 @@ use App\Models\BackupRound;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\BackupService;
+use App\Services\OversightService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class BackupDisksController extends Controller
 {
-    public function __construct(private readonly BackupService $backup)
+    public function __construct(private readonly BackupService $backup, private readonly OversightService $oversight)
     {
     }
 
@@ -35,7 +36,13 @@ class BackupDisksController extends Controller
 
     public function summary(Request $request): JsonResponse
     {
-        return response()->json($this->backup->summary($this->meeting($request)));
+        $meeting = $this->meeting($request);
+        $viewer = $request->user();
+
+        // The backup team, the coordinator and an administrator see the whole meeting; a group leader only their own editors (05, O-3)
+        $whole = $viewer->isAdmin() || $viewer->isTeamLead() || $viewer->isBackupLead() || $viewer->isBackupTeam();
+
+        return response()->json($this->backup->summary($meeting, $whole ? null : $this->oversight->scope($viewer, $meeting)['editors']));
     }
 
     public function editorClips(Request $request, int $user): JsonResponse
