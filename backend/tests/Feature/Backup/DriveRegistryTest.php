@@ -19,9 +19,12 @@ class DriveRegistryTest extends ApiTestCase
 
     public function test_the_merge_keeps_every_disk_and_every_record(): void
     {
-        // Back to the two registries, with what a meeting leaves in them: the migrations after the merge roll back first (the removal requests', 6.5; the local cleanup's, 6.4; the registry's own), then the merge
-        $this->artisan('migrate:rollback', ['--step' => 4])->assertSuccessful();
+        // Back to the two registries, with what a meeting leaves in them: the migrations after the merge roll back first, one at a time until the old table is back (whatever is added later), then the merge
+        for ($steps = 0; $steps < 12 && ! Schema::hasTable('backup_disks'); $steps++) {
+            $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        }
 
+        $this->assertGreaterThan(0, $steps, 'something was rolled back');
         $this->assertTrue(Schema::hasTable('backup_disks'), 'back to the two registries');
 
         $meeting = $this->meeting();

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -28,6 +29,10 @@ class Event extends Model
         'closeout_state',
         'closeout_started_at',
         'closed_at',
+        'archived_at',
+        'archived_by',
+        'archive_note',
+        'retention_announced_at',
         'closed_by',
         'upload_untagged_allowed',
         'cleanup_held_at',
@@ -53,6 +58,8 @@ class Event extends Model
         'media_deleted_at' => 'datetime',
         'closeout_started_at' => 'datetime',
         'closed_at' => 'datetime',
+        'archived_at' => 'datetime',
+        'retention_announced_at' => 'datetime',
         'upload_untagged_allowed' => 'boolean',
         'cleanup_held_at' => 'datetime',
         'cleanup_started_at' => 'datetime',
@@ -78,6 +85,12 @@ class Event extends Model
     }
 
     /** Who held the meeting's local cleanup, and why (07, 6.4). */
+    /** Who archived the meeting as a record (6.6) */
+    public function archivedBy()
+    {
+        return $this->belongsTo(User::class, 'archived_by');
+    }
+
     public function cleanupHeldBy()
     {
         return $this->belongsTo(User::class, 'cleanup_held_by');

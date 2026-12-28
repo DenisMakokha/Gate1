@@ -224,7 +224,7 @@ shown.
 | **Home** | The role's own screen (section 3): Meeting headline for the coordinator and admin, Group board for a group leader, Review queue for QA, Backup for the backup team, My day for an editor | All |
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
-| **Storage** | Backup, Data protection (the local cleanup; from 6.5 the removal requests and the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead |
+| **Storage** | Backup, Data protection (the local cleanup, the removal requests, the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead |
 | **People** | Users, Groups, Shifts, Approvals | Those who manage them |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
@@ -500,6 +500,12 @@ A screen is not finished until all of these exist for it.
   clips back first, each with whether it may be asked for and, if not, why in a word, and
   only what can is sent; approving and refusing are asked for in a dialog that says what
   happens for good, the button naming the outcome.
+- **Data protection has three parts chosen by a tab, kept in the address** (6.6): on *Retention*
+  what archiving means comes first, then the days with what they mean for a meeting closed
+  today, the numbers (what the closed meetings keep, what may leave now, what is still on
+  computers or on no disk), and one row per meeting with its standing and every reason it may
+  not be archived written under it, never hidden behind a colour; archiving is asked for in a
+  dialog that says that the disks become the only copy and that nothing moves now.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
@@ -522,6 +528,9 @@ A screen is not finished until all of these exist for it.
 | D-15 | Does an editor see their group's board? | No. An editor sees their own numbers. Group comparison is for leaders. |
 | D-16 | Thanks between leaders and editors. | Build it in Phase 4. It is small and it is the one social feature that carries no pressure. |
 | D-17 | Dark mode. | Not before Phase 7, and only if a pilot user asks for it. |
+| D-18 | The days before a closed meeting may be archived (6.6). | 30 by default, as the policy stands now; an administrator changes it on Data protection. A meeting may be archived only when every kept clip is on a disk in service and no copy is left on a computer, whatever the days. |
+| D-19 | The clips nobody kept (6.4). | Cleaned from the editors' computers by default (`cleanup.unkept`, on), since they have no copy anywhere by design and the meeting is closed; an administrator switches it off on Data protection. |
+| D-20 | Where a cleaned copy waits (6.4). | In a managed folder, *Gate 1 Trash* under the working folder, not the system's trash: the move is instant, a purge is provable to the server, and a copy can be put back when a disk is lost. |
 
 ## 13. Acceptance criteria
 

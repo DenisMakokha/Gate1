@@ -22,7 +22,31 @@ export const protectionService = {
   refuse: (id, note) => api.post(`/removal-requests/${id}/refuse`, { note }),
   takeBack: (id) => api.post(`/removal-requests/${id}/cancel`),
   retry: (id) => api.post(`/removal-requests/${id}/retry`),
+  // The retention report (6.6): what each closed meeting holds and whether it may be archived
+  retention: () => api.get('/retention/board'),
+  saveRetention: (archiveAfterDays) => api.put('/retention/policy', { archive_after_days: archiveAfterDays }),
+  archive: (eventId, note) => api.post(`/retention/meetings/${eventId}/archive`, note ? { note } : {}),
 };
+
+/** The standing of a meeting in the retention report, what may be done first as a reader wants it */
+export const RETENTION_STATES = ['may_archive', 'not_ready', 'waiting', 'archived'];
+
+/** The tone of each standing: never colour alone, the word is beside it */
+export const retentionTone = { may_archive: 'primary', not_ready: 'warning', waiting: 'neutral', archived: 'success' };
+
+/** The meetings as the page shows them: what may be archived, then what is not ready, then what waits, then what is done */
+export function orderRetention(meetings) {
+  const rank = (meeting) => RETENTION_STATES.indexOf(meeting.state);
+
+  return [...(meetings ?? [])].sort((a, b) => rank(a) - rank(b) || (b.closed_at ?? '').localeCompare(a.closed_at ?? ''));
+}
+
+/** The day a meeting closed today may be archived from, as the policy says */
+export function archiveFrom(policy, now = new Date()) {
+  if (!policy) return null;
+
+  return new Date(now.getTime() + Number(policy.archive_after_days) * 86_400_000);
+}
 
 /** The standing of a removal request, the open ones first as a reader wants them */
 export const REMOVAL_STATES = ['requested', 'approved', 'failed', 'done', 'cancelled', 'refused'];

@@ -213,6 +213,7 @@ starts these commands:
 | Every minute | `gate1:uploads:sweep` | Housekeeping of uploads |
 | When a clip is stored | `ProcessStoredClip` (queue `media`) | Reads the clip, takes its picture, makes its preview |
 | When a second administrator approves a removal request | `RemoveStoredClips` (queue `default`) | Removes the footage, the preview and the picture of each of its clips; the copies on computers go by the cleanup plan and on disks when next at a desk |
+| Every day at 07:30 | `gate1:retention` | Says once when a closed meeting may be archived, to the administrators, the coordinator and the backup team; an administrator archives it as a record on Data protection |
 | Every fifteen minutes | `gate1:cleanup` | Says once when a closed meeting's local cleanup begins on the computers, and once when it is done; the computers do the cleaning when they ask for their plan |
 
 ## The server's own machine

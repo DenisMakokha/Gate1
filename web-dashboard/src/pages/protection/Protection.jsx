@@ -8,8 +8,9 @@ import { REFRESH_MS, mayDecide, orderOf, protectionService, totalsOf } from '../
 import { Banner, Button, InlineNotice, Loading, Skeleton, Tabs, Timestamp, useToast } from '../../ui';
 import { ComputersDialog, Headline, MeetingsTable, PolicyCard, Rule, StepDialog, dayOf } from './parts';
 import Removals from './Removals';
+import Retention from './Retention';
 
-const TABS = ['cleanup', 'removals'];
+const TABS = ['cleanup', 'removals', 'retention'];
 
 const say = words(protectionWords);
 
@@ -171,6 +172,12 @@ export default function Protection() {
       {tab === 'removals' && (
         <div id="protection-removals-panel" role="tabpanel" aria-labelledby="protection-removals">
           <Removals mayDecide={decide} clip={search.get('clip')} />
+        </div>
+      )}
+
+      {tab === 'retention' && (
+        <div id="protection-retention-panel" role="tabpanel" aria-labelledby="protection-retention">
+          <Retention mayDecide={decide} />
         </div>
       )}
 

@@ -24,6 +24,8 @@ export function targetOf(note) {
   if (data.cleanup) return '/data-protection';
   // A removal request is approved or refused on Data protection (07, 6.5)
   if (data.removal) return '/data-protection?tab=removals';
+  // A meeting that may be archived is archived on Data protection (07, 6.6)
+  if (data.retention) return '/data-protection?tab=retention';
   if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
 
   return null;
@@ -51,6 +53,7 @@ export function kindOf(note) {
     backup_round: { label: 'Backup round', tone: 'warning' },
     cleanup: { label: 'Local cleanup', tone: 'primary' },
     removal: { label: 'Removal request', tone: 'warning' },
+    retention: { label: 'Retention', tone: 'primary' },
   };
 
   // A round in which every editor is backed up is good news: said in the primary colour, a round not done as a warning

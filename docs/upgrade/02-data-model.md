@@ -337,6 +337,8 @@ As implemented (6.3b, migration 24). A disk is registered before any computer ha
 
 `backups` keeps `agent_id` (the computer that made the copy), `run_id`, `bytes`, `checked_at` (the last read-back) and `problem` (`hash_mismatch`, `missing`, `unreadable`), with an index on `is_verified`. A copy is `is_verified` only while its `checksum` is the server's hash for the clip (the master's `storage_sha256`, else `checksum`, else the verified card copy's) and the last read-back found it.
 
+**As implemented (6.6).** Migration `add_retention_fields`. `events` gains `archived_at, archived_by, archive_note`: a closed meeting archived as a record by an administrator, with a word; and `retention_announced_at`, when the clock first said it may be archived. Archiving moves nothing: it says that every kept clip is on a backup disk in service, no copy is left on a computer, and the days set have passed, so the masters may leave the server by hand and the disks are the only copy from then on.
+
 ## 3. Configuration (in `system_settings`, no new table)
 
 | Key | Default |
@@ -362,6 +364,8 @@ As implemented (6.3b, migration 24). A disk is registered before any computer ha
 | `backup.round_times` | `13:00,18:00` (the hours of the backup team's rounds, `HH:MM`) |
 | `backup.every_hours` | 12 (an editor with clips not on their disk and no run for this long is overdue) |
 | `backup.verify_every_days` | 7 (a disk is read back when it is plugged in after this many days) |
+| `cleanup.enabled`, `cleanup.trash_after_days`, `cleanup.purge_after_days`, `cleanup.unkept` | false (off until an administrator turns it on), 3, 7, true (6.4; read through `App\Support\CleanupPolicy`, every value kept within its range) |
+| `retention.archive_after_days` | 30 (6.6; a closed meeting may be archived this many days after it closed, between 7 and 3650) |
 
 **As implemented (5.1).** `broadcast.visible_fields` is the group `broadcast`, seeded by the migration that makes `download_events`; its default is `BroadcastService::FIELDS`, `clip_tag` is always among the fields (it is how a clip is asked for), and the search never looks at a field that is not in the list. `download_events` keeps one row for every signed link to an original: who asked, which clip, for which meeting, whether it came alone or in a manifest, when it was asked, and what came back when the download said it was done (`bytes`, `sha_ok`), with the hash it was checked against.
 

@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\RemovalRequestController;
+use App\Http\Controllers\Api\RetentionController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\StorageForecastController;
 use App\Http\Controllers\Api\UserController;
@@ -432,6 +433,17 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/{removal}/refuse', [RemovalRequestController::class, 'refuse']);
             Route::post('/{removal}/cancel', [RemovalRequestController::class, 'cancel']);
             Route::post('/{removal}/retry', [RemovalRequestController::class, 'retry']);
+        });
+    });
+
+    // The retention report (07, 6.6): what each closed meeting holds and whether it may be
+    // archived; the days are an administrator's, and so is archiving a meeting as a record.
+    Route::middleware('role:admin,team-lead')->prefix('retention')->group(function () {
+        Route::get('/board', [RetentionController::class, 'board']);
+
+        Route::middleware('role:admin')->group(function () {
+            Route::put('/policy', [RetentionController::class, 'savePolicy']);
+            Route::post('/meetings/{eventId}/archive', [RetentionController::class, 'archive']);
         });
     });
 

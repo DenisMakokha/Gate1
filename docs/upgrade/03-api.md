@@ -429,6 +429,18 @@ A clip leaves the server only when an administrator asks for it with a reason an
 
 What follows from a removal, with no call of its own: the disk's plan (`GET /agent/backup/disk/{drive}/plan`) gains `erase: [{media_id, path, bytes}]`, the copies on that disk to erase while it is at the desk, whoever's desk; the cleanup plan (above) names the clip's copies on computers with `why: removed, purge_at_once: true`, and the heartbeat's `cleanup_due` is true for them even with the policy off; the upload of a removed clip is refused `409 clip_removed`, as are its tagging, setting aside and taking back; it is in no library, no count and no plan to copy. The copies on a disk are not read back as copies, and a copy of a removed clip said to be made again is refused.
 
+### The retention report (Phase 6, 6.6; behaviour in 05-oversight, section 7; 06, section 5)
+
+What each closed meeting holds on the server, where its second copies are, and whether it may be archived. Nothing here moves or removes a file.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /retention/board` | an administrator, the coordinator | `{ok, policy: {archive_after_days}, meetings: [card], totals, updated_at}`; `?event_id=` for one meeting. A card: `id, code, name, status, closed_at, days_since_closed, days_left, archive_from, archived, archived_at, archived_by, archive_note, clips, bytes, on_disks, not_on_disks, disks: [{id, label, state: in_service \| lost \| retired \| unmarked, clips}], on_computers, on_computers_bytes, removed, may_archive, reasons: [{code, n?, day?}], state: may_archive \| waiting \| not_ready \| archived`. A reason's code is `not_closed`, `no_disk`, `not_on_disks`, `on_computers` or `too_recent`. `totals`: `meetings, archived, may_archive, may_archive_bytes, bytes, on_computers, not_on_disks`. Closed and archived meetings only, the newest closing first |
+| `PUT /retention/policy` | an administrator | `{archive_after_days: 7 to 3650}`; `422 bad_setting`. Audited `retention.settings` |
+| `POST /retention/meetings/{event}/archive` (`{note?}`) | an administrator | Marks the meeting archived as a record (`status = archived`, with who, when and the word). `409 already_archived`; `409 not_ready` with every `reasons`. Audited `retention.archived` |
+
+The clock's `gate1:retention` (daily) says once, as an audit row and a notification of the type `retention` (`{retention: true, event_id}`, leading to Data protection), when a meeting may be archived: to the administrators, the coordinator and the backup team, since the masters leave the server by their hands.
+
 ## 8. Authorization for new endpoints
 
 | Area | admin | team-lead (coordinator) | group-leader (group head) | qa / qa-lead | backup / backup-lead | editor | broadcast |
@@ -442,6 +454,7 @@ What follows from a removal, with no call of its own: the disk's plan (`GET /age
 | Close-out sign-off, exempt, upload-untagged | ✓ | sign-off | sign-off (own group) | – | – | – | – |
 | Local cleanup: the policy, hold, release, start | ✓ | reads the board | – | – | – | the agent's plan and report with a device | – |
 | Removal requests: ask, approve, refuse, take back, retry | ✓ | reads | – | – | – | – | – |
+| The retention report: the days, archive a meeting | ✓ | reads the report | – | – | reads | – | – |
 
 Row scope is applied in the query, not filtered after: a group leader's requests never read another group's rows.
 

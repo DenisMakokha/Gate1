@@ -15,6 +15,12 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
+        // A closed meeting that may be archived, said once (07, 6.6)
+        $schedule->command('gate1:retention')
+            ->dailyAt('07:30')
+            ->withoutOverlapping()
+            ->runInBackground();
+
         // Uploads that stopped, and their part files
         $schedule->command('gate1:uploads:sweep')
             ->everyMinute()

@@ -77,6 +77,7 @@ The agent never touches the NAS filesystem and never holds NAS credentials.
 | The backup disks: one registry, the plan for a desk, runs and copies counted by hash, the read-back, lost, found, retired, the rounds of the day, the team's report and the leaders' summary | `BackupService`, `BackupDisksController`, `gate1:backup` |
 | The local cleanup after a meeting closes: the policy, what a computer may clean and when (a clip somebody kept only when it is on the server and on a disk with the server's hash), the record of every copy, the board, hold and start, the clock's two words | `CleanupPolicy`, `CleanupService`, `CleanupController`, `gate1:cleanup` |
 | The removal requests: a reason by one administrator, the approval of a second, the job that removes the master, the preview and the picture, the clip removed from every list and count, the copies on disks asked to be erased | `RemovalService`, `RemovalRequestController`, `RemoveStoredClips` |
+| The retention report: what each closed meeting keeps and whether it may be archived, the days an administrator sets, archiving as a record, the clock's word; nothing moved | `RetentionService`, `RetentionController`, `gate1:retention` |
 | Notifications, alerts, SLA timers | `NotificationService`, scheduler commands |
 | Audit (append-only, hash-chained) | `AuditLog::log` |
 

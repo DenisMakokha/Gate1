@@ -120,7 +120,7 @@ Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days rema
 | What | Method | Frequency | Kept |
 |---|---|---|---|
 | Database | `pg_dump -Fc` to `db-backups/`, then copied to a USB drive kept apart | Every 6 hours during a meeting, nightly otherwise | 14 daily, 8 weekly |
-| Masters | The second copy, on the registered backup disks: made at each editor's desk from the editor's own renamed copies, for what is new only, and counted only when its hash is the server's (07, 6.3) | At the backup team's rounds (`backup.round_times`, by default 13:00 and 18:00) | Until the meeting is archived |
+| Masters | The second copy, on the registered backup disks: made at each editor's desk from the editor's own renamed copies, for what is new only, and counted only when its hash is the server's (07, 6.3) | At the backup team's rounds (`backup.round_times`, by default 13:00 and 18:00) | Until the meeting is archived: the retention report says when it may be (every kept clip on a disk in service, no copy on a computer, the days passed; 07, 6.6), and an administrator marks it |
 | NAS snapshots | Btrfs or ZFS snapshot of the `gate1` volume | Hourly during a meeting | 24 |
 | Settings and `.env` | Copy with each database dump | With dumps | Same |
 
@@ -175,6 +175,7 @@ A RAID is not a backup. The backup disks and the dumps are the backup.
 | S-16 | Downloads use signed URLs that expire; every download is recorded | `MediaStreamController`, `download_events` | 5 |
 | S-17 | Broadcast sees only `broadcast.visible_fields`; clips with consent *no* are excluded from Broadcast search | `BroadcastController` | 5 |
 | S-18 | Deleting from the NAS is possible only through the removal-request flow: an administrator's reason, a second administrator's approval, an audit row per request and per clip; the copies on computers and on disks go by their own ways and are said where they still are | Phase 6 | 6 |
+| S-19b | A meeting is archived as a record only when every kept clip is on a disk in service and no copy is left on a computer; the masters then leave the server by hand, the disks being the only copy, and the clock said so once | Phase 6 | 6 |
 | S-19 | Local cleanup removes only clips that are `stored` and replicated, and only after the meeting is closed; checked at the trash and again at the purge, with the copy put back when it no longer holds. The clips nobody kept (set aside, or unnamed at closing) are the one exception, by the administrator's policy, and have no copy anywhere by design | Phase 6 | 6 |
 | S-20 | Dependency audit (`composer audit`, `npm audit`) in CI; container image scan | CI | 0 |
 | S-21 | Legal review of processing under the Kenya Data Protection Act before real footage is used | Owner | 7 |
