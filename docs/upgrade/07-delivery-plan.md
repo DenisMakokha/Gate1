@@ -166,6 +166,15 @@ If all editors use one operating system, 2.2 and 2.6 lose about 3 days and the o
 
 **Gate 7 and the pilot.** AT-01 to AT-20 all have evidence. Pilot: one group for one meeting day, review, then all groups.
 
+**Standing of Phase 7 on 29 December 2026**, in the repository and on the runner, with the server still to come:
+
+| WP | What is done | What waits |
+|---|---|---|
+| 7.1 | The drill log (06, section 8.6): every drill of section 8.5 with the tests that hold its path on every push, among them a hundred devices at once (`HundredDevicesTest`); each drill on the server reported as *not run* | The drills themselves, on the server and its network (AT-18); the two hours at full rate (AT-19) |
+| 7.2 | Every control S-1 to S-21 with its evidence or its *not done* (06, section 7); the clearing switch the server's own and on Data protection; three audits and the image scan in CI; the dependencies within their majors; four of the advisories Laravel 10 carries closed by controls of Gate 1's own, the rest with the reason they do not reach Gate 1 (section 7.2) | The owner's decisions D-21 (the framework), D-22 (the agent's Electron), D-23 (the repository's visibility); S-21, the legal review |
+| 7.3 | The runbook (`docs/DEPLOYMENT_GUIDE.md`: install, bring a release, go back, copies of the database and one put back, before a meeting, when something is wrong); six manuals, one a role, written from the pages that exist and the server's rules; the Help page on the kit with the same answers | Nothing in the repository; the manuals are read by the people they are for on site |
+| 7.4 | The UAT scenarios grown by the flows of Phases 2 to 6 (06, section 10), each with who, what they should see and the evidence | The on-site UAT with editors and group leaders on test recordings; AT-20 signed (after 1.7) |
+
 ### Totals
 
 | Phase | Days | Cumulative |
