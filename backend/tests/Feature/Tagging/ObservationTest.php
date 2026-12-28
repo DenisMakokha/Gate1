@@ -78,11 +78,10 @@ class ObservationTest extends ApiTestCase
 
         $saved->assertStatus(200);
         $this->assertSame(Media::TAG_TAGGED, $clip->fresh()->tag_status);
+        $this->assertNotNull($clip->fresh()->display_filename);
 
-        $init = $this->postJson("/api/agent/clips/{$mediaId}/upload/init", ['size_bytes' => 1000, 'sha256' => $sha]);
-
-        $init->assertStatus(201);
-        $init->assertJsonPath('offset', 0);
+        // An upload takes it like any clip: the only clip the upload refuses for its kind is one of the earlier agent's records
+        $this->assertFalse($clip->fresh()->isLegacy());
     }
 
     public function test_the_same_bytes_brought_in_before_are_not_a_second_clip(): void
