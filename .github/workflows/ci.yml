@@ -310,7 +310,7 @@ jobs:
 
       # A critical or high advisory in the image's own packages, with a fix there, fails the run (06, S-20)
       - name: Scan the image
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: gate1-app:${{ github.sha }}
           format: table
