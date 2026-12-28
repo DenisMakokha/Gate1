@@ -19,8 +19,8 @@ class DriveRegistryTest extends ApiTestCase
 
     public function test_the_merge_keeps_every_disk_and_every_record(): void
     {
-        // Back to the two registries, with what a meeting leaves in them
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        // Back to the two registries, with what a meeting leaves in them (the registry's own migration rolls back first, then the merge)
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
 
         $meeting = $this->meeting();
         $editor = \App\Models\User::factory()->create();
@@ -49,7 +49,8 @@ class DriveRegistryTest extends ApiTestCase
         $this->assertSame('offsite', $one->purpose);
         $this->assertSame(4000, $one->capacity_bytes);
         $this->assertSame(300, $one->used_bytes);
-        $this->assertTrue($one->inService());
+        $this->assertFalse($one->marked(), 'registered, and marked the first time it is plugged in (6.3)');
+        $this->assertFalse($one->inService(), 'and so not in service until then');
 
         $two = BackupDrive::where('hardware_id', 'USB-OLD-2')->first();
 

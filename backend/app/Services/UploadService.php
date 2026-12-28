@@ -477,6 +477,11 @@ class UploadService
             ProcessStoredClip::dispatch((int) $clip->id)->onQueue('media');
         }
 
+        if ($storedHere) {
+            // A copy on a backup disk whose hash is not the stored master's is not a copy (07, 6.3)
+            app(BackupService::class)->reconcile($clip);
+        }
+
         return $this->reply(200, $this->stored($clip, null));
     }
 

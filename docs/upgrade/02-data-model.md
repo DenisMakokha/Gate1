@@ -141,6 +141,64 @@ Unique `(event_id, editor_id)`.
 | started_at, completed_at | timestamps |
 | ip_address, user_agent | strings, null |
 
+### 1.8 `backup_runs`
+One run of the backup at an editor's desk: a disk plugged in and the computer copying what is new (6.3).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigIncrements | |
+| event_id | FK events, cascade | the meeting |
+| backup_drive_id | FK backup_drives, cascade | the disk |
+| user_id | FK users, cascade | the editor at whose desk |
+| agent_id | FK agents, null on delete | the computer that ran it |
+| triggered | string | `plug`, `manual`, `round` |
+| planned, copied, failed, skipped | unsigned integers, default 0 | |
+| bytes | unsigned bigint, default 0 | |
+| started_at | timestamp | |
+| ended_at | timestamp, null | null while the run is open |
+| end_reason | string, null | `finished`, `disk_removed`, `stopped`, `disk_full` |
+| failure | text, null | the computer's words, when it stopped |
+| timestamps | | |
+
+Indexes: `(event_id, started_at)`, `backup_drive_id`, `(user_id, started_at)`.
+
+### 1.9 `backup_drive_editors`
+Which disks hold an editor's clips, and which of them is the one to bring next: the last one used at their desk.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigIncrements | |
+| backup_drive_id | FK backup_drives, cascade | |
+| user_id | FK users, cascade | the editor |
+| current | boolean, default false | at most one true per editor |
+| first_at, last_at | timestamps, null | the first and the last run at the desk on this disk |
+| assigned_by | FK users, null | a lead who named the disk instead of the last one used |
+| assigned_at | timestamp, null | |
+| timestamps | | |
+
+Unique `(backup_drive_id, user_id)`; index `(user_id, current)`.
+
+### 1.10 `backup_rounds`
+One line per editor per round of the day: the worksheet of the backup team.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | bigIncrements | |
+| event_id | FK events, cascade | |
+| at | timestamp | the round's hour |
+| user_id | FK users, cascade | the editor |
+| backup_drive_id | FK backup_drives, null on delete | the disk to bring (the editor's current one); null when there is none |
+| new_clips | unsigned integer | what was not on the disk when the round opened |
+| new_bytes | unsigned bigint | |
+| state | string | `pending`, `done`, `partial`, `skipped`, `missed` |
+| run_id | FK backup_runs, null on delete | the run that settled it |
+| reason | text, null | why it was skipped |
+| by | FK users, null | who skipped it |
+| notified_at | timestamp, null | when the round's outcome was told |
+| timestamps | | |
+
+Unique `(event_id, at, user_id)`; index `(event_id, state)`.
+
 ## 2. Changed tables
 
 ### 2.1 `media` (the clip)
@@ -250,6 +308,10 @@ The existing `hardware_id` stays for old rows; new detection uses `volume_id`.
 
 As implemented (6.3a, migration 23). A disk becomes a drive by its `hardware_id`: the name backup staff gave it is the drive's label (a label a station already gave it stands), its purpose, size and used bytes move with it, a disk that was retired or deleted is a drive that is retired, and every record of a copy follows it. `backup_drive_id` is then `NOT NULL` with the same cascade and the same uniqueness per clip and drive. `BackupDrive::inService()` is `active` and not lost; `verificationDue()` is the day past. `DriveRegistryTest` runs the merge itself on seeded rows.
 
+As implemented (6.3b, migration 24). A disk is registered before any computer has seen it, so `hardware_id` is no longer required: it is filled the first time the disk is plugged in (its unique index stands, and what another disk is known by already is never taken). The drive also keeps `marker_token` (unique; written in the marker file `Gate 1/disk.json` when the disk is marked, so any computer knows it), `registration_code` (unique; the six characters a lead gives the first desk, used once), `registered_by`, `filesystem`, `free_bytes`, `marked_at`, `full_at`, `last_seen_at`, `attached_at`, `needs_check` (found again: read back before anything more goes on it) and `note`. `inService()` is: marked, `active`, not lost, not waiting for a read-back. The drive's state, as the dashboard says it: `unmarked`, `in_service`, `needs_check`, `lost`, `retired`.
+
+`backups` keeps `agent_id` (the computer that made the copy), `run_id`, `bytes`, `checked_at` (the last read-back) and `problem` (`hash_mismatch`, `missing`, `unreadable`), with an index on `is_verified`. A copy is `is_verified` only while its `checksum` is the server's hash for the clip (the master's `storage_sha256`, else `checksum`, else the verified card copy's) and the last read-back found it.
+
 ## 3. Configuration (in `system_settings`, no new table)
 
 | Key | Default |
@@ -272,6 +334,9 @@ As implemented (6.3a, migration 23). A disk becomes a drive by its `hardware_id`
 | `escalation.sla_minutes` | 15 |
 | `closeout.block_close` | true |
 | `broadcast.visible_fields` | full_name, age, condition, region, event, date, clip_tag |
+| `backup.round_times` | `13:00,18:00` (the hours of the backup team's rounds, `HH:MM`) |
+| `backup.every_hours` | 12 (an editor with clips not on their disk and no run for this long is overdue) |
+| `backup.verify_every_days` | 7 (a disk is read back when it is plugged in after this many days) |
 
 **As implemented (5.1).** `broadcast.visible_fields` is the group `broadcast`, seeded by the migration that makes `download_events`; its default is `BroadcastService::FIELDS`, `clip_tag` is always among the fields (it is how a clip is asked for), and the search never looks at a field that is not in the list. `download_events` keeps one row for every signed link to an original: who asked, which clip, for which meeting, whether it came alone or in a manifest, when it was asked, and what came back when the download said it was done (`bytes`, `sha_ok`), with the hash it was checked against.
 
@@ -340,6 +405,20 @@ Only `tagged` clips enter `queued`. A later revision of a stored clip changes me
 
 **As implemented (6.1).** `meeting_signoffs` also keeps `ready_at`, when nothing was left outstanding by itself, so a sign-off waiting to be signed can be told apart and pressed for. Until it is signed, a `ready` sign-off goes back to `open` if clips become outstanding again (a card loaded after the close-out started); `signed_off` and `exempt` are decisions and never move. While a sign-off is `open` or `ready`, `undecided_count` and `sync_pending_count` are kept current by `gate1:closeout` every minute; from the moment it is signed or exempted they are the snapshot the columns describe. The meeting is `open` while none of its sign-offs is resolved, `in_progress` once some are and others are not, and `ready` when none is `open`; closing it does not change `events.status` (an administrator archives the meeting from Events when the work on it is done), and the per-editor summary of 05 section 6 is kept in the `meeting.closed` audit row and served as CSV by `GET /closeout/export`.
 
+### 4.8 Backup disk (`backup_drives`)
+
+`unmarked ──marked with its code, at the first desk──► in_service ──a lead: lost──► lost ──found──► needs_check ──read back──► in_service`
+
+`in_service | needs_check ──a lead: retired──► retired`, which is final: nothing on it counts again. The state is `status`, `lost_at`, `needs_check` and whether it is marked, read together.
+
+### 4.9 Backup round line (`backup_rounds.state`)
+
+`pending ──a run ends at the desk, nothing left──► done`; `pending ──a run ends, clips left──► partial ──a later run ends, within the round──► done | partial`; `pending ──the team, with why──► skipped`; `pending ──the round's window closes──► missed`. A line is final when the window closes (the next round's hour, or two hours). The dashboard shows a `pending` line whose editor has an open run as `backing_up`.
+
+### 4.10 Backup run (`backup_runs.end_reason`)
+
+Open (`ended_at` null) `→ finished | disk_removed (unplugged, or seen at another desk) | stopped (the app stopped, or the disk seen again at the same desk) | disk_full`.
+
 ## 5. Invariants the server enforces
 
 1. A clip is `local_verified` only if a `device_media_copies` row exists with a 64-character hash and matching size.
@@ -352,6 +431,10 @@ Only `tagged` clips enter `queued`. A later revision of a stored clip changes me
 8. Masters and proxies have no delete endpoint. Only the Phase 6 removal-request flow may delete them, and every deletion is audited.
 9. `audit_logs` rows can never be updated or deleted.
 10. A clear report is accepted only from the device that verified the copies, and only for clips that are `local_verified`.
+11. A disk is written to, and a run starts on it, only when it is in service (02, section 4.8), and only by the agent of an enrolled device named in `X-Agent-Id`.
+12. A copy (`backups.is_verified`) counts only while its `checksum` equals the server's hash for the clip. The server stops counting it when a master is stored that hashes otherwise, or when a read-back finds it gone or changed; it counts again when it is copied again and matches. A copy is reported by the editor's own agent, for the editor's own clips, and a run is spoken of only by the computer that started it.
+13. Only a backup lead or an administrator registers a disk, changes its facts, names the disk to bring, marks one lost, found or retired, or sets the team's numbers; any member of the backup team may skip a round line, with a reason. A disk's label is used once.
+14. A round line is settled by the runs that end at the desk within the round's window; after the window it is final, and the round's outcome is told once.
 
 ## 6. Migrations, in order
 
@@ -376,5 +459,6 @@ Prefixes are set at implementation time.
 | 14 | `create_download_events` | 5 |
 | 15 | `create_meeting_signoffs` | 6 |
 | 16 | `unify_backup_drive_registries` | 6 |
+| 17 | `build_backup_disks`: sections 1.8 to 1.10, the columns of 2.9 and the three settings | 6 |
 
 Each migration has an `down` method and is tested against a fresh PostgreSQL database and against a database seeded at the previous version.

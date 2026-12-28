@@ -120,9 +120,11 @@ Renewal: `upgrade.sh` renews the server certificate when fewer than 90 days rema
 | What | Method | Frequency | Kept |
 |---|---|---|---|
 | Database | `pg_dump -Fc` to `db-backups/`, then copied to the USB replica drive | Every 6 hours during a meeting, nightly otherwise | 14 daily, 8 weekly |
-| Masters and proxies | Replication to USB drives through the backup workflow (Phase 6) | After each meeting day | Until the meeting is archived |
+| Masters | The second copy, on the registered backup disks: made at each editor's desk from the editor's own renamed copies, for what is new only, and counted only when its hash is the server's (07, 6.3) | At the backup team's rounds (`backup.round_times`, by default 13:00 and 18:00) | Until the meeting is archived |
 | NAS snapshots | Btrfs or ZFS snapshot of the `gate1` volume | Hourly during a meeting | 24 |
 | Settings and `.env` | Copy with each database dump | With dumps | Same |
+
+The backup disks are registered and labelled like cards (02, section 2.9), marked with their code at the first desk they are plugged into, and each editor's current disk is the last one used at their desk. The server holds the record of what is on each disk; the backup team's dashboard says which disk to bring to which desk and where each one has reached, per editor and for the team (05, 08).
 
 | Measure | Target | How it is proven |
 |---|---|---|

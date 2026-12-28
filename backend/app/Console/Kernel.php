@@ -27,6 +27,12 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->runInBackground();
 
+        // The rounds of the backup team: opened at their hours, settled as desks finish, told once (07, 6.3)
+        $schedule->command('gate1:backup')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground();
+
         // What is true in each active meeting is told once; a warning still true is raised a level
         $schedule->command('gate1:alerts')
             ->everyMinute()

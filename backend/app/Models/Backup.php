@@ -18,11 +18,18 @@ class Backup extends Model
         'is_verified',
         'verified_by',
         'verified_at',
+        'agent_id',
+        'run_id',
+        'bytes',
+        'checked_at',
+        'problem',
     ];
 
     protected $casts = [
         'is_verified' => 'boolean',
         'verified_at' => 'datetime',
+        'checked_at' => 'datetime',
+        'bytes' => 'integer',
     ];
 
     public function media()
@@ -34,6 +41,16 @@ class Backup extends Model
     public function backupDrive()
     {
         return $this->belongsTo(BackupDrive::class);
+    }
+
+    public function run()
+    {
+        return $this->belongsTo(BackupRun::class);
+    }
+
+    public function agent()
+    {
+        return $this->belongsTo(Agent::class);
     }
 
     public function backedUpBy()

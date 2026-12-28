@@ -357,7 +357,46 @@ A browser's video tag cannot send a bearer token, so a link is signed (`expires`
 
 **Backup drives (6.3a, as built).** One registry: `backup_drives` (02, section 2.9). The earlier agent endpoints `/agent/backup-drive/bind`, `/agent/backup-drive` and `/agent/backup-drives` are gone: nothing called them, and they let any editor add a drive. The storage team's endpoints of the earlier registry (`/backup/*`: `disk/register`, `create`, `verify`, `coverage`, `pending`, `analytics`, …) stay as they were, on drives: a drive's id may be sent as `backup_drive_id` or under its earlier name `backup_disk_id`, and their answers keep `disk_id` as the same id next to `backup_drive_id`.
 
-Phase 6 also adds `/replicas/*` and `/removal-requests/*`, specified in 07-delivery-plan.
+**Backup disks (6.3b, as built).** The second copy of every renamed clip, and of every clip kept without a name, is made at each editor's desk on registered disks, for what is new only (07, 6.3). The server is the one record; the agent reports and the server counts.
+
+Called by the editor's agent (the `agent` group, `X-Agent-Id`):
+
+| Route | What |
+|---|---|
+| `POST /agent/backup/disk/seen` | A disk was plugged in: `{token}` (read from the marker file) or the computer's facts `{hardware_id, fs_uuid, label, capacity_bytes, free_bytes, filesystem}`. Answers `{ok, registered, marked, usable, state, disk, message?, current_for_me?, verify_due?, plan?}`; `state` is `unknown`, `unmarked`, `in_service`, `lost`, `needs_check` or `retired`. Only `in_service` is usable and carries the plan. A run the app left open on the disk is ended by it |
+| `POST /agent/backup/disk/bind` | `{code, …facts}`: the first desk marks a registered disk with the lead's code. Answers as `seen` for a disk in service, and `disk.token` is what the marker file holds. `404 code_unknown`; `409 disk_already_marked`, `disk_known` (the hardware is another disk's), `disk_retired`. Audited `backup_disk.marked` |
+| `GET /agent/backup/disk/{drive}/plan` | `{ok, disk, current_for_me, verify_due, root, meeting_folder, editor_folder, unnamed_folder, clips, to_copy, bytes}`: the editor's clips not yet verified on this disk, oldest first, each `{media_id, clip_tag, filename, unnamed, sha256, bytes, renamed_at}`. `filename` is the master's name on the server; `sha256` is what the copy must hash to (null until the server has one). `409 disk_not_in_service` |
+| `GET /agent/backup/disk/{drive}/checklist` | Every copy the server believes is on the disk, to be read back file by file: `{ok, root, copies: [{media_id, path, sha256, bytes, editor_id}]}` |
+| `POST /agent/backup/disk/{drive}/checked` | `{results: [{media_id, state}]}` with `ok`, `missing`, `mismatch` or `unreadable`. Answers `{ok, disk, problems}`; keeps `last_verified_at`, sets the next one and clears `needs_check`. Audited `backup_disk.checked` |
+| `POST /agent/backup/disk/{drive}/detached` | The disk was unplugged: a run open on it at this computer ends `disk_removed` |
+| `POST /agent/backup/runs` | `{drive_id, planned, triggered}`: a run starts, and the disk becomes the editor's current one. `201 {ok, run: {id, started_at}}`; `409 disk_not_in_service`, `no_meeting` |
+| `POST /agent/backup/runs/{run}/progress` | `{copied, failed, skipped, bytes}` as the computer counts them |
+| `POST /agent/backup/runs/{run}/end` | `{reason, copied, failed, skipped, bytes, failure}` |
+| `POST /agent/backup/replicas` | `{drive_id, run_id?, items: [{media_id, sha256, bytes?, path?}]}`: what the computer wrote, each with the hash of the file it wrote. Answers `{ok, copied: [media_id], refused: [{media_id, reason}]}` with the reasons `not_yours`, `bad_hash` and `hash_mismatch`. A copy counts (`is_verified`) only when its hash is the server's; one refused is kept on record with its problem and never counted. Audited `backup.copy` once per copy and `backup.copy_refused` once per refusal. Said again, a copy changes nothing |
+
+A run may be spoken of only by the computer that started it (`403`).
+
+The backup team's dashboard and what the team does (`GET /backup/summary`: administrators, team leads, group leaders, backup leads and the backup team; `GET /backup`: administrators, the team lead, backup leads and the backup team; `event_id` is optional, the meeting in progress by default):
+
+| Route | Who | What |
+|---|---|---|
+| `GET /backup` | readers | The report of the meeting, with the day's rounds settled as it is read: `{event, team, editors, disks, rounds, runs, problems, settings, updated_at}` |
+| `GET /backup/summary` | readers | `{event, team, editors}`: what leaders need, one line per editor |
+| `GET /backup/editors/{user}/clips?status=not_yet` (or `on_disk`) | readers | `{editor, status, clips}`: one editor's clips, each with the disks it is on |
+| `GET /backup/export` | readers | The report as a CSV: editors, disks, runs |
+| `POST /backup/disks` | a backup lead, an administrator | `{label, purpose?, capacity_bytes?, location?, custodian?, note?}` registers a disk: `201 {ok, disk, code}`. `409 label_taken`. Audited |
+| `PATCH /backup/disks/{drive}` | a backup lead, an administrator | The disk's facts; its label is still used once (`409 label_taken`). Audited |
+| `POST /backup/disks/{drive}/assign` | a backup lead, an administrator | `{user_id}`: the disk to bring to this editor next. `409 disk_not_assignable` while it is lost or retired |
+| `POST /backup/disks/{drive}/lost` (`{note?}`), `/found`, `/retire` | a backup lead, an administrator | A disk's state (02, section 4.8); `409 disk_not_now` for a disk found that was not lost, or lost that is retired. Audited |
+| `POST /backup/rounds/skip` | the backup team | `{at, user_id, reason}`: an editor is skipped this round. Audited |
+| `POST /backup/rounds` | a backup lead, an administrator | Settles the day's rounds now, as `gate1:backup` does every minute |
+| `PUT /backup/settings` | a backup lead, an administrator | `{round_times?, every_hours?, verify_every_days?}`; `422 bad_setting`. Audited |
+
+Shapes. `team`: `editors, complete, clips, bytes, on_disk, percent, not_yet, not_yet_bytes, disks_in_use, copied_today, runs_today, failed_today, last_backup_at, hours_left, overdue`. An editor line: `user_id, name, groups, clips, bytes, on_disk, percent, disks: [{id, label, clips, bytes, current}], current_disk, new_clips, new_bytes, last_backup_at, last_run, overdue, running`. A disk: `id, label, state, purpose, capacity_bytes, used_bytes, free_bytes, filesystem, location, custodian, note, registered_at, registered_by, marked_at, last_used_at, last_seen_at, full_at, lost_at, last_verified_at, next_verification_at, verification_due`, and in the report `editors: [{user_id, name, current, clips, last_at}], clips, bytes`. A run: `id, disk, backup_drive_id, triggered, planned, copied, failed, skipped, bytes, started_at, ended_at, end_reason, failure, open, percent`, and in the report `editor, user_id`. `rounds`: `rounds: [{at, hour, state: upcoming | open | closed, lines: [{user_id, name, disk, new_clips, new_bytes, state, reason, by, run}]}], current, next, times`. `problems`: `{kind, severity, text}` with `kind` one of `no_disk, overdue, unmarked, disk_full, disk_nearly_full, verification_due, not_seen, run_failed`, and `user_id`, `disk_id` or `run_id` as the kind needs.
+
+A round's outcome is a notification of the type `backup_round` (`info` when every line is done, `warning` otherwise), told once per round to backup leads, the team lead and administrators, with `{backup: true, event_id}`.
+
+Phase 6 also adds `/removal-requests/*`, specified in 07-delivery-plan. The replica service and `GET /replicas` planned earlier are not built: the second copy is the one made at the desks, above.
 
 ## 8. Authorization for new endpoints
 

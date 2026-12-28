@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackupController;
+use App\Http\Controllers\Api\BackupDisksController;
+use App\Http\Controllers\Api\Agent\BackupDisksController as AgentBackupDisksController;
 use App\Http\Controllers\Api\CameraController;
 use App\Http\Controllers\Api\ClipFileController;
 use App\Http\Controllers\Api\DashboardController;
@@ -215,6 +217,19 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
             // A copy deleted on the computer: seen, said, and escalated (03-api.md, section 5; 04, section 7.5)
             Route::post('/clips/{media}/deleted', [TaggingController::class, 'deleted']);
+
+            // A backup disk plugged in at this desk (07, 6.3): said which disk it is, the plan for it,
+            // the run, what was copied and with which hash, and the read-back
+            Route::post('/backup/disk/seen', [AgentBackupDisksController::class, 'seen']);
+            Route::post('/backup/disk/bind', [AgentBackupDisksController::class, 'bind']);
+            Route::get('/backup/disk/{drive}/plan', [AgentBackupDisksController::class, 'plan']);
+            Route::get('/backup/disk/{drive}/checklist', [AgentBackupDisksController::class, 'checklist']);
+            Route::post('/backup/disk/{drive}/checked', [AgentBackupDisksController::class, 'checked']);
+            Route::post('/backup/disk/{drive}/detached', [AgentBackupDisksController::class, 'detached']);
+            Route::post('/backup/runs', [AgentBackupDisksController::class, 'start']);
+            Route::post('/backup/runs/{run}/progress', [AgentBackupDisksController::class, 'progress']);
+            Route::post('/backup/runs/{run}/end', [AgentBackupDisksController::class, 'end']);
+            Route::post('/backup/replicas', [AgentBackupDisksController::class, 'report']);
         });
     });
 
@@ -361,6 +376,30 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/{issueId}/acknowledge', [IssueController::class, 'acknowledge']);
             Route::post('/{issueId}/resolve', [IssueController::class, 'resolve']);
             Route::post('/{issueId}/escalate', [IssueController::class, 'escalate']);
+        });
+    });
+
+    // The backup disks of Phase 6 (07, 6.3): the team's dashboard and what a lead does about a disk.
+    // Leaders read the summary for their own boards.
+    Route::middleware('role:admin,team-lead,group-leader,backup-lead,backup')->group(function () {
+        Route::get('/backup/summary', [BackupDisksController::class, 'summary']);
+    });
+    Route::middleware("role:{$backupRoles},team-lead")->prefix('backup')->group(function () {
+        Route::get('/', [BackupDisksController::class, 'report']);
+        Route::get('/export', [BackupDisksController::class, 'export']);
+        Route::get('/editors/{user}/clips', [BackupDisksController::class, 'editorClips']);
+        Route::post('/rounds/skip', [BackupDisksController::class, 'skip'])->middleware('role:admin,backup-lead,backup');
+        Route::post('/rounds', [BackupDisksController::class, 'rounds'])->middleware('role:admin,backup-lead');
+
+        // Only a backup lead or an administrator decides what a disk is
+        Route::middleware('role:admin,backup-lead')->group(function () {
+            Route::post('/disks', [BackupDisksController::class, 'register']);
+            Route::patch('/disks/{drive}', [BackupDisksController::class, 'update']);
+            Route::post('/disks/{drive}/assign', [BackupDisksController::class, 'assign']);
+            Route::post('/disks/{drive}/lost', [BackupDisksController::class, 'lost']);
+            Route::post('/disks/{drive}/found', [BackupDisksController::class, 'found']);
+            Route::post('/disks/{drive}/retire', [BackupDisksController::class, 'retire']);
+            Route::put('/settings', [BackupDisksController::class, 'settings']);
         });
     });
 
