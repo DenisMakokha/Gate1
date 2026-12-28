@@ -613,6 +613,41 @@ describe('what is kept of the uploads', () => {
     await again.remove('MED-1');
     expect(await new Uploads(file).get('MED-1')).toBeNull();
   });
+
+  it('a change of state is written at once; where the bytes stand alone waits for it', async () => {
+    const folder = await place();
+    const uploads = new Uploads(path.join(folder, 'sync-uploads.json'));
+
+    await uploads.set('MED-1', { state: 'uploading', offset: 0, token: 't' }, 't1');
+    await uploads.set('MED-1', { offset: 1000 }, 't2', { write: false });
+    await uploads.set('MED-1', { offset: 2000 }, 't3', { write: false });
+
+    expect(await uploads.get('MED-1')).toMatchObject({ offset: 2000, updatedAtIso: 't3' });
+    expect(await new Uploads(path.join(folder, 'sync-uploads.json')).get('MED-1')).toMatchObject({ state: 'queued', offset: 0 });
+
+    await uploads.set('MED-1', { state: 'stored', offset: 2500 }, 't4');
+    expect(await new Uploads(path.join(folder, 'sync-uploads.json')).get('MED-1')).toMatchObject({ state: 'stored', offset: 2500 });
+  });
+
+  it('what was kept of a clip on the server, or not going, for thirty days is dropped at a start; what waits or failed stays', async () => {
+    const folder = await place();
+    const file = path.join(folder, 'sync-uploads.json');
+    const now = Date.parse('2027-02-01T10:00:00.000Z');
+    const uploads = new Uploads(file, () => now);
+
+    await uploads.set('MED-1', { state: 'stored' }, '2026-12-28T09:00:00.000Z');
+    await uploads.set('MED-2', { state: 'skipped', error: 'clip_discarded' }, '2026-12-28T09:00:00.000Z');
+    await uploads.set('MED-3', { state: 'stored' }, '2027-01-20T09:00:00.000Z');
+    await uploads.set('MED-4', { state: 'failed', error: 'hash_mismatch' }, '2026-12-01T09:00:00.000Z');
+    await uploads.set('MED-5', { state: 'queued', offset: 500 }, '2026-12-01T09:00:00.000Z');
+
+    const again = new Uploads(file, () => now);
+
+    await again.load();
+
+    expect(Object.keys(await again.all()).sort()).toEqual(['MED-3', 'MED-4', 'MED-5']);
+    expect(Object.keys((await new Uploads(file).all())).sort()).toEqual(['MED-3', 'MED-4', 'MED-5']);
+  });
 });
 
 describe('the settings as the device is told them', () => {

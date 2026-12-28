@@ -640,9 +640,9 @@ export class UploadQueue extends EventEmitter {
     await Promise.race([this.sleep(ms), this.stopping]);
   }
 
-  /** Keeps what is said of an upload, writes it, and tells the window. */
+  /** Keeps what is said of an upload, writes it (a change of state at once; where the bytes stand with the next), and tells the window. */
   private async keep(mediaId: string, change: Partial<UploadRecord>): Promise<void> {
-    const record = await this.deps.uploads.set(mediaId, change, this.now());
+    const record = await this.deps.uploads.set(mediaId, change, this.now(), { write: !('offset' in change && Object.keys(change).length === 1) });
 
     this.records[mediaId] = record;
 

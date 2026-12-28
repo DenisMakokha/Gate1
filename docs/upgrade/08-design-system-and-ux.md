@@ -266,6 +266,17 @@ fields and shortcuts (04 section 7.3): the person never leaves the clip to name
 it. Today's *Start tagging* is the one filled button when no card asks for
 anything, and the second thing when a card does.
 
+As implemented (3.4). Sync keeps the same rule: there is nothing to do unless a
+clip needs a look. A bar says how many named clips are on the server ("7 of 10
+clips"), three counts what goes up, waits and needs a look, and each clip says
+where it stands in one badge: its place in the server's queue, its percent, a
+tick, or *Failed* with the server's reason in plain words and *Retry* beside it.
+What needs the person comes first; what is on the server is behind a switch.
+*Pause* and *Go on* are the person's word, one button, in the header. The tab
+says how many clips need a look, and otherwise how many are still to go. The
+server being away is said once, by the way around, on every section; the clips
+simply say *Waiting*.
+
 ### 8.3 Shared
 
 Sign-in, sign-out notice, forbidden, not found, server unreachable, maintenance.
