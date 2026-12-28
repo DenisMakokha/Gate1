@@ -19,6 +19,11 @@ export const closeoutService = {
   exempt: (signoffId, reason) => api.post(`/closeout/signoffs/${signoffId}/exempt`, { reason }),
   finish: (eventId) => api.post('/closeout/finish', { event_id: eventId }),
 
+  /** An administrator keeps clips without a name (05, section 6): the answer is the board, with the clips queued and those refused, each with why. */
+  keep: (eventId, mediaIds, reason) => api.post('/closeout/upload-untagged', { event_id: eventId, media_ids: mediaIds, reason }),
+  /** The meeting's one switch for keeping clips without a name; kept with the meeting and recorded. */
+  allowKeeping: (eventId, allowed) => api.post('/closeout/untagged-allowed', { event_id: eventId, allowed }),
+
   /** The record kept with the meeting, saved as a file named for the meeting and the moment. */
   exportCsv: async (eventId, code) => {
     const file = await api.get('/closeout/export', { params: { event_id: eventId }, responseType: 'blob' });
@@ -31,6 +36,13 @@ export function stepOf(state) {
   const at = STEPS.indexOf(state);
 
   return at === -1 ? 0 : at;
+}
+
+/** Whether an editor's row offers to keep clips without a name: an administrator's, while the meeting is not closed, for clips still to name. The meeting's flag is the dialog's first step. */
+export function mayKeep(row, board, administrator) {
+  if (!administrator || !board) return false;
+
+  return board.event?.closeout_state !== 'closed' && (row?.undecided ?? 0) > 0;
 }
 
 /** What went wrong on an editor's side and is shown although it does not keep a sign-off from being ready. */

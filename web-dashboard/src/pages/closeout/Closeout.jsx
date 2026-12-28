@@ -4,9 +4,10 @@ import { CalendarClock, Download, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { words } from '../../messages';
 import closeoutWords from '../../messages/closeout';
-import { REFRESH_MS, closeoutService, rowsOfGroup } from '../../services/closeout';
+import { REFRESH_MS, closeoutService, mayKeep, rowsOfGroup } from '../../services/closeout';
+import { oversightService } from '../../services/oversight';
 import { Banner, Button, EmptyState, InlineNotice, Loading, Skeleton, Timestamp, useToast } from '../../ui';
-import { CloseDialog, EditorTable, ExemptDialog, GroupSelect, Headline } from './parts';
+import { CloseDialog, EditorTable, ExemptDialog, GroupSelect, Headline, KeepDialog } from './parts';
 
 const say = words(closeoutWords);
 
@@ -23,10 +24,11 @@ const groupsOfBoard = (rows) => {
  * The close-out of the meeting (docs/upgrade/05-oversight.md, section 6): who has not finished,
  * and whether the meeting may close. Read again every ten seconds while it is on screen; the
  * time it was true is shown. Nothing is uploaded by this page: it starts the close-out, signs
- * the editors who are ready, exempts an editor with a reason, and closes the meeting.
+ * the editors who are ready, exempts an editor with a reason, keeps clips without a name
+ * (an administrator, with a reason for each), and closes the meeting.
  */
 export default function Closeout() {
-  const { activeEvent } = useAuth();
+  const { activeEvent, user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const eventId = activeEvent?.id ?? null;
@@ -43,6 +45,15 @@ export default function Closeout() {
   const [exemptRefused, setExemptRefused] = useState('');
   const [closing, setClosing] = useState(false);
   const [closeRefused, setCloseRefused] = useState('');
+  // Keeping clips without a name (05, section 6): the editor, their clips still to name, the choice, the reason, and what the server answered
+  const [keep, setKeep] = useState(null);
+  const [keepClips, setKeepClips] = useState([]);
+  const [keepClipsLoading, setKeepClipsLoading] = useState(false);
+  const [keepClipsFailed, setKeepClipsFailed] = useState(false);
+  const [keepChosen, setKeepChosen] = useState(new Set());
+  const [keepReason, setKeepReason] = useState('');
+  const [keepRefused, setKeepRefused] = useState('');
+  const [keepOutcome, setKeepOutcome] = useState(null);
   const reading = useRef(false);
 
   const read = useCallback(async ({ quiet = false } = {}) => {
@@ -117,6 +128,9 @@ export default function Closeout() {
   const rows = rowsOfGroup(board?.editors, groupId);
   const groups = groupsOfBoard(board?.editors ?? []);
   const readyInScope = rows.filter((row) => row.may_sign).length;
+  const administrator = Boolean(user?.roles?.includes('admin'));
+  const shown = rows.map((row) => ({ ...row, may_keep: mayKeep(row, board, administrator) }));
+  const keepingAllowed = Boolean(board?.event?.untagged_allowed);
 
   const start = () => act('start', () => closeoutService.start(eventId), () => say('done.started')).catch(() => undefined);
 
@@ -145,6 +159,74 @@ export default function Closeout() {
       setClosing(false);
     } catch (error) {
       setCloseRefused(refusal(error));
+    }
+  };
+
+  const openKeep = (row) => {
+    setKeepClips([]);
+    setKeepClipsLoading(false);
+    setKeepClipsFailed(false);
+    setKeepChosen(new Set());
+    setKeepReason('');
+    setKeepRefused('');
+    setKeepOutcome(null);
+    setKeep(row);
+  };
+
+  const closeKeep = () => {
+    setKeep(null);
+    setKeepOutcome(null);
+  };
+
+  // The editor's clips still to name, read when the dialog opens on a meeting that allows keeping them (and again once it is turned on)
+  useEffect(() => {
+    if (!keep || !keepingAllowed) return undefined;
+    let live = true;
+
+    setKeepClips([]);
+    setKeepClipsLoading(true);
+    setKeepClipsFailed(false);
+    oversightService.clips(eventId, keep.user_id, 'undecided')
+      .then((answer) => { if (live) setKeepClips(answer.clips ?? []); })
+      .catch(() => { if (live) setKeepClipsFailed(true); })
+      .finally(() => { if (live) setKeepClipsLoading(false); });
+
+    return () => { live = false; };
+  }, [eventId, keep, keepingAllowed]);
+
+  /** The meeting's one switch, turned on for this close-out; the board's event is what the server says of it then. */
+  const turnOnKeeping = async () => {
+    setBusy('turn-on');
+
+    try {
+      const answer = await closeoutService.allowKeeping(eventId, true);
+
+      setBoard((standing) => ({ ...standing, event: answer.event }));
+      setKeepRefused('');
+      toast.show(say('keep.turnedOn'), { tone: 'success' });
+    } catch (error) {
+      setKeepRefused(refusal(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const sendKeep = async () => {
+    setBusy('send');
+
+    try {
+      const answer = await closeoutService.keep(eventId, [...keepChosen], keepReason.trim());
+      const queued = answer.queued ?? [];
+      const refused = answer.refused ?? [];
+
+      setBoard(answer);
+      setKeepRefused('');
+      setKeepOutcome({ queued, refused });
+      if (queued.length > 0) toast.show(queued.length === 1 ? say('keep.queuedOne') : say('keep.queuedMany', { count: queued.length }), { tone: 'success' });
+    } catch (error) {
+      setKeepRefused(refusal(error));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -216,11 +298,29 @@ export default function Closeout() {
             <GroupSelect groups={groups} chosen={groupId} onChoose={setGroupId} />
           </div>
 
-          <EditorTable rows={rows} onSign={sign} onExempt={openExempt} />
+          <EditorTable rows={shown} onSign={sign} onExempt={openExempt} onKeep={openKeep} />
         </div>
       )}
 
       <ExemptDialog row={exempt} reason={reason} refused={exemptRefused} sending={busy === 'exempt'} onReason={setReason} onSend={sendExempt} onClose={() => setExempt(null)} />
+      <KeepDialog
+        row={keep}
+        allowed={keepingAllowed}
+        clips={keepClips}
+        loading={keepClipsLoading}
+        failed={keepClipsFailed}
+        chosen={keepChosen}
+        reason={keepReason}
+        refused={keepRefused}
+        outcome={keepOutcome}
+        busy={busy === 'send' || busy === 'turn-on' ? busy : null}
+        onChoose={(ids) => setKeepChosen(new Set(ids))}
+        onToggle={(mediaId) => setKeepChosen((standing) => { const next = new Set(standing); if (next.has(mediaId)) next.delete(mediaId); else next.add(mediaId); return next; })}
+        onReason={setKeepReason}
+        onTurnOn={turnOnKeeping}
+        onSend={sendKeep}
+        onClose={closeKeep}
+      />
       <CloseDialog open={closing} name={activeEvent?.name ?? ''} refused={closeRefused} sending={busy === 'finish'} onConfirm={confirmClose} onClose={() => setClosing(false)} />
     </div>
   );

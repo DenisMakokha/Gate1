@@ -443,6 +443,16 @@ A screen is not finished until all of these exist for it.
   cannot be sent is a small cruelty; *Set aside* stays, because the footage
   is the editor's. The Sync screen calls it *Kept without a name* over the
   camera's file name, never showing `FILE0001.MP4` as if it were a name.
+- **Keeping a clip without a name is a choice per clip, with a reason** (6.2c): the
+  action sits on an administrator's row of the Close-out board, and the dialog
+  lists that editor's clips still to name with nothing chosen for them, since a
+  clip sent up nameless is the one decision here that cannot be taken back from
+  the page. The reason is asked for in the same breath, the meeting's switch is
+  a first step said in full while it is off (what it allows, that turning it on is
+  recorded, that it can be turned off again), and the answer is counted and
+  named: *2 clips are on their way to the server*, then each clip that was not
+  kept and why. The count on the board lives in the editor's own cell, so the
+  board keeps fitting its window without scrolling sideways.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

@@ -2,20 +2,22 @@ import React from 'react';
 import { AxiosError } from 'axios';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, absoluteTime } from '../../ui';
 import { api } from '../../services/api';
-import { problemsOf, rowsOfGroup, stepOf } from '../../services/closeout';
+import { mayKeep, problemsOf, rowsOfGroup, stepOf } from '../../services/closeout';
 import Closeout from '../closeout/Closeout';
 
 const meeting = { id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027' };
 const STARTED = '2026-12-28T09:00:00.000000Z';
+/** Jane's clips still to name, as the oversight board lists them */
+const toName = [['C0001', 'FILE0001.MP4'], ['C0002', 'FILE0002.MP4'], ['C0003', 'FILE0003.MP4']].map(([tag, file], at) => ({ media_id: `MED-C${at + 1}`, clip_tag: tag, filename: file, ingest_state: 'local_verified', tag_status: 'pending', storage_state: 'not_queued', size_bytes: 521_808_000 + at, copied_at: `2026-12-27T1${at}:00:00.000000Z`, storage_failed_at: null }));
 
 const signoff = (id, state, over = {}) => ({ id, state, undecided_count: 0, sync_pending_count: 0, uploaded_untagged_count: 0, minutes: 31, ready_at: state === 'ready' ? STARTED : null, signed_off_by: null, signed_off_at: null, exempt_reason: null, ...over });
 const editor = (n, over = {}) => ({
   user_id: n, name: ['Jane Wanjiru', 'Peter Kamau', 'Mary Njeri'][n - 1], phone: null, agent_id: `EDT-00${n}`, group_ids: n === 3 ? [2] : [1], groups: n === 3 ? ['Coast'] : ['Nairobi East'], presence: n === 2 ? 'off' : 'online',
-  undecided: 2, sync_pending: 1, sync_failed: 1, copy_failed: 0, deleted_locally: 0, loaded: 7, renamed: 3, discarded: 1, on_nas: 1,
+  undecided: 2, sync_pending: 1, untagged: { count: 0, stored: 0, pending: 0 }, sync_failed: 1, copy_failed: 0, deleted_locally: 0, loaded: 7, renamed: 3, discarded: 1, on_nas: 1,
   signoff: signoff(10 + n, 'open'), may_sign: false, may_exempt: true, ...over,
 });
 
@@ -26,10 +28,11 @@ const refuse = (config, status, data) => { throw new AxiosError(`Request failed 
  * The server for the close-out. `state` is where the meeting stands, and moves as the steps are taken.
  * `onRequest` may take an answer over.
  */
-function closeoutServer({ state: first = 'in_progress', who = 'admin', onRequest } = {}) {
+function closeoutServer({ state: first = 'in_progress', who = 'admin', keeping = false, onRequest } = {}) {
   const asked = [];
   const user = { id: 5, name: who === 'admin' ? 'Administrator' : who === 'team-lead' ? 'Coordinator' : 'Leader East', email: 'who@example.com', roles: [who] };
   let state = first;
+  let allowed = keeping;
   const live = () => state !== 'not_started';
   const rowsFor = (at) => ({
     not_started: [editor(1, { signoff: null, may_exempt: false }), editor(2, { signoff: null, may_exempt: false }), editor(3, { signoff: null, may_exempt: false })],
@@ -52,9 +55,9 @@ function closeoutServer({ state: first = 'in_progress', who = 'admin', onRequest
       event: {
         id: 7, code: 'NAIROBI-2027', name: 'Nairobi 2027', status: 'active', closeout_state: state, closeout_started_at: live ? STARTED : null,
         closed_at: state === 'closed' ? '2026-12-28T11:30:00.000000Z' : null, closed_by: state === 'closed' ? 'Administrator' : null, end_date: '2027-01-03',
-        minutes_since_start: live() ? 90 : null, open_signoffs: open, block_close: true, may_close: who === 'admin' && live() && state !== 'closed' && open === 0,
+        minutes_since_start: live() ? 90 : null, open_signoffs: open, block_close: true, may_close: who === 'admin' && live() && state !== 'closed' && open === 0, untagged_allowed: allowed,
       },
-      totals: { editors: shown.length, without_signoff: live() ? 0 : shown.length, open, ready, signed_off: shown.filter((row) => row.signoff?.state === 'signed_off').length, exempt: shown.filter((row) => row.signoff?.state === 'exempt').length, undecided: 4, sync_pending: 2, uploaded_untagged: 0 },
+      totals: { editors: shown.length, without_signoff: live() ? 0 : shown.length, open, ready, signed_off: shown.filter((row) => row.signoff?.state === 'signed_off').length, exempt: shown.filter((row) => row.signoff?.state === 'exempt').length, undecided: 4, sync_pending: 2, uploaded_untagged: shown.reduce((sum, row) => sum + (row.untagged?.count ?? 0), 0) },
       editors: shown,
       may_start: who !== 'group-leader' && state === 'not_started',
       updated_at: '2026-12-28T10:31:00.000000Z',
@@ -129,6 +132,29 @@ function closeoutServer({ state: first = 'in_progress', who = 'admin', onRequest
       state = 'closed';
 
       return answer(config, 200, board());
+    }
+
+    if (config.url === '/closeout/untagged-allowed') {
+      allowed = Boolean(call.body?.allowed);
+
+      return answer(config, 200, { ok: true, event: { ...board().event, untagged_allowed: allowed } });
+    }
+
+    const clipsOf = /^\/oversight\/editors\/(\d+)\/clips$/.exec(config.url);
+
+    if (clipsOf) return answer(config, 200, { ok: true, event: { id: 7, code: 'NAIROBI-2027' }, editor: { id: Number(clipsOf[1]), name: 'Jane Wanjiru' }, status: 'undecided', clips: toName });
+
+    if (config.url === '/closeout/upload-untagged') {
+      if (!allowed) return refuse(config, 403, { ok: false, error: 'untagged_upload_disabled', message: 'Keeping clips without a name is not allowed for this meeting.' });
+      if (!call.body?.reason?.trim()) return refuse(config, 422, { ok: false, error: 'reason_required', message: 'Say why these clips are kept without a name.' });
+
+      const queued = call.body.media_ids.filter((id) => id !== 'MED-C3');
+      const row = rows[0];
+
+      row.untagged = { ...row.untagged, count: queued.length, pending: queued.length };
+      row.undecided = 0;
+
+      return answer(config, 200, board({ queued, refused: call.body.media_ids.includes('MED-C3') ? [{ media_id: 'MED-C3', reason: 'already_going' }] : [] }));
     }
 
     if (config.url === '/closeout/export') return { ...answer(config, 200, new Blob(['editor\nJane\n'])), data: new Blob(['editor\nJane\n']) };
@@ -329,6 +355,121 @@ describe('the Close-out page', () => {
     expect(mine.get('/closeout')).toHaveLength(2);
   });
 
+  it('an administrator keeps clips without a name: the editor’s clips are listed to choose from, a reason is asked for, and the server’s answer is shown clip by clip', async () => {
+    const mine = closeoutServer({ keeping: true });
+
+    open();
+    await screen.findByText('Waiting for 2 editors.');
+
+    expect(within(rowOf('Jane Wanjiru')).queryByText(/kept without a name/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep clips of Jane Wanjiru without a name' }));
+
+    const dialog = await screen.findByRole('dialog');
+
+    expect(within(dialog).getByText('Keep clips without a name · Jane Wanjiru')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('checkbox', { name: /C0001/ })).toBeInTheDocument();
+    expect(mine.get('/oversight/editors/1/clips')[0]).toMatchObject({ method: 'get' });
+    // Each clip is said by its code, the camera's file, its size and when it was copied
+    expect(within(dialog).getByRole('checkbox', { name: /C0001/ })).toHaveAccessibleName(/FILE0001\.MP4/);
+    expect(within(dialog).getByText('FILE0001.MP4')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('498 MB')).toHaveLength(3);
+    expect(within(dialog).getByText(`Copied ${absoluteTime('2026-12-27T10:00:00.000000Z')}`)).toBeInTheDocument();
+
+    // Nothing is chosen for the administrator, and nothing goes without a reason
+    const send = () => within(dialog).getByRole('button', { name: /Keep \d+ clips?/ });
+
+    expect(send()).toHaveTextContent('Keep 0 clips');
+    expect(send()).toBeDisabled();
+    expect(mine.get('/closeout/upload-untagged')).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /C0001/ }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /C0002/ }));
+    expect(send()).toHaveTextContent('Keep 2 clips');
+    expect(send()).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: '  Filmed by mistake; the person asked for it to be kept. ' } });
+    expect(send()).toBeEnabled();
+
+    // Choose all, then one off again: the choice is the administrator's, each time
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Choose all 3 clips' }));
+    expect(send()).toHaveTextContent('Keep 3 clips');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /C0003/ }));
+    expect(send()).toHaveTextContent('Keep 2 clips');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /C0003/ }));
+
+    fireEvent.click(send());
+
+    expect(await within(dialog).findByText('2 clips are on their way to the server.')).toBeInTheDocument();
+    expect(mine.get('/closeout/upload-untagged')[0].body).toEqual({ event_id: 7, media_ids: ['MED-C1', 'MED-C2', 'MED-C3'], reason: 'Filmed by mistake; the person asked for it to be kept.' });
+    expect(within(dialog).getByText('C0003')).toBeInTheDocument();
+    expect(within(dialog).getByText('— already on its way to the server')).toBeInTheDocument();
+    expect(await toastWith('2 clips are on their way to the server.')).toBeInTheDocument();
+
+    // The board after it: the editor's own line says what was kept, and nothing is on the server yet
+    expect(within(rowOf('Jane Wanjiru')).getByText('2 clips kept without a name')).toBeInTheDocument();
+    expect(within(rowOf('Jane Wanjiru')).queryByText(/on the server/)).not.toBeInTheDocument();
+    expect(within(rowOf('Peter Kamau')).queryByText(/kept without a name/)).not.toBeInTheDocument();
+
+    // Nothing is left to keep for Jane
+    expect(screen.queryByRole('button', { name: 'Keep clips of Jane Wanjiru without a name' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('while the meeting does not allow it, the dialog offers to turn it on first; the clips are read only once it is on', async () => {
+    const mine = closeoutServer({ keeping: false });
+
+    open();
+    await screen.findByText('Waiting for 2 editors.');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep clips of Jane Wanjiru without a name' }));
+
+    const dialog = await screen.findByRole('dialog');
+
+    expect(await within(dialog).findByText('This meeting does not allow clips to be kept without a name yet. Turning it on is recorded with the meeting, and can be turned off again.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(mine.get('/oversight/editors/1/clips')).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn it on for this meeting' }));
+
+    expect(await within(dialog).findByRole('checkbox', { name: /C0001/ })).toBeInTheDocument();
+    expect(mine.get('/closeout/untagged-allowed')[0].body).toEqual({ event_id: 7, allowed: true });
+    expect(await toastWith('Clips can now be kept without a name in this meeting.')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for 2 editors.')).toBeInTheDocument();
+  });
+
+  it('a refusal of the whole request is said in the dialog, which stays open', async () => {
+    const mine = closeoutServer({ keeping: true, onRequest: (call) => call.url === '/closeout/upload-untagged' && ((config) => refuse(config, 409, { ok: false, error: 'meeting_closed', message: 'This meeting is closed.' })) });
+
+    open();
+    await screen.findByText('Waiting for 2 editors.');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep clips of Jane Wanjiru without a name' }));
+
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /C0001/ }));
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'Filmed by mistake' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep 1 clip' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This meeting is closed.');
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
+
+  it('only an administrator is offered it, and not once the meeting is closed', async () => {
+    closeoutServer({ who: 'team-lead', keeping: true });
+
+    open();
+    await screen.findByText('Waiting for 2 editors.');
+    expect(screen.queryByRole('button', { name: /Keep clips of/ })).not.toBeInTheDocument();
+    cleanup();
+
+    closeoutServer({ state: 'closed', keeping: true });
+    open();
+
+    expect(await screen.findByText(/Closed on/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Keep clips of/ })).not.toBeInTheDocument();
+  });
+
   it('with no meeting in progress, says so and offers Events', async () => {
     closeoutServer({ onRequest: (call) => call.url === '/events/active' && ((config) => answer(config, 200, { event: null })) });
 
@@ -345,6 +486,17 @@ describe('the close-out as the page reads it', () => {
     expect(stepOf('in_progress')).toBe(2);
     expect(stepOf('closed')).toBe(4);
     expect(stepOf('elsewhere')).toBe(0);
+  });
+
+  it('says whether a row may offer to keep clips without a name', () => {
+    const board = { event: { closeout_state: 'in_progress' }, totals: { uploaded_untagged: 0 } };
+
+    expect(mayKeep({ undecided: 2 }, board, true)).toBe(true);
+    expect(mayKeep({ undecided: 0 }, board, true)).toBe(false);
+    expect(mayKeep({ undecided: 2 }, board, false)).toBe(false);
+    expect(mayKeep({ undecided: 2 }, { event: { closeout_state: 'closed' } }, true)).toBe(false);
+    expect(mayKeep(null, board, true)).toBe(false);
+    expect(mayKeep({ undecided: 2 }, null, true)).toBe(false);
   });
 
   it('names the problems of a row and the rows of a group', () => {

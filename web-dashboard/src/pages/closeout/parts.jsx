@@ -2,7 +2,7 @@ import React, { useId } from 'react';
 import { words } from '../../messages';
 import closeoutWords from '../../messages/closeout';
 import { problemsOf, stepOf, STEPS } from '../../services/closeout';
-import { Button, Count, DataTable, Dialog, Field, Select, StatusPill, Stepper, TextArea, absoluteTime, calendarDay, cx, formatCount } from '../../ui';
+import { Button, Checkbox, Count, DataTable, Dialog, Field, InlineNotice, Loading, Select, Skeleton, StatusPill, Stepper, TextArea, absoluteTime, calendarDay, cx, formatBytes, formatCount } from '../../ui';
 
 const say = words(closeoutWords);
 
@@ -81,13 +81,13 @@ export function Headline({ board, readyInScope, busy, onStart, onBulkSign, onClo
 }
 
 /** One row per editor: what is outstanding, what went wrong, where the sign-off stands, and what may be done about it. */
-export function EditorTable({ rows, onSign, onExempt }) {
+export function EditorTable({ rows, onSign, onExempt, onKeep }) {
   const id = useId();
   const columns = [
     {
       key: 'name',
       header: say('editors.name'),
-      width: 'w-72',
+      width: 'w-64',
       render: (row) => (
         <div className="flex min-w-56 flex-col gap-1">
           <span className="flex items-center gap-2">
@@ -95,6 +95,13 @@ export function EditorTable({ rows, onSign, onExempt }) {
             <span className="whitespace-nowrap font-semibold text-ink">{row.name}</span>
           </span>
           <span className="whitespace-nowrap text-caption text-ink-secondary">{[row.groups.join(', '), row.phone].filter(Boolean).join(' · ')}</span>
+          {/* Clips kept without a name (05, section 6): said here, where there is room, so that the board still fits without scrolling sideways */}
+          {(row.untagged?.count ?? 0) > 0 && (
+            <span className="text-caption text-ink-secondary">
+              {say(row.untagged.count === 1 ? 'editors.keptOne' : 'editors.keptMany', { count: formatCount(row.untagged.count) })}
+              {row.untagged.stored > 0 && ` · ${say(row.untagged.stored === 1 ? 'editors.keptStoredOne' : 'editors.keptStoredMany', { count: formatCount(row.untagged.stored) })}`}
+            </span>
+          )}
         </div>
       ),
     },
@@ -103,7 +110,7 @@ export function EditorTable({ rows, onSign, onExempt }) {
     {
       key: 'problems',
       header: say('editors.problems'),
-      width: 'w-64',
+      width: 'w-56',
       render: (row) => (problemsOf(row).length === 0
         ? <span className="text-caption text-ink-muted">—</span>
         : (
@@ -115,7 +122,7 @@ export function EditorTable({ rows, onSign, onExempt }) {
     {
       key: 'signoff',
       header: say('editors.signoff'),
-      width: 'w-60',
+      width: 'w-52',
       render: (row) => (row.signoff
         ? (
           <span className="flex flex-col items-start gap-0.5">
@@ -129,9 +136,10 @@ export function EditorTable({ rows, onSign, onExempt }) {
     {
       key: 'actions',
       header: say('editors.actions'),
-      width: 'w-52',
+      width: 'w-64',
       render: (row) => (
-        <span className="flex items-center justify-end gap-2">
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          {row.may_keep && <Button size="sm" variant="quiet" onClick={() => onKeep(row)} aria-label={say('keep.actionLabel', { name: row.name })}>{say('keep.action')}</Button>}
           {row.may_exempt && <Button size="sm" variant="quiet" onClick={() => onExempt(row)} aria-label={say('exemptLabel', { name: row.name })}>{say('exempt')}</Button>}
           {row.may_sign && <Button size="sm" variant="secondary" onClick={() => onSign(row)} aria-label={say('signLabel', { name: row.name })}>{say('sign')}</Button>}
         </span>
@@ -180,6 +188,95 @@ export function ExemptDialog({ row, reason, refused, sending, onReason, onSend, 
           {(input) => <TextArea {...input} rows={3} value={reason} placeholder={say('exemptReasonPlaceholder')} onChange={(e) => onReason(e.target.value)} />}
         </Field>
       </div>
+    </Dialog>
+  );
+}
+
+/**
+ * An administrator keeps clips without a name (05, section 6): which of the editor's clips still
+ * to name, and why. They go to the server as they are, so none is chosen for them: each clip is
+ * the administrator's own choice, and the reason is asked for. While the meeting does not allow
+ * it, its one switch is offered first, with what it means.
+ */
+export function KeepDialog({ row, allowed, clips, loading, failed, chosen, reason, refused, outcome, busy, onChoose, onToggle, onReason, onTurnOn, onSend, onClose }) {
+  const count = chosen.size;
+  const tags = new Map((clips ?? []).map((clip) => [clip.media_id, clip.clip_tag || clip.media_id]));
+  const actions = outcome
+    ? [{ label: say('keep.done'), variant: 'primary', onClick: onClose }]
+    : [
+        { label: say('cancel'), variant: 'quiet', disabled: Boolean(busy), onClick: onClose },
+        ...(allowed
+          ? [{ label: count === 1 ? say('keep.sendOne') : say('keep.sendMany', { count: formatCount(count) }), variant: 'primary', busy: busy === 'send', busyLabel: say('keep.sending'), disabled: count === 0 || reason.trim() === '' || loading || failed, onClick: onSend }]
+          : [{ label: say('keep.turnOn'), variant: 'primary', busy: busy === 'turn-on', busyLabel: say('keep.turningOn'), onClick: onTurnOn }]),
+      ];
+
+  return (
+    <Dialog open={Boolean(row)} title={row ? say('keep.title', { name: row.name }) : ''} width="max-w-2xl" onClose={busy ? undefined : onClose} actions={actions}>
+      {outcome ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-body text-ink" role="status">
+            {outcome.queued.length === 0 ? say('keep.queuedNone') : outcome.queued.length === 1 ? say('keep.queuedOne') : say('keep.queuedMany', { count: formatCount(outcome.queued.length) })}
+          </p>
+          {outcome.refused.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-body text-ink-secondary">{outcome.refused.length === 1 ? say('keep.refusedOne') : say('keep.refusedMany', { count: formatCount(outcome.refused.length) })}</p>
+              <ul className="flex flex-col gap-0.5">
+                {outcome.refused.map((one) => (
+                  <li key={one.media_id} className="text-caption text-ink">
+                    <span className="font-mono">{tags.get(one.media_id) ?? one.media_id}</span>
+                    {' '}
+                    <span className="text-ink-secondary">— {say(`keep.why.${one.reason}`)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <p className="text-body text-ink-secondary">{say('keep.lead')}</p>
+          {refused && <p className="text-caption text-danger" role="alert">{refused}</p>}
+
+          {!allowed && <InlineNotice role="status" tone="warning">{say('keep.off')}</InlineNotice>}
+
+          {allowed && loading && (
+            <Loading>
+              <div className="flex flex-col gap-2">{[0, 1, 2].map((at) => <Skeleton key={at} kind="text" />)}</div>
+            </Loading>
+          )}
+          {allowed && failed && <InlineNotice role="alert" tone="danger">{say('keep.loadFailed')}</InlineNotice>}
+          {allowed && !loading && !failed && (clips ?? []).length === 0 && <p className="text-body text-ink">{say('keep.none')}</p>}
+
+          {allowed && !loading && !failed && (clips ?? []).length > 0 && (
+            <fieldset className="flex flex-col gap-2 disabled:opacity-60" disabled={Boolean(busy)}>
+              <legend className="text-label text-ink-secondary">{say('keep.choose')}</legend>
+              {clips.length > 1 && (
+                <Checkbox checked={count === clips.length} onChange={(e) => onChoose(e.target.checked ? clips.map((clip) => clip.media_id) : [])} label={say('keep.chooseAll', { count: formatCount(clips.length) })} />
+              )}
+              <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto rounded-control border border-line bg-surface p-3">
+                {clips.map((clip) => (
+                  <li key={clip.media_id}>
+                    <Checkbox checked={chosen.has(clip.media_id)} onChange={() => onToggle(clip.media_id)} label={(
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                        <span className="font-mono text-caption text-ink">{clip.clip_tag || clip.media_id}</span>
+                        <span className="break-all text-caption text-ink-secondary">{clip.filename}</span>
+                        <span className="text-caption text-ink-secondary">{formatBytes(clip.size_bytes)}</span>
+                        <span className="text-caption text-ink-secondary">{say('keep.copied', { when: absoluteTime(clip.copied_at) })}</span>
+                      </span>
+                    )} />
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          )}
+
+          {allowed && (
+            <Field id="closeout-keep-reason" label={say('keep.reasonLabel')}>
+              {(input) => <TextArea {...input} rows={3} value={reason} placeholder={say('keep.reasonPlaceholder')} disabled={Boolean(busy)} onChange={(e) => onReason(e.target.value)} />}
+            </Field>
+          )}
+        </div>
+      )}
     </Dialog>
   );
 }
