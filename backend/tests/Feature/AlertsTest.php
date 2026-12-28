@@ -219,7 +219,9 @@ class AlertsTest extends ApiTestCase
 
         $answer->assertStatus(200);
         $this->assertSame(6, $answer->json('unread'), 'the card, the stuck sync, the failed copy, the editor away, and the two risks of Peter’s computer');
-        $this->assertSame('card_overdue', $answer->json('notifications.0.type'));
-        $this->assertSame('card:SD-014', $answer->json('notifications.0.data.key'));
+        // Unread first, then the most severe, then the newest: the four warnings before the two notes, and among equals the one made last first
+        $this->assertSame(['low_disk', 'copy_problem', 'sync_stuck', 'card_overdue', 'hard_disk', 'offline_with_undecided'], array_column($answer->json('notifications'), 'type'));
+        $this->assertSame(['warning', 'warning', 'warning', 'warning', 'info', 'info'], array_column($answer->json('notifications'), 'severity'));
+        $this->assertSame('card:SD-014', collect($answer->json('notifications'))->firstWhere('type', 'card_overdue')['data']['key']);
     }
 }

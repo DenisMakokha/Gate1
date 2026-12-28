@@ -29,9 +29,12 @@ class NotificationService
     /** The person's notifications, unread first and newest first; `limit` at most. */
     public function for(User $to, int $limit = 50): array
     {
+        // Unread first, then the most severe, then the newest; alerts made in one round of the clock share a time, so among equals the one made last comes first
         return Notification::where('user_id', $to->id)
             ->orderByRaw('read_at IS NOT NULL')
+            ->orderByRaw("case severity when 'critical' then 0 when 'warning' then 1 else 2 end")
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit($limit)
             ->get()
             ->map(fn (Notification $note) => $this->describe($note))
