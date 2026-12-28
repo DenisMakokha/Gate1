@@ -104,12 +104,14 @@ export function SyncPage({ sync, diagnostics }: { sync: Sync; diagnostics?: Diag
 function ClipRow({ clip, onRetry }: { clip: SyncView; onRetry: (mediaId: string) => Promise<void> }) {
   const badge = badgeOf(clip);
   const why = whyText(clip);
+  // A clip kept without a name has no name to show: it is said so, with the camera's name for the file under it
+  const name = clip.kept ? t('sync.kept') : clip.name;
 
   return (
-    <li className="flex flex-col gap-2 rounded-control border border-line bg-surface p-3" aria-label={clip.name}>
+    <li className="flex flex-col gap-2 rounded-control border border-line bg-surface p-3" aria-label={name}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-body font-semibold text-ink">{clip.name}</p>
+          <p className="truncate text-body font-semibold text-ink">{name}</p>
           <p className="truncate text-caption text-ink-secondary">{clip.clipTag} · {formatBytes(clip.totalBytes)}</p>
         </div>
         <StatusPill tone={badge.tone} icon={badge.icon ? glyphs[badge.icon] : null}>{stateText(clip)}</StatusPill>

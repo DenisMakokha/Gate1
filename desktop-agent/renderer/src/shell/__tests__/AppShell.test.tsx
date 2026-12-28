@@ -33,7 +33,7 @@ function queue(...clips: Array<{ state: SyncState; error?: string | null }>): Sy
   const shown = clips.map((here, at) => {
     counting[here.state] += 1;
 
-    return { mediaId: `MED-${at}`, name: `MARY__C000${at}.mp4`, clipTag: `C000${at}.MP4`, state: here.state, offset: here.state === 'stored' ? 100 * MB : 0, totalBytes: 100 * MB, percent: here.state === 'stored' ? 100 : 0, error: here.error ?? null, position: null };
+    return { mediaId: `MED-${at}`, name: `MARY__C000${at}.mp4`, clipTag: `C000${at}.MP4`, kept: false, state: here.state, offset: here.state === 'stored' ? 100 * MB : 0, totalBytes: 100 * MB, percent: here.state === 'stored' ? 100 : 0, error: here.error ?? null, position: null };
   });
 
   return { paused: false, counting, clips: shown, online: true, copy: { underWay: false, hardDisk: false } };

@@ -219,6 +219,25 @@ describe('the tagging screen', () => {
     expect(hook.result.current.notice?.text).toBe('Only the editor who copied this clip names it.');
   });
 
+  it('a clip kept without a name since the list was read: said without a way to try again, the list is read again, and the clip on screen says so', async () => {
+    const api = bridge();
+    const kept = clip(1, { status: 'untagged', storageState: 'queued' });
+    let clips: ClipView[] = [clip(1), clip(2), clip(3)];
+
+    api.tagging.list = vi.fn(async () => ({ ok: true as const, clips, from: 'server' as const, atIso: '2026-12-28T10:00:00.000Z' }));
+    api.tagging.save = vi.fn(async () => { clips = [kept, clip(2), clip(3)]; return { ok: false, reason: 'untagged', message: 'kept' }; });
+    const { hook } = await opened(api);
+
+    expect(hook.result.current.left).toBe(3);
+
+    await act(async () => { await hook.result.current.save(); });
+    expect(api.tagging.list).toHaveBeenCalledTimes(2);
+    expect(hook.result.current).toMatchObject({ busy: null, notice: { tone: 'warning', retry: undefined } });
+    expect(hook.result.current.notice?.text).toBe('This clip is kept without a name by an administrator’s decision, so it cannot be named here.');
+    expect(hook.result.current.current).toMatchObject({ mediaId: 'MED-1', status: 'untagged' });
+    expect(hook.result.current.left).toBe(2);
+  });
+
   it('a save the bridge loses: said as the server being away, and the screen is not left busy', async () => {
     const api = bridge();
 

@@ -20,7 +20,7 @@ function clip(at: number, { state, ...over }: Shape): SyncView {
   const done: Record<SyncState, number> = { queued: 0, uploading: 0.38, stored: 1, failed: 1, waiting: 0, skipped: 0 };
 
   return {
-    mediaId: `MED-${at}`, name: `AMINA_OTIENO_34_STABLE_KISUMU__C000${at}.mp4`, clipTag: `C000${at}.MP4`, state,
+    mediaId: `MED-${at}`, name: `AMINA_OTIENO_34_STABLE_KISUMU__C000${at}.mp4`, clipTag: `C000${at}.MP4`, kept: false, state,
     offset: Math.round(totalBytes * done[state]), totalBytes, percent: Math.round(done[state] * 100),
     error: state === 'failed' ? 'hash_mismatch' : null, position: state === 'waiting' ? 3 : null, ...over,
   };
@@ -38,7 +38,7 @@ function clipsFor(state: string): SyncView[] {
     case 'offline': return [clip(4, { state: 'waiting', position: null }), clip(5, { state: 'waiting', position: null }), ...stored];
     case 'copying':
     case 'copying-hdd': return [...stored, clip(4, { state: state === 'copying' ? 'uploading' : 'queued' }), clip(5, { state: 'queued' }), clip(6, { state: 'queued' })];
-    default: return [...stored, clip(4, { state: 'uploading' }), clip(5, { state: 'queued' }), clip(6, { state: 'queued' }), clip(7, { state: 'waiting' }), clip(8, { state: 'failed' })];
+    default: return [...stored, clip(4, { state: 'uploading' }), clip(5, { state: 'queued' }), clip(6, { state: 'queued' }), clip(7, { state: 'waiting' }), clip(8, { state: 'failed' }), clip(9, { state: 'queued', kept: true, name: 'FILE0001.MP4', clipTag: 'FILE0001.MP4' })];
   }
 }
 

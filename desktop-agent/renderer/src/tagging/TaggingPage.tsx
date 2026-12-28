@@ -67,11 +67,13 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
       if (!clip) return;
 
       const readOnly = here.closed !== null;
+      // A clip kept without a name is not to be named: Enter does nothing
+      const kept = clip.status === 'untagged';
       const field = tag === 'INPUT' && target instanceof HTMLInputElement && textInputs.has(target.type);
 
       if (event.key === 'Enter' && !event.shiftKey && (command || field)) {
         event.preventDefault();
-        if (!here.busy && !readOnly) void here.save();
+        if (!here.busy && !readOnly && !kept) void here.save();
 
         return;
       }
@@ -122,6 +124,8 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
 
   const clip = tagging.current;
   const readOnly = tagging.closed !== null;
+  // An administrator kept this clip without a name (05, section 6): there is nothing to name here
+  const kept = clip?.status === 'untagged';
   const previous = () => { void (clip ? tagging.previous() : tagging.goTo(tagging.order.length - 1)); };
   // The window's way back is Today; the small form's is to close
   const back = floating
@@ -194,7 +198,7 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
       <span className="truncate text-label text-ink">{t(clip.cardLabel ? 'tagging.position' : 'tagging.positionNoCard', { card: clip.cardLabel ?? '', n: tagging.at + 1, m: tagging.order.length })}</span>
       <span className="truncate text-caption text-ink-secondary">
         {t('tagging.left', { n: tagging.left })}
-        {clip.status === 'discarded' && clip.discard?.reason ? ` · ${t('tagging.setAsideDone', { reason: reasonLabel(tagging.form, clip.discard.reason) })}` : ''}
+        {kept ? ` · ${t('tagging.kept.title')}` : clip.status === 'discarded' && clip.discard?.reason ? ` · ${t('tagging.setAsideDone', { reason: reasonLabel(tagging.form, clip.discard.reason) })}` : ''}
       </span>
     </div>
   );
@@ -211,16 +215,21 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
       {clip.status === 'discarded'
         ? <Button size="sm" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'taking-back'} busyLabel={t('tagging.takingBack')} onClick={() => { void tagging.takeBack(); }}>{t('tagging.takeBack')}</Button>
         : <Button size="sm" disabled={readOnly || tagging.from !== 'server' || tagging.busy !== null} onClick={tagging.askDiscard}>{t('tagging.setAside')}</Button>}
-      <Button size="sm" variant="primary" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'saving'} busyLabel={t('tagging.saving')} onClick={() => { void tagging.save(); }}>
-        {t('tagging.save')} <kbd className="ml-1 rounded-control bg-primary-hover/40 px-1 font-sans text-caption">{mod}↵</kbd>
-      </Button>
+      {!kept && (
+        <Button size="sm" variant="primary" disabled={readOnly || tagging.from !== 'server'} busy={tagging.busy === 'saving'} busyLabel={t('tagging.saving')} onClick={() => { void tagging.save(); }}>
+          {t('tagging.save')} <kbd className="ml-1 rounded-control bg-primary-hover/40 px-1 font-sans text-caption">{mod}↵</kbd>
+        </Button>
+      )}
     </>
   );
   const form = (
     <section aria-labelledby="tag-form-title" className={cx('flex min-h-0 flex-col bg-surface', !floating && 'border-l border-line')}>
-      <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 pb-3" onSubmit={(event) => { event.preventDefault(); if (!readOnly) void tagging.save(); }} noValidate aria-busy={tagging.busy !== null}>
-        <h2 id="tag-form-title" className="text-body font-semibold text-ink">{t('tagging.form.title')}</h2>
-        {tagging.form && (
+      <form className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 pb-3" onSubmit={(event) => { event.preventDefault(); if (!readOnly && !kept) void tagging.save(); }} noValidate aria-busy={tagging.busy !== null}>
+        <h2 id="tag-form-title" className="text-body font-semibold text-ink">{kept ? t('tagging.kept.title') : t('tagging.form.title')}</h2>
+        {/* A clip an administrator kept without a name (05, section 6): nothing to fill in, and why */}
+        {kept ? (
+          <p className="rounded-control border border-line bg-canvas p-3 text-body text-ink-secondary" role="status">{t('tagging.kept.note')}</p>
+        ) : tagging.form && (
           <TagFormFields form={tagging.form} values={tagging.values} errors={tagging.errors} readOnly={readOnly || tagging.busy === 'saving'} onChange={tagging.keep} focusKey={clip.mediaId} />
         )}
       </form>
@@ -228,13 +237,13 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
       {/* The name the clip will be given stays in view, whatever the form's height */}
       <div className="shrink-0 border-t border-line bg-canvas px-5 py-2.5">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-caption text-ink-secondary">{t('tagging.savedAs')}</p>
+          <p className="text-caption text-ink-secondary">{kept ? t('tagging.kept.file', { file: clip.originalFilename ?? clip.clipTag ?? '' }) : t('tagging.savedAs')}</p>
           {tagging.dirty && !readOnly && (
             <Button type="button" size="sm" variant="quiet" onClick={() => { void tagging.dropTyping(); }}>{t('tagging.clearTyping')}</Button>
           )}
         </div>
         {clip.status === 'tagged' && clip.displayFilename && !clip.needsName && <p className="text-caption text-ink-secondary">{t('tagging.savedAsTagged', { name: clip.displayFilename })}</p>}
-        <code className="block break-all font-mono text-caption text-ink">{name}</code>
+        {!kept && <code className="block break-all font-mono text-caption text-ink">{name}</code>}
         {clip.needsName && (
           <div className="mt-2 flex items-start justify-between gap-3 rounded-control border border-warning bg-warning-soft px-3 py-2" role="status">
             <p className="min-w-0 text-caption text-ink">{t('tagging.fileRenamed', { file: fileNameOf(clip.localPath), name: clip.displayFilename ?? '' })}</p>

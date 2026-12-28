@@ -419,6 +419,49 @@ describe('the queue of clips going to the server', () => {
     expect(queue.view().clips.map((clip) => clip.mediaId)).toEqual(['MED-3']);
   });
 
+  it('a clip an administrator kept without a name goes up as it is, by the camera’s name for the file, on the server’s word', async () => {
+    const folder = await place(1000, 1000);
+    const { api, calls } = server();
+    // This computer keeps no save for the first, and was told of the second: the server's list says of both
+    const { queue } = await setup(folder, [
+      held(folder, 1, 1000, '2026-12-28T09:00:00.000Z', { tag: undefined }),
+      held(folder, 2, 1000, '2026-12-28T09:01:00.000Z', { tag: { status: 'untagged', revision: 1, atIso: 't0' } }),
+    ], api);
+
+    await queue.rebuild([{ mediaId: 'MED-1', status: 'untagged', storageState: 'queued' }, { mediaId: 'MED-2', status: 'untagged', storageState: 'queued' }], 'NAIROBI');
+    await queue.idle();
+
+    expect(queue.view().clips.map((clip) => [clip.mediaId, clip.name, clip.clipTag, clip.kept, clip.state])).toEqual([
+      ['MED-1', 'C0001.MP4', 'C0001.MP4', true, 'stored'],
+      ['MED-2', 'C0002.MP4', 'C0002.MP4', true, 'stored'],
+    ]);
+    expect(calls.filter((call) => call.call === 'complete').map((call) => call.mediaId)).toEqual(['MED-1', 'MED-2']);
+
+    // While the server is away, the registry's word of a kept clip stands, as a named clip's does; of a clip it was never told of, nothing does
+    const other = await place(1000, 1000);
+    const away = await setup(other, [held(other, 1, 1000, '2026-12-28T09:00:00.000Z', { tag: { status: 'untagged', revision: 1, atIso: 't0' } }), held(other, 2, 1000, '2026-12-28T09:01:00.000Z', { tag: undefined })], api);
+
+    await away.queue.rebuild(null);
+
+    expect(away.queue.view().clips.map((clip) => [clip.mediaId, clip.kept])).toEqual([['MED-1', true]]);
+
+    // Set aside since, on the server already, or still waiting for a name: nothing goes
+    const third = await place(1000, 1000, 1000);
+    const since = await setup(third, [1, 2, 3].map((at) => held(third, at, 1000, `2026-12-28T09:0${at}:00.000Z`, { tag: undefined })), api);
+    const before = calls.length;
+
+    await since.queue.rebuild([
+      { mediaId: 'MED-1', status: 'discarded', storageState: 'skipped' },
+      { mediaId: 'MED-2', status: 'untagged', storageState: 'stored' },
+      { mediaId: 'MED-3', status: 'undecided', storageState: 'not_queued' },
+    ], 'NAIROBI');
+    await since.queue.idle();
+
+    expect(since.queue.view().clips).toEqual([]);
+    expect(since.queue.stateOf('MED-2')).toBe('stored');
+    expect(calls).toHaveLength(before);
+  });
+
   it('the server queueing again a clip this computer thought stored or skipped: it goes again from here', async () => {
     const folder = await place(1000, 1000);
     const { api, calls, faults } = server();

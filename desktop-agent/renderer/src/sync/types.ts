@@ -5,10 +5,12 @@ export type SyncState = 'queued' | 'uploading' | 'stored' | 'failed' | 'waiting'
 
 export type SyncView = {
   mediaId: string;
-  /** The name the clip was given */
+  /** The name the clip was given, or the camera's own for one kept without a name */
   name: string;
   /** The clip's own name on the card: C0001.MP4 */
   clipTag: string;
+  /** The clip goes up without a name, as an administrator decided (05, section 6) */
+  kept: boolean;
   state: SyncState;
   /** The bytes the server has of the file */
   offset: number;

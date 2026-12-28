@@ -437,6 +437,12 @@ A screen is not finished until all of these exist for it.
   Closing and exempting are asked for in a dialog, since the first has no way
   back from here and the second keeps a reason. The moments of a close-out are
   written as dates, never as *just now*, since they are read the next day.
+- **A kept clip says what it is, in both of the agent's windows** (6.2b): the
+  naming screen shows a clip an administrator kept without a name without a
+  form and without *Save*, and says why in one sentence, since a form that
+  cannot be sent is a small cruelty; *Set aside* stays, because the footage
+  is the editor's. The Sync screen calls it *Kept without a name* over the
+  camera's file name, never showing `FILE0001.MP4` as if it were a name.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

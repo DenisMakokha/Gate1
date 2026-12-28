@@ -5,7 +5,7 @@ import type { SyncView } from '../types';
 const MB = 1024 ** 2;
 
 function clip(at: number, state: SyncView['state'], over: Partial<SyncView> = {}): SyncView {
-  return { mediaId: `MED-${at}`, name: `MARY_${at}__C000${at}.mp4`, clipTag: `C000${at}.MP4`, state, offset: 0, totalBytes: 100 * MB, percent: 0, error: null, position: null, ...over };
+  return { mediaId: `MED-${at}`, name: `MARY_${at}__C000${at}.mp4`, clipTag: `C000${at}.MP4`, kept: false, state, offset: 0, totalBytes: 100 * MB, percent: 0, error: null, position: null, ...over };
 }
 
 describe('the queue as a person reads it', () => {

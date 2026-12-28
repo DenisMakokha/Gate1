@@ -32,7 +32,8 @@ export type ServerClip = {
   copied_at?: string | null;
 };
 
-export type ClipStatus = 'undecided' | 'tagged' | 'discarded' | 'failed';
+/** `untagged`: an administrator kept the clip without a name (05, section 6). It is not waiting for this editor, cannot be named here, and still may be set aside by them. */
+export type ClipStatus = 'undecided' | 'tagged' | 'discarded' | 'failed' | 'untagged';
 
 /** One clip as the tagging screen shows it */
 export type ClipView = {
@@ -68,7 +69,7 @@ export type SaveAnswer =
   | { ok: true; clip: ClipView; /** The copy was given its name, already had it, or could not be */ renamed: 'yes' | 'already' | 'no'; renameProblem?: string }
   | { ok: false; reason: 'invalid'; errors: FieldErrors }
   | { ok: false; reason: 'conflict'; message: string; currentRevision: number; currentValues: TagValues | null }
-  | { ok: false; reason: 'closed' | 'not-copied' | 'not-yours' | 'unreachable' | 'unknown'; message: string };
+  | { ok: false; reason: 'closed' | 'not-copied' | 'not-yours' | 'untagged' | 'unreachable' | 'unknown'; message: string };
 
 export type DiscardAnswer =
   | { ok: true; clip: ClipView }
@@ -119,7 +120,7 @@ function needsName(displayFilename: string | null | undefined, localPath: string
 }
 
 const statusOf = (clip: { status?: string; ingest_state?: string }): ClipStatus => {
-  if (clip.status === 'tagged' || clip.status === 'discarded' || clip.status === 'failed') return clip.status;
+  if (clip.status === 'tagged' || clip.status === 'discarded' || clip.status === 'failed' || clip.status === 'untagged') return clip.status;
 
   return 'undecided';
 };
@@ -174,6 +175,9 @@ export class Tagging {
       this.held = (Array.isArray(told) ? told : []).map((clip) => this.viewOf(clip, drafts));
       this.knownAt = this.now();
       this.knownFrom = 'server';
+
+      // What the server says of a clip kept without a name is written down here too, so that the queue and this screen know it while the server is away
+      for (const clip of this.held) if (clip.status === 'untagged') await this.keepUnnamed(clip);
 
       return { ok: true, clips: this.held.map((clip) => ({ ...clip })), from: 'server', atIso: this.knownAt };
     } catch {
@@ -249,6 +253,13 @@ export class Tagging {
         return { ok: false, reason: 'conflict', message: String(refused.body.message ?? ''), currentRevision: Number(refused.body.current_revision ?? revision), currentValues: refused.body.current_values ?? null };
       }
       if (refused.status === 423) return { ok: false, reason: 'closed', message: String(refused.body.message ?? '') };
+
+      // Kept without a name since this list was read: the list is read again, so that the screen says of the clip what the server does
+      if (refused.status === 409 && refused.body.error === 'clip_untagged') {
+        await this.readList();
+
+        return { ok: false, reason: 'untagged', message: String(refused.body.message ?? '') };
+      }
 
       const reason = refused.status === 409 ? 'not-copied' : refused.status === 403 ? 'not-yours' : 'unknown';
 
@@ -488,6 +499,15 @@ export class Tagging {
     return { mediaId, clipTag: null, eventName: null, cardLabel: null, status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: null, sidecars: [], sizeBytes: 0, originalFilename: null, hasDraft: false, needsName: false };
   }
 
+  /** Writes down that an administrator kept the clip without a name; said once, as the server last said it */
+  private async keepUnnamed(clip: ClipView): Promise<void> {
+    const held = this.deps.registry.get(clip.mediaId);
+
+    if (!held || held.tag?.status === 'untagged') return;
+
+    await this.deps.registry.patch(clip.mediaId, { tag: { status: 'untagged', revision: clip.revision, atIso: this.now() } });
+  }
+
   /** A clip as this computer keeps it, for the window: where the copy is, and whether a draft waits */
   private viewOf(clip: ServerClip, drafts: Record<string, { values: TagValues }>): ClipView {
     const mediaId = String(clip.media_id ?? '');
@@ -546,13 +566,14 @@ export class Tagging {
     const draft = drafts[held.mediaId]?.values ?? null;
     const tagged = held.tag?.status === 'tagged';
     const discarded = held.tag?.status === 'discarded';
+    const kept = held.tag?.status === 'untagged';
 
     return {
       mediaId: held.mediaId,
       clipTag: null,
       eventName: null,
       cardLabel: held.cardLabel,
-      status: discarded ? 'discarded' : tagged ? 'tagged' : 'undecided',
+      status: discarded ? 'discarded' : tagged ? 'tagged' : kept ? 'untagged' : 'undecided',
       revision: held.tag?.revision ?? 1,
       values: tagged ? (held.tag?.values as TagValues | undefined) ?? null : draft,
       displayFilename: held.tag?.displayFilename ?? null,

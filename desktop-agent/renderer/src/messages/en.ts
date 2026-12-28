@@ -245,8 +245,14 @@ export default {
     refused: {
       'not-copied': 'This clip has no checked copy on a computer yet, so it cannot be named.',
       'not-yours': 'Only the editor who copied this clip names it.',
+      untagged: 'This clip is kept without a name by an administrator’s decision, so it cannot be named here.',
       unreachable: 'The server cannot be reached. Nothing was changed, and what you typed is kept on this computer.',
       unknown: 'The server did not take it. Try again; if it goes on, tell your group leader.',
+    },
+    kept: {
+      title: 'Kept without a name',
+      note: 'An administrator decided that this clip goes to the server as it is. It cannot be named here. You can still set it aside.',
+      file: 'Goes up as {file}',
     },
     setAsideDone: 'Set aside: {reason}.',
     takeBackDone: 'Taken back. The clip waits for a name again.',
@@ -313,7 +319,7 @@ export default {
 
   sync: {
     title: 'Sync',
-    intro: 'Named clips go to the server from here, the oldest first. There is nothing to do unless one needs a look.',
+    intro: 'Named clips go to the server from here, the oldest first, and those an administrator kept without a name. There is nothing to do unless one needs a look.',
     summary: 'Where the clips stand',
     ofLabel: 'On the server',
     of: '{done} of {total} {total, plural, one {clip} other {clips}}',
@@ -330,6 +336,7 @@ export default {
     paused: 'Sync is paused. When you say Go on, the clips continue from where they were.',
     copying: 'A card is being copied: one clip goes up at a time, slower, so that the copy has the disk.',
     copyingHardDisk: 'A card is being copied on a hard disk: clips wait until the copy has ended.',
+    kept: 'Kept without a name',
     showStored: 'Show the {n} {n, plural, one {clip} other {clips}} on the server',
     hideStored: 'Hide the clips on the server',
     waiting: '{n} {n, plural, one {report is} other {reports are}} waiting for the server',

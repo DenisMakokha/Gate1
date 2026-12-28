@@ -17,7 +17,7 @@ function clip(at: number, state: SyncView['state'], over: Partial<SyncView> = {}
   const totalBytes = (1300 + at * 870) * MB;
 
   return {
-    mediaId: `MED-${at}`, name: `AMINA_OTIENO_34_STABLE_KISUMU__C000${at}.mp4`, clipTag: `C000${at}.MP4`, state, offset: Math.round(totalBytes * percent / 100), totalBytes, percent,
+    mediaId: `MED-${at}`, name: `AMINA_OTIENO_34_STABLE_KISUMU__C000${at}.mp4`, clipTag: `C000${at}.MP4`, kept: false, state, offset: Math.round(totalBytes * percent / 100), totalBytes, percent,
     error: state === 'failed' ? 'hash_mismatch' : null, position: state === 'waiting' ? 3 : null, ...over,
   };
 }
@@ -69,6 +69,17 @@ describe('Sync', () => {
     expect(within(shown[1]).getByRole('progressbar', { name: 'Uploading' })).toHaveAttribute('aria-valuenow', String(Math.round(3040 * MB * 0.38)));
     expect(within(shown[2]).getByText('Waiting · place 7')).toBeInTheDocument();
     expect(within(shown[2]).getByText(`C0003.MP4 · ${formatBytes(3910 * MB)}`)).toBeInTheDocument();
+  });
+
+  it('a clip kept without a name is said so, with the camera’s name for its file under it, not as a name', () => {
+    render(<SyncPage sync={sync(view([clip(1, 'queued', { kept: true, name: 'FILE0001.MP4', clipTag: 'FILE0001.MP4' }), clip(2, 'uploading')]))} />);
+
+    const shown = rows();
+
+    expect(shown.map((row) => row.getAttribute('aria-label'))).toEqual(['AMINA_OTIENO_34_STABLE_KISUMU__C0002.mp4', 'Kept without a name']);
+    expect(within(shown[1]).getByText('Kept without a name')).toBeInTheDocument();
+    expect(within(shown[1]).getByText(`FILE0001.MP4 · ${formatBytes((1300 + 870) * MB)}`)).toBeInTheDocument();
+    expect(within(shown[1]).getByText('Queued')).toBeInTheDocument();
   });
 
   it('Retry sends the clip again from zero, by its id; a copy that is gone offers nothing', async () => {

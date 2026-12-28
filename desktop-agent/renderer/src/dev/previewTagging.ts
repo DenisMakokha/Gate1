@@ -44,6 +44,7 @@ function clipsFor(state: string): ClipView[] {
     case 'done': return [clip(1, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0001.mp4' }), clip(2, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0002.mp4' })];
     case 'skipped': return [clip(1, { status: 'discarded', discard: { reason: 'duplicate', note: null } }), clip(2, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0002.mp4' }), clip(3)];
     case 'discarded': return [clip(1, { status: 'discarded', discard: { reason: 'duplicate', note: 'Same take as C0004' } }), clip(2), clip(3)];
+    case 'kept': return [clip(1, { status: 'untagged', storageState: 'queued', originalFilename: 'FILE0001.MP4', localPath: '/Users/mary/Movies/Gate1/SD-014/FILE0001.MP4' }), clip(2), clip(3)];
     default: return [clip(1), clip(2), clip(3), clip(4, { status: 'tagged', revision: 2, values: saved, displayFilename: 'AMINA_OTIENO_34_STABLE_KISUMU__C0004.mp4' })];
   }
 }

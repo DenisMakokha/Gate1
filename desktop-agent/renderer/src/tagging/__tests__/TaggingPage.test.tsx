@@ -139,6 +139,29 @@ describe('the tagging screen', () => {
     expect(screen.getByText(/Enter in a field or ⌘ \+ Enter saves/)).toBeInTheDocument();
   });
 
+  it('a clip an administrator kept without a name: said so, with nothing to fill in and no Save; Set aside is still offered', () => {
+    const kept = clip(1, { status: 'untagged', storageState: 'queued', originalFilename: 'FILE0001.MP4', localPath: '/copies/FILE0001.MP4' });
+    const state = tagging({ clips: { 'MED-1': kept, 'MED-2': clip(2) }, current: kept, values: {}, left: 1 });
+
+    show(state);
+    expect(screen.getByText('SD-014 · Clip 1 of 2')).toBeInTheDocument();
+    expect(screen.getByText('1 left · Kept without a name')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Kept without a name');
+    expect(screen.getByRole('status')).toHaveTextContent('An administrator decided that this clip goes to the server as it is. It cannot be named here. You can still set it aside.');
+    expect(screen.queryByRole('textbox', { name: 'Full name' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save and next/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Goes up as FILE0001.MP4')).toBeInTheDocument();
+    expect(screen.queryByText('C0001.mp4')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set aside' })).toBeEnabled();
+    expect(document.querySelector('video')).toHaveAttribute('src', 'gate1-clip://clip/MED-1');
+
+    // Enter saves nothing; ⌘ D still asks to set it aside
+    fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true });
+    expect(state.save).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'd', metaKey: true });
+    expect(state.askDiscard).toHaveBeenCalledTimes(1);
+  });
+
   it('has the cursor waiting in the first field of each clip that comes on screen', () => {
     const { rerender } = render(<TaggingPage tagging={tagging()} platform="darwin" onLeave={() => undefined} />);
 

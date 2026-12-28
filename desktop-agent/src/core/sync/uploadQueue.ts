@@ -36,9 +36,11 @@ export type ServerWord = { mediaId: string; status: string; storageState: string
 
 export type SyncView = {
   mediaId: string;
-  /** The name the clip was given */
+  /** The name the clip was given, or the camera's own for one kept without a name */
   name: string;
   clipTag: string;
+  /** The clip goes up without a name, as an administrator decided (05, section 6) */
+  kept: boolean;
   state: SyncState;
   offset: number;
   totalBytes: number;
@@ -56,7 +58,7 @@ export type SyncCounting = Record<'queued' | 'uploading' | 'stored' | 'failed' |
 export type SyncQueueView = { paused: boolean; counting: SyncCounting; clips: SyncView[]; online: boolean; copy: CopyFacts };
 
 /** A copy that goes up from this computer */
-type Entry = { mediaId: string; localPath: string; sha256: string; size: number; name: string; clipTag: string; renamedAt: string };
+type Entry = { mediaId: string; localPath: string; sha256: string; size: number; name: string; clipTag: string; kept: boolean; renamedAt: string };
 
 /** What the server said of the upload when asked: go on from here, ask again after a wait, or stop (the clip's state says why) */
 type Standing = { kind: 'go'; token: string; offset: number; chunkBytes: number } | { kind: 'again' } | { kind: 'stop' };
@@ -147,6 +149,9 @@ export class UploadQueue extends EventEmitter {
    * is away) the registry's word is taken, and the server says at the first ask whether the file
    * is there already.
    *
+   * What goes is a named clip, or one an administrator kept without a name (05, section 6): the
+   * server's list says which, as the registry does when the list cannot be had.
+   *
    * `ofMeeting` is the meeting whose clips the list is of (null: every meeting's). A clip of
    * another meeting is not in that list, and still goes up: the server takes a renamed clip
    * whatever meeting it was copied in.
@@ -154,24 +159,33 @@ export class UploadQueue extends EventEmitter {
   async rebuild(server: ServerWord[] | null, ofMeeting?: string | null): Promise<void> {
     await this.load();
 
-    const held = (await this.deps.registry.all()).filter((here) => !here.deletedByUserAtIso && here.tag?.status === 'tagged' && here.tag.reported !== false && here.localPath);
+    const held = (await this.deps.registry.all()).filter((here) => !here.deletedByUserAtIso && here.localPath);
     const said = new Map((server ?? []).map((clip) => [clip.mediaId, clip]));
     const fresh = new Map<string, Entry>();
 
     for (const here of held) {
       const record = this.records[here.mediaId];
       const word = said.get(here.mediaId);
+      const named = here.tag?.status === 'tagged';
+      // A named copy whose telling of where it is now did not arrive waits for the rename work (core/tagging, `settle`), whatever the list says
+      const unreported = here.tag?.status === 'tagged' && here.tag.reported === false;
+      // This computer's own word of the copy, for when the server's is not given: named and told, or kept without a name as the server last said
+      const own = named && !unreported ? 'tagged' : here.tag?.status === 'untagged' ? 'untagged' : null;
+      // The server's word stands where it is given
+      const status = word ? word.status : own;
+
+      if (unreported) continue;
+
+      if (word?.storageState === 'stored') {
+        if (record?.state !== 'stored') await this.keep(here.mediaId, { state: 'stored', offset: here.size, error: null, position: null, token: null });
+
+        continue;
+      }
+
+      // Nothing named or kept, set aside since, or no longer queued by the server: nothing goes
+      if ((status !== 'tagged' && status !== 'untagged') || word?.storageState === 'not_queued' || word?.storageState === 'skipped') continue;
 
       if (word) {
-        if (word.storageState === 'stored') {
-          if (record?.state !== 'stored') await this.keep(here.mediaId, { state: 'stored', offset: here.size, error: null, position: null, token: null });
-
-          continue;
-        }
-
-        // Set aside since, or no longer queued by the server: nothing goes
-        if (word.status !== 'tagged' || word.storageState === 'not_queued' || word.storageState === 'skipped') continue;
-
         // Queued by the server again (a failure of its own undone, a skip undone): it goes from here whatever this computer thought
         const undone = word.storageState === 'queued' ? ['failed', 'stored', 'skipped'] : word.storageState === 'uploading' ? ['stored', 'skipped'] : [];
 
@@ -182,7 +196,7 @@ export class UploadQueue extends EventEmitter {
       }
 
       fresh.set(here.mediaId, {
-        mediaId: here.mediaId, localPath: here.localPath, sha256: here.sha256, size: here.size, name: here.tag?.displayFilename ?? here.name, clipTag: here.name, renamedAt: here.tag?.atIso ?? here.copiedAtIso,
+        mediaId: here.mediaId, localPath: here.localPath, sha256: here.sha256, size: here.size, name: here.tag?.displayFilename ?? here.name, clipTag: here.name, kept: status === 'untagged', renamedAt: here.tag?.atIso ?? here.copiedAtIso,
       });
     }
 
@@ -207,7 +221,7 @@ export class UploadQueue extends EventEmitter {
 
         counting[record.state] += 1;
 
-        return { mediaId: entry.mediaId, name: entry.name, clipTag: entry.clipTag, state: record.state, offset: record.offset, totalBytes: entry.size, percent, error: record.error, position: record.position };
+        return { mediaId: entry.mediaId, name: entry.name, clipTag: entry.clipTag, kept: entry.kept, state: record.state, offset: record.offset, totalBytes: entry.size, percent, error: record.error, position: record.position };
       });
 
     return { paused: this.pausedByPerson, counting, clips, online: this.deps.online(), copy: this.deps.copy() };

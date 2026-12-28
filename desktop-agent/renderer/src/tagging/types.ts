@@ -29,7 +29,8 @@ export type TagValues = {
 /** What is wrong with a save, field by field, as the server answers a refused form */
 export type FieldErrors = Record<string, string[]>;
 
-export type ClipStatus = 'undecided' | 'tagged' | 'discarded' | 'failed';
+/** `untagged`: an administrator kept the clip without a name (05, section 6); it is not waiting for this editor and cannot be named here */
+export type ClipStatus = 'undecided' | 'tagged' | 'discarded' | 'failed' | 'untagged';
 
 export type ClipView = {
   mediaId: string;
@@ -71,7 +72,7 @@ export type SaveAnswer =
   | { ok: true; clip: ClipView; renamed: 'yes' | 'already' | 'no'; renameProblem?: string }
   | { ok: false; reason: 'invalid'; errors: FieldErrors }
   | { ok: false; reason: 'conflict'; message: string; currentRevision: number; currentValues: TagValues | null }
-  | { ok: false; reason: 'closed' | 'not-copied' | 'not-yours' | 'unreachable' | 'unknown'; message: string };
+  | { ok: false; reason: 'closed' | 'not-copied' | 'not-yours' | 'untagged' | 'unreachable' | 'unknown'; message: string };
 
 export type DiscardAnswer =
   | { ok: true; clip: ClipView }

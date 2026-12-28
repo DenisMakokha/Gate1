@@ -393,6 +393,11 @@ export function useTagging(api: Bridge | undefined, shown = true, floating: Floa
       } else if (answer.reason === 'closed') {
         dispatch({ type: 'closed', message: answer.message || t('tagging.closed') });
         dispatch({ type: 'busy', busy: null });
+      } else if (answer.reason === 'untagged') {
+        // Kept without a name since the list was read: said, and the list is read again so that the clip on screen says so too
+        dispatch({ type: 'busy', busy: null });
+        tell('warning', 'tagging.refused.untagged');
+        await refresh();
       } else {
         dispatch({ type: 'busy', busy: null });
         const key = `tagging.refused.${answer.reason}`;
@@ -403,7 +408,7 @@ export function useTagging(api: Bridge | undefined, shown = true, floating: Floa
       dispatch({ type: 'busy', busy: null });
       tell('warning', 'tagging.refused.unreachable', {}, 'save');
     }
-  }, [tagging, flush, goTo, tell]);
+  }, [tagging, flush, goTo, tell, refresh]);
 
   const discard = useCallback(async (reason: string, note: string) => {
     const here = latest.current;

@@ -35,13 +35,15 @@ export type HeldClip = {
   deletionTold?: boolean;
   /**
    * What the person did with the copy here, as the server last said of it (core/tagging). Not
-   * there until the clip was saved or set aside from this computer.
+   * there until the clip was saved or set aside from this computer, or the server said an
+   * administrator kept it without a name.
    */
   tag?: HeldTag;
 }
 
 export type HeldTag = {
-  status: 'tagged' | 'discarded';
+  /** `untagged`: an administrator kept the clip without a name (05, section 6), as the server last said of it; never written from a save here */
+  status: 'tagged' | 'discarded' | 'untagged';
   revision: number;
   displayFilename?: string;
   /** The values of the last save, as this computer sent them: what the form shows when the server is away */

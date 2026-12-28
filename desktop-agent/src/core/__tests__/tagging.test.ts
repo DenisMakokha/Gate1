@@ -240,6 +240,53 @@ describe('tagging the clips this computer holds', () => {
     ]);
   });
 
+  it('a clip an administrator kept without a name is a status of its own: not waiting for this editor, not to be named here, and still theirs to set aside', async () => {
+    const folder = await place('C0001.MP4', 'C0001.JPG');
+    const kept = "This clip is kept without a name by an administrator's decision; it can no longer be named from an editor's computer.";
+    const { api } = server({ tag: refuses(409, { error: 'clip_untagged', message: kept }) });
+    let word: ServerClip[] | Error = [told()];
+    let asks = 0;
+    const changing: TaggingApi = { ...api, clips: async (params) => { asks += 1; if (word instanceof Error) throw word; return word; } };
+    const { tagging, registry } = await setup(folder, changing);
+
+    // Read while the server still said it was waiting for a name
+    expect(await tagging.list()).toMatchObject({ ok: true });
+    expect(tagging.undecided()).toBe(1);
+
+    // The server's word now: kept without a name, and on its way
+    word = [told({ status: 'untagged', storage_state: 'queued' })];
+
+    const listed = await tagging.list();
+
+    expect(listed.ok && listed.clips.map((clip) => [clip.status, clip.storageState, clip.values])).toEqual([['untagged', 'queued', null]]);
+    expect(tagging.undecided()).toBe(0, 'not waiting for this editor any more');
+    expect(registry.get('MED-7F3A91C2')?.tag).toMatchObject({ status: 'untagged', revision: 1 });
+    expect(asks).toBe(2);
+
+    // The server away: this computer says of the clip what the server last said
+    word = offline();
+
+    const offlineList = await tagging.list();
+
+    expect(offlineList).toMatchObject({ ok: true, from: 'this-computer' });
+    expect(offlineList.ok && offlineList.clips.map((clip) => clip.status)).toEqual(['untagged']);
+    expect(tagging.undecided()).toBe(0);
+
+    // A save is refused in the server's words; nothing here was renamed, and the list is read again
+    word = [told({ status: 'untagged', storage_state: 'queued' })];
+    const before = asks;
+
+    expect(await tagging.save('MED-7F3A91C2', values, 1)).toEqual({ ok: false, reason: 'untagged', message: kept });
+    expect(asks).toBe(before + 1);
+    expect((await fs.readdir(folder)).sort()).toEqual(['C0001.JPG', 'C0001.MP4', 'clips.json']);
+
+    // Set aside is still the editor's to do: the camera's footage is theirs
+    const aside = await tagging.discard('MED-7F3A91C2', 'duplicate');
+
+    expect(aside.ok && aside.clip.status).toBe('discarded');
+    expect(registry.get('MED-7F3A91C2')?.tag).toMatchObject({ status: 'discarded' });
+  });
+
   it('opens a clip with the form and its draft', async () => {
     const folder = await place();
     const { api } = server();
