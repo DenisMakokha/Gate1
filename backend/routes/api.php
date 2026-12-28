@@ -122,6 +122,15 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     // The earlier deletion of a meeting's clips from editors' machines (unsafe, switched off
     // since 0.5) is gone with its endpoints; local cleanup is `/cleanup/*` below (07, 6.4).
 
+    // The switch that stops the clearing of cards everywhere (06, S-11): set by an administrator on Data protection,
+    // read by the coordinator; every device hears of it in the next config it is given
+    Route::middleware('role:admin,team-lead')->group(function () {
+        Route::get('/settings/clear-card', [SettingsController::class, 'clearCard']);
+    });
+    Route::middleware('role:admin')->group(function () {
+        Route::put('/settings/clear-card', [SettingsController::class, 'updateClearCard']);
+    });
+
     // System settings (admin only)
     Route::middleware('role:admin')->prefix('settings')->group(function () {
         Route::get('/', [SettingsController::class, 'index']);

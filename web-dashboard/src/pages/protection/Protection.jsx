@@ -6,6 +6,7 @@ import { words } from '../../messages';
 import protectionWords from '../../messages/protection';
 import { REFRESH_MS, mayDecide, orderOf, protectionService, totalsOf } from '../../services/protection';
 import { Banner, Button, InlineNotice, Loading, Skeleton, Tabs, Timestamp, useToast } from '../../ui';
+import Clearing from './Clearing';
 import { ComputersDialog, Headline, MeetingsTable, PolicyCard, Rule, StepDialog, dayOf } from './parts';
 import Removals from './Removals';
 import Retention from './Retention';
@@ -191,6 +192,7 @@ export default function Protection() {
       {tab === 'cleanup' && (
         <div id="protection-cleanup-panel" role="tabpanel" aria-labelledby="protection-cleanup" className="flex flex-col gap-6">
           <Rule />
+          <Clearing mayDecide={decide} />
 
           {loading && shapes.props.children[1]}
 

@@ -502,10 +502,30 @@ class CardService
         return ['status' => $status, 'body' => ['error' => $error, 'message' => $message]];
     }
 
-    /** Whether an administrator switched the clearing of cards off for everyone. */
+    /** Whether the clearing of cards is on: so until an administrator switches it off (06, S-11). */
+    public function clearingEnabled(): bool
+    {
+        return (bool) (SystemSetting::get('clear_card.enabled') ?? true);
+    }
+
+    /** An administrator switches the clearing of cards on or off for everyone, for the record. */
+    public function saveClearingEnabled(User $by, bool $enabled): array
+    {
+        $before = $this->clearingEnabled();
+
+        if ($before === $enabled) {
+            return ['ok' => true, 'enabled' => $enabled];
+        }
+
+        SystemSetting::set('clear_card.enabled', $enabled ? '1' : '0', 'boolean', 'devices');
+        AuditLog::log('settings.clear_card', $by, null, null, ['enabled' => $before], ['enabled' => $enabled]);
+
+        return ['ok' => true, 'enabled' => $enabled];
+    }
+
     private function switchedOff(): bool
     {
-        return ! (bool) (SystemSetting::get('clear_card.enabled') ?? true);
+        return ! $this->clearingEnabled();
     }
 
     private function switchedOffAnswer(): array

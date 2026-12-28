@@ -50,7 +50,7 @@ const answer = (config, status, data) => ({ status, data, statusText: '', header
 const refuse = (config, status, data) => { throw new AxiosError(`Request failed with status code ${status}`, String(status), config, {}, answer(config, status, data)); };
 
 /** The server for the page. `who` is the person; `onRequest` may take an answer over; `failing` makes the board unreadable. */
-function protectionServer({ who = 'admin', board = aBoard(), onRequest, failing = false } = {}) {
+function protectionServer({ who = 'admin', board = aBoard(), onRequest, failing = false, clearing = true } = {}) {
   const asked = [];
   const user = { id: 5, name: who === 'admin' ? 'Administrator' : 'Rose', email: 'who@example.com', roles: [who] };
 
@@ -78,6 +78,12 @@ function protectionServer({ who = 'admin', board = aBoard(), onRequest, failing 
       if (failing) refuse(config, 500, { message: 'Server Error' });
 
       return answer(config, 200, board);
+    }
+    if (call.url === '/settings/clear-card' && call.method === 'get') return answer(config, 200, { enabled: clearing });
+    if (call.url === '/settings/clear-card' && call.method === 'put') {
+      clearing = Boolean(call.body.enabled);
+
+      return answer(config, 200, { ok: true, enabled: clearing });
     }
     if (call.url === '/cleanup/policy' && call.method === 'put') {
       if (call.body.purge_after_days === 0) refuse(config, 422, { ok: false, error: 'bad_setting', key: 'purge_after_days', message: 'purge_after_days is between 1 and 90.' });
@@ -127,6 +133,39 @@ describe('the helpers', () => {
 });
 
 describe('Data protection', () => {
+  it('the switch that stops the clearing of cards everywhere: its standing said, and an administrator turns it after a word of what it means', async () => {
+    const { asked } = protectionServer();
+    renderPage();
+
+    const card = (await screen.findByRole('heading', { name: 'Clearing cards' })).closest('section');
+
+    expect(within(card).getByText('On')).toBeInTheDocument();
+    expect(within(card).getByText(/A card may be cleared when every clip on it is safe/)).toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Switch clearing off' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Switch clearing off for everyone?' });
+
+    expect(within(dialog).getByText(/From then on no card is cleared, at any computer/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Switch it off' }));
+
+    await waitFor(() => expect(asked.find((call) => call.url === '/settings/clear-card' && call.method === 'put')?.body).toEqual({ enabled: false }));
+    expect(await within(card).findByText('Off')).toBeInTheDocument();
+    expect(within(card).getByText(/No card is cleared, at any computer/)).toBeInTheDocument();
+    expect(screen.getByText('Clearing cards is switched off.')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Switch clearing on' })).toBeInTheDocument();
+
+    // The coordinator sees the standing and has no hand on it
+    cleanup();
+    protectionServer({ who: 'team-lead', clearing: false });
+    renderPage();
+
+    const theirs = (await screen.findByRole('heading', { name: 'Clearing cards' })).closest('section');
+
+    expect(within(theirs).getByText('Off')).toBeInTheDocument();
+    expect(within(theirs).getByText('Only an administrator switches it.')).toBeInTheDocument();
+    expect(within(theirs).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('while the board is read: the shapes of what comes', () => {
     protectionServer();
     renderPage();

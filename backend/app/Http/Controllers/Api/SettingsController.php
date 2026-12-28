@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\SystemSetting;
+use App\Services\CardService;
 use App\Services\EmailService;
 use App\Support\TagForm;
 use Illuminate\Http\JsonResponse;
@@ -234,6 +235,21 @@ class SettingsController extends Controller
             'success' => false,
             'message' => 'Failed to send test email',
         ], 400);
+    }
+
+    /** The switch that stops the clearing of cards everywhere (06, S-11): an administrator's, read by the coordinator too. */
+    public function clearCard(CardService $cards): JsonResponse
+    {
+        return response()->json(['enabled' => $cards->clearingEnabled()]);
+    }
+
+    public function updateClearCard(Request $request, CardService $cards): JsonResponse
+    {
+        $request->validate(['enabled' => 'required|boolean']);
+
+        $answer = $cards->saveClearingEnabled($request->user(), (bool) $request->boolean('enabled'));
+
+        return response()->json($answer);
     }
 
     public function getGeneral(): JsonResponse

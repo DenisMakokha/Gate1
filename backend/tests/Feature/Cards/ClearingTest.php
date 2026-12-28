@@ -62,6 +62,41 @@ class ClearingTest extends ApiTestCase
         $this->getJson("/api/agent/cards/{$this->card->id}/release-check")->assertOk()->assertJsonPath('all_clear', true);
     }
 
+    public function test_an_administrator_switches_clearing_off_from_data_protection_and_it_is_recorded(): void
+    {
+        // The coordinator reads the switch and changes nothing of it
+        $this->actingAsRole('team-lead');
+        $this->getJson('/api/settings/clear-card')->assertOk()->assertJsonPath('enabled', true);
+        $this->putJson('/api/settings/clear-card', ['enabled' => false])->assertStatus(403);
+
+        $admin = $this->actingAsRole('admin');
+        $this->putJson('/api/settings/clear-card', ['enabled' => 'not a switch'])->assertStatus(422);
+        $this->putJson('/api/settings/clear-card', ['enabled' => false])->assertOk()->assertJsonPath('enabled', false);
+
+        $row = AuditLog::where('action', 'settings.clear_card')->where('user_id', $admin->id)->firstOrFail();
+
+        $this->assertTrue($row->old_values['enabled']);
+        $this->assertFalse($row->new_values['enabled']);
+
+        // Said again, it changes nothing and is not recorded again
+        $this->putJson('/api/settings/clear-card', ['enabled' => false])->assertOk();
+        $this->assertSame(1, AuditLog::where('action', 'settings.clear_card')->count());
+
+        // The editor's computer is refused from then on, and told why
+        $this->actingAs($this->editor, 'api');
+        $this->withHeader('X-Agent-Id', $this->device->agent_id);
+        $this->getJson("/api/agent/cards/{$this->card->id}/release-check")->assertStatus(403)->assertJsonPath('error', 'clearing_disabled');
+
+        // And on again, the same way
+        $this->actingAs($admin, 'api');
+        $this->putJson('/api/settings/clear-card', ['enabled' => true])->assertOk()->assertJsonPath('enabled', true);
+        $this->actingAs($this->editor, 'api');
+        $this->withHeader('X-Agent-Id', $this->device->agent_id);
+        // (the card of this test holds no clip, so the answer is the empty card's, not the switch's)
+        $this->getJson("/api/agent/cards/{$this->card->id}/release-check")->assertOk()->assertJsonMissingPath('error');
+        $this->assertSame(2, AuditLog::where('action', 'settings.clear_card')->count());
+    }
+
     public function test_release_check_lists_what_this_computer_may_clear_and_why_the_rest_may_not(): void
     {
         $here = $this->clip('E:/DCIM/FILE0001.MP4', 100, Media::INGEST_LOCAL_VERIFIED, true);

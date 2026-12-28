@@ -354,7 +354,7 @@ As implemented (6.3b, migration 24). A disk is registered before any computer ha
 | `ingest.sidecars` | `["jpg","thm","xmp","wav","nrt"]` (copied and cleared with a clip of the same base name) |
 | `devices.auto_approve` | true (devices of active editors assigned to the meeting are approved at enrolment; admins can revoke any time) |
 | `proxy.enabled`, `proxy.height`, `proxy.preset` | true, 480, veryfast |
-| `clear_card.enabled` | true (admin kill-switch) |
+| `clear_card.enabled` | true. The switch that stops the clearing of cards everywhere (06, S-11): an administrator turns it on Data protection (`PUT /settings/clear-card`, audited `settings.clear_card`); the server refuses every computer from then on, and every device hears of it in its next config |
 | `oversight.stale_after_seconds` | 90 |
 | `cards.return_target_minutes` | 20 (a copied card still in an editor's computer after this long is overdue) |
 | `device.min_free_gb` | 20 (below this the editor's device is flagged) |

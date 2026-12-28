@@ -390,6 +390,7 @@ The backup team's dashboard and what the team does (what is on the disks is coun
 | `POST /backup/disks/{drive}/lost` (`{note?}`), `/found`, `/retire` | a backup lead, an administrator | A disk's state (02, section 4.8); `409 disk_not_now` for a disk found that was not lost, or lost that is retired. Audited |
 | `POST /backup/rounds/skip` | the backup team | `{at, user_id, reason}`: an editor is skipped this round. Audited |
 | `POST /backup/rounds` | a backup lead, an administrator | Settles the day's rounds now, as `gate1:backup` does every minute |
+| `GET /settings/clear-card` · `PUT /settings/clear-card` (`{enabled: boolean}`) | an administrator (the coordinator reads) | `{enabled}`; the switch of 06 S-11. `PUT` audited `settings.clear_card` with before and after; said again, nothing is recorded |
 | `PUT /backup/settings` | a backup lead, an administrator | `{round_times?, every_hours?, verify_every_days?}`; `422 bad_setting`. Audited |
 
 Shapes. `team`: `editors, complete, clips, bytes, on_disk, percent, not_yet, not_yet_bytes, disks_in_use, copied_today, runs_today, failed_today, last_backup_at, hours_left, overdue`. An editor line: `user_id, name, groups, clips, bytes, on_disk, percent, disks: [{id, label, clips, bytes, current}], current_disk, new_clips, new_bytes, last_backup_at, last_run, overdue, running`. A disk: `id, label, state, purpose, capacity_bytes, used_bytes, free_bytes, filesystem, location, custodian, note, registered_at, registered_by, marked_at, last_used_at, last_seen_at, full_at, lost_at, last_verified_at, next_verification_at, verification_due`, and in the report `editors: [{user_id, name, current, clips, last_at}], clips, bytes`. A run: `id, disk, backup_drive_id, triggered, planned, copied, failed, skipped, bytes, started_at, ended_at, end_reason, failure, open, percent`, and in the report `editor, user_id`. `rounds`: `rounds: [{at, hour, state: upcoming | open | closed, lines: [{user_id, name, disk, new_clips, new_bytes, state, reason, by, run}]}], current, next, times`. `problems`: `{kind, severity, text}` with `kind` one of `no_disk, overdue, copy_missing` (a file found gone, changed or unreadable when a disk was read back, while the clip is on no disk in service; since 6.3g), `unmarked, disk_full, disk_nearly_full, verification_due, not_seen, run_failed`, and `user_id`, `disk_id` or `run_id` as the kind needs.
@@ -455,6 +456,7 @@ The clock's `gate1:retention` (daily) says once, as an audit row and a notificat
 | Local cleanup: the policy, hold, release, start | ✓ | reads the board | – | – | – | the agent's plan and report with a device | – |
 | Removal requests: ask, approve, refuse, take back, retry | ✓ | reads | – | – | – | – | – |
 | The retention report: the days, archive a meeting | ✓ | reads the report | – | – | reads | – | – |
+| The switch that stops the clearing of cards: `GET /settings/clear-card`, `PUT /settings/clear-card` (`{enabled}`) | ✓ | reads | – | – | – | – | – |
 
 Row scope is applied in the query, not filtered after: a group leader's requests never read another group's rows.
 

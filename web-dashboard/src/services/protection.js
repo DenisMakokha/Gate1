@@ -22,6 +22,9 @@ export const protectionService = {
   refuse: (id, note) => api.post(`/removal-requests/${id}/refuse`, { note }),
   takeBack: (id) => api.post(`/removal-requests/${id}/cancel`),
   retry: (id) => api.post(`/removal-requests/${id}/retry`),
+  // The switch that stops the clearing of cards everywhere (06, S-11): an administrator's
+  clearing: () => api.get('/settings/clear-card'),
+  saveClearing: (enabled) => api.put('/settings/clear-card', { enabled }),
   // The retention report (6.6): what each closed meeting holds and whether it may be archived
   retention: () => api.get('/retention/board'),
   saveRetention: (archiveAfterDays) => api.put('/retention/policy', { archive_after_days: archiveAfterDays }),

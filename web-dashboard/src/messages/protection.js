@@ -15,6 +15,27 @@ export default {
     text: 'A clip somebody kept leaves an editor’s computer only when it is on the server and on a backup disk with the server’s hash. It is checked when the copy goes to the computer’s trash, and again before it is purged. If the disk is lost in between, the copy is put back.',
   },
 
+  // The switch that stops the clearing of cards everywhere (06, S-11)
+  clearing: {
+    title: 'Clearing cards',
+    on: 'On',
+    off: 'Off',
+    onText: 'A card may be cleared when every clip on it is safe on the editor’s computer and the server agrees. Nothing else changes.',
+    offText: 'Clearing cards is switched off for everyone. No card is cleared, at any computer, and the app tells editors an administrator switched it off.',
+    notYours: 'Only an administrator switches it.',
+    turnOff: 'Switch clearing off',
+    turnOn: 'Switch clearing on',
+    confirmOffTitle: 'Switch clearing off for everyone?',
+    confirmOffText: 'From then on no card is cleared, at any computer. Editors keep their cards until it is on again; what they copied is safe on their computers.',
+    confirmOnTitle: 'Switch clearing on again?',
+    confirmOnText: 'Cards may be cleared again when every clip on them is safe and the server agrees.',
+    confirmOff: 'Switch it off',
+    confirmOn: 'Switch it on',
+    doneOff: 'Clearing cards is switched off.',
+    doneOn: 'Clearing cards is on again.',
+    loadFailed: 'The switch of clearing could not be read.',
+  },
+
   policy: {
     title: 'Local cleanup',
     lead: 'How the editors’ computers are cleaned once a meeting closes. An administrator sets this once for every meeting; a coordinator sees it as it stands.',
