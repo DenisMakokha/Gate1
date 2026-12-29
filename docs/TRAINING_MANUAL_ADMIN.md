@@ -78,6 +78,13 @@ An archived meeting is a record: it is not started or changed any more. A
 meeting is closed in **Close-out** and archived in **Data protection**
 (section 4.4). The coordinator may do everything on this page too.
 
+**The groups**, in **Groups**. Choose the meeting. **New group** asks for a
+name, what the group is about, its leader if one is chosen (they get the
+leading role with the group) and the phone the leader can be reached on.
+**Add a member** offers every account not in the group; **Remove** takes one
+out, after asking you. A group leader sees their own groups in this page and
+changes nothing; the coordinator sees every group and changes nothing.
+
 ### 3.2 Accounts, in Users
 
 The page has three parts, chosen by a tab.
@@ -257,6 +264,7 @@ For what is the server's and not the operator's:
 | Set what happens to editors' computers after a meeting | Data protection → *Local cleanup* |
 | Remove footage from the server | Data protection → *Removal requests* |
 | Say a meeting may be archived | Data protection → *Retention* |
+| Make a group, give it a leader, add or remove a member | Groups |
 | Change how clips are named | Tag form |
 | Add an account, switch one off, remove one | Users → *Accounts* |
 | Invite a person, or bring many in | Users → *Invitations*, *Many at once* |

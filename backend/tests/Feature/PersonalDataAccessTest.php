@@ -76,12 +76,27 @@ class PersonalDataAccessTest extends ApiTestCase
     {
         $group = $this->createGroupWithMembers();
 
-        foreach (['admin', 'team-lead', 'group-leader'] as $role) {
+        foreach (['admin', 'team-lead'] as $role) {
             $this->actingAsRole($role);
 
             $this->getJson("/api/groups/{$group->id}")->assertOk();
             $this->getJson("/api/groups/{$group->id}/members")->assertOk();
         }
+
+        // A group leader reads their own group, and no other: another group's id is refused to them, as the manual promises.
+        // Until 29 December 2026 any leader read any group's members and their contact details.
+        $leader = $this->userWithRoles('group-leader');
+
+        $group->update(['leader_id' => $leader->id]);
+        $this->actingAs($leader, 'api');
+
+        $this->getJson("/api/groups/{$group->id}")->assertOk();
+        $this->getJson("/api/groups/{$group->id}/members")->assertOk();
+
+        $this->actingAsRole('group-leader');
+
+        $this->getJson("/api/groups/{$group->id}")->assertStatus(403)->assertJsonPath('error', 'not_your_group');
+        $this->getJson("/api/groups/{$group->id}/members")->assertStatus(403, 'a leader must not see the contact details of another group\'s members.');
 
         foreach (['editor', 'qa', 'backup'] as $role) {
             $this->actingAsRole($role);

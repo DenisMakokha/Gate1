@@ -18,8 +18,9 @@ at the close. Where a rule is enforced the manual says so.
 - Bring editors into your group with an invitation, or many at once, in the
   **Users** page. An administrator adds and removes members in **Groups**.
 
-You do not see other groups, in the board or anywhere else: the server refuses
-another group's id to you, not the page.
+Your groups, their leader and their members are in **Groups**; you read them
+and an administrator changes them. You do not see other groups, in the board
+or anywhere else: the server refuses another group's id to you, not the page.
 
 ---
 

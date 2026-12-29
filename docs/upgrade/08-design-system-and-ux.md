@@ -540,6 +540,19 @@ A screen is not finished until all of these exist for it.
   computers so many days after a meeting, which the server no longer does (the
   cleanup policy is on Data protection), and the coordinator it was shown to
   was refused by the server at every change (03, the meetings).
+  *Groups*: the meeting chosen above (the one in progress by default), its
+  groups on the left and the chosen one on the right with its leader, the
+  phone it can be reached on and its members (clips today, open issues, whether
+  they are at their computer); made and changed in a dialog, a member added
+  from the accounts not in the group and removed after being asked. Only an
+  administrator is offered any of that (D-25): the page before offered it to a
+  group leader and the coordinator and filled the lists from the accounts,
+  which the server keeps to administrators, so every button failed in silence.
+  Three defects of the server were found with the page and closed: a group
+  leader could read any group by its id, which the manual promised refused; a
+  change of leader did not give the leading role; and the group code, counted
+  within a meeting, had to be unique over all of them, so the first group of
+  every meeting after the first failed with a server error (03, groups).
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
@@ -568,7 +581,7 @@ A screen is not finished until all of these exist for it.
 | D-21 | The server's framework is past its security fixes (06, section 7.2). | Laravel 10 stopped receiving fixes in February 2025; on 29 December 2026 it carries 41 advisories, of which four name a path Gate 1 uses and are closed by controls of Gate 1's own. **Taken while implementing:** stay on Laravel 10 for this release, with every dependency at the latest within its major, the advisories listed by id so anything new fails CI, and the four paths closed here. **The owner decides when:** the move to Laravel 12 or 13 is a release of its own (the kernel and the exception handler move into `bootstrap/app.php`; new migrations), to be made before the first real footage if the owner prefers that. |
 | D-22 | The agent's Electron (06, section 7.2). | Electron 35.7.5 has advisories fixed only in 45.8.2. **Taken while implementing:** not moved now; the agent talks to the pinned server only and renders no page of the internet. **The owner decides when:** the move is ten majors and cannot be verified without the three systems of AT-03. |
 | D-24 | Who sees the list of accounts. | The server keeps it to administrators (`GET /users`). A group leader, a QA lead and a backup lead make invitations and add many at once for the roles they may give, and see no list; until 29 December 2026 the page asked them for it and failed. **Waiting for the owner:** whether a group leader sees the accounts of their own groups (a route of its own is needed; the list carries every account's standing and roles). |
-| D-25 | Who adds and removes a group's members. | The server lets only an administrator, in *Groups*. The group leaders' manual said it was the leader's, with the *Users* page, which was never so; the manual and Help now say what the server does. **Waiting for the owner:** whether a group leader may add and remove the members of their own groups. |
+| D-25 | Who adds and removes a group's members. | The server lets only an administrator, in *Groups*. The group leaders' manual said it was the leader's, with the *Users* page, which was never so; the manual and Help now say what the server does. **Waiting for the owner:** whether a group leader may add and remove the members of their own groups. The reading side was closed on 29 December 2026: a leader reads their own groups only, and a change of leader gives the leading role. |
 | D-23 | Whether the repository is public (06, S-7). | The plan said private; it is public on 29 December 2026. Its whole history was checked and holds no secret, no key and no database copy. **Waiting for the owner:** make it private, or keep it public knowing that the architecture and the security controls are readable by anyone. |
 
 ## 13. Acceptance criteria

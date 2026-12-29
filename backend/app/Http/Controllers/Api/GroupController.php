@@ -83,10 +83,8 @@ class GroupController extends Controller
             $eventId = $activeEvent->id;
         }
 
-        $groupNumber = Group::where('event_id', $eventId)->count() + 1;
-
         $group = Group::create([
-            'group_code' => 'G-' . str_pad($groupNumber, 2, '0', STR_PAD_LEFT),
+            'group_code' => $this->nextGroupCode(),
             'name' => $request->name,
             'description' => $request->description,
             'event_id' => $eventId,
@@ -95,15 +93,9 @@ class GroupController extends Controller
             'is_active' => true,
         ]);
 
-        // Assign group leader role if leader specified
+        // A group's leader leads
         if ($request->leader_id) {
-            $leader = User::find($request->leader_id);
-            if ($leader && !$leader->hasRole('group-leader')) {
-                $leaderRole = \App\Models\Role::where('slug', 'group-leader')->first();
-                if ($leaderRole) {
-                    $leader->roles()->attach($leaderRole->id);
-                }
-            }
+            $this->giveLeadingRole(User::findOrFail($request->leader_id));
         }
 
         AuditLog::log('group.create', $user, 'Group', $group->id);
@@ -114,15 +106,68 @@ class GroupController extends Controller
         ], 201);
     }
 
+    /**
+     * The next code nobody has. The code is looked up over every group and is unique over all
+     * of them, so a meeting's groups are not counted from one: until 29 December 2026 they were,
+     * and the first group of every meeting after the first was refused with a server error.
+     * A group that was removed keeps its code.
+     */
+    private function nextGroupCode(): string
+    {
+        $number = Group::withTrashed()->count() + 1;
+
+        do {
+            $code = 'G-' . str_pad((string) $number, 2, '0', STR_PAD_LEFT);
+            $number++;
+        } while (Group::withTrashed()->where('group_code', $code)->exists());
+
+        return $code;
+    }
+
+    /** A group's leader leads: the role comes with the group, and with a change of leader (the one before keeps it: they may lead another group). */
+    private function giveLeadingRole(User $leader): void
+    {
+        if ($leader->hasRole('group-leader')) {
+            return;
+        }
+
+        $leaderRole = \App\Models\Role::where('slug', 'group-leader')->first();
+
+        if ($leaderRole) {
+            $leader->roles()->attach($leaderRole->id);
+        }
+    }
+
+    /**
+     * A group leader reads their own groups and no other, here as in the list: another
+     * group's id is refused to them. Administrators and the coordinator read every group.
+     */
+    private function refuseAnotherGroup(Group $group): ?JsonResponse
+    {
+        $user = auth('api')->user();
+
+        $theirs = $user->isGroupLeader() && (int) $group->leader_id === (int) $user->id;
+
+        if ($user->hasOperationalAccess() || $theirs) {
+            return null;
+        }
+
+        return response()->json(['error' => 'not_your_group'], 403);
+    }
+
     public function show(int $id): JsonResponse
     {
-        $group = Group::with(['leader', 'members', 'event'])
-            ->withCount([
-                'members',
-                'issues as open_issues' => fn($q) => $q->whereIn('status', ['open', 'acknowledged']),
-                'issues as resolved_today' => fn($q) => $q->where('status', 'resolved')->whereDate('resolved_at', today()),
-            ])
-            ->findOrFail($id);
+        $group = Group::findOrFail($id);
+
+        if ($refusal = $this->refuseAnotherGroup($group)) {
+            return $refusal;
+        }
+
+        $group->load(['leader', 'members', 'event'])->loadCount([
+            'members',
+            'issues as open_issues' => fn($q) => $q->whereIn('status', ['open', 'acknowledged']),
+            'issues as resolved_today' => fn($q) => $q->where('status', 'resolved')->whereDate('resolved_at', today()),
+        ]);
 
         return response()->json($group);
     }
@@ -147,6 +192,11 @@ class GroupController extends Controller
         $oldValues = $group->toArray();
 
         $group->update($request->only(['name', 'description', 'leader_id', 'leader_phone', 'is_active']));
+
+        // A change of leader gives the role as a new group does: until 29 December 2026 it did not, and the new leader could not see the group
+        if ($request->filled('leader_id')) {
+            $this->giveLeadingRole(User::findOrFail($request->leader_id));
+        }
 
         AuditLog::log('group.update', $user, 'Group', $group->id, $oldValues, $group->toArray());
 
@@ -204,6 +254,10 @@ class GroupController extends Controller
     public function members(int $id): JsonResponse
     {
         $group = Group::findOrFail($id);
+
+        if ($refusal = $this->refuseAnotherGroup($group)) {
+            return $refusal;
+        }
 
         $members = $group->members()
             ->withCount([

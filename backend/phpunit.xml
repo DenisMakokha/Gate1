@@ -18,6 +18,13 @@
     </source>
     <php>
         <!--
+            The whole suite runs in one process. With PHP's default 128 MB it ran
+            out while printing its own results on 29 December 2026, at 415 tests,
+            after passing at 412. This is the test process only: the server keeps
+            the limit of its own php.ini.
+        -->
+        <ini name="memory_limit" value="512M"/>
+        <!--
             Tests always use the database named below, whatever the local
             .env says. TestCase refuses to run on any other database name.
 
