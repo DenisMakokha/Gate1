@@ -90,7 +90,7 @@ export default {
       name: 'Review and issues',
       questions: [
         { q: 'How do I report an issue with a clip?', a: 'From Search and playback, or from the editor’s app. Choose the type, say what is wrong, and it goes to the Issues page for QA.' },
-        { q: 'What happens when an issue is escalated?', a: 'Its status becomes escalated, with the reason in the audit record. The server does not tell anyone of an escalation yet: tell the coordinator yourself.' },
+        { q: 'What happens when an issue is escalated?', a: 'Its status becomes escalated, with your reason in the audit record, and the coordinator and the administrators are told at once in their notifications: once, while the issue stays escalated. QA and leaders may escalate.' },
         { q: 'How long does a stream link last?', a: 'Ten minutes. It is signed by the server and stops working after that, by design. Ask for the clip again when you need it.' },
       ],
     },

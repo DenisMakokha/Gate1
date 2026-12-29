@@ -157,12 +157,15 @@ describe('a notification', () => {
     // What the close-out tells leads to the close-out, whoever it is about
     expect(targetOf(unread(4, { type: 'signoff_open', data: { key: 'signoff:open:9', event_id: 7, editor_id: 2, closeout: true } }))).toBe('/closeout');
     expect(targetOf(unread(5, { type: 'closeout_ready', data: { key: 'closeout:ready', event_id: 7, closeout: true } }))).toBe('/closeout');
+    // An issue somebody escalated is worked on Issues; it carries no meeting, only the issue and the clip
+    expect(targetOf(unread(6, { type: 'issue_escalated', data: { issue: true, issue_id: 'ISS-1a2b3c4d', media_id: 'MED-9f8e7d6c' } }))).toBe('/issues');
     expect(targetOf(null)).toBeNull();
   });
 
   it('is said by its kind, with a tone that never relies on colour alone', () => {
     expect(kindOf({ type: 'nudge' })).toEqual({ label: 'Nudge', tone: 'primary' });
     expect(kindOf({ type: 'low_disk' })).toEqual({ label: 'Low space', tone: 'warning' });
+    expect(kindOf({ type: 'issue_escalated', severity: 'critical' })).toEqual({ label: 'Escalated issue', tone: 'danger' });
     expect(kindOf({ type: 'something_new', severity: 'critical' })).toEqual({ label: 'something_new', tone: 'danger' });
     expect(kindOf(null)).toEqual({ label: 'Notice', tone: 'primary' });
   });

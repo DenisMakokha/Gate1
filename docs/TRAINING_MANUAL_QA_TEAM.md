@@ -55,10 +55,11 @@ a leader. On **Issues** you can:
 - **Acknowledge** it: you have seen it;
 - **Play & Review**: watch the clip through the server and decide;
 - **Resolve** it, with what was done;
-- **Escalate** it (QA and leaders may): its status becomes *escalated*, with
-  your reason in the audit record. Nobody is told of an escalation by the
-  server yet: tell the coordinator yourself, and the issue stays at the top
-  of the queue until it is resolved.
+- **Escalate** it (QA and leaders may), with your reason: its status becomes
+  *escalated*, the reason is in the audit record, and the coordinator and the
+  administrators are told at once in their notifications — once, while the
+  issue stays escalated. The issue stays at the top of the queue until it is
+  resolved.
 
 An issue with no clip to watch says so: the file never reached the server, and
 the editor's app is where that is put right.

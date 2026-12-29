@@ -7,6 +7,8 @@ use App\Models\AuditLog;
 use App\Models\Group;
 use App\Models\Issue;
 use App\Models\Media;
+use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -111,7 +113,7 @@ class IssueController extends Controller
         ]);
     }
 
-    public function escalate(Request $request, string $issueId): JsonResponse
+    public function escalate(Request $request, string $issueId, NotificationService $notifications): JsonResponse
     {
         $request->validate([
             'reason' => 'nullable|string|max:500',
@@ -125,13 +127,26 @@ class IssueController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
+        $again = $issue->status === 'escalated';
+
         $issue->update([
             'status' => 'escalated',
         ]);
 
         AuditLog::log('issue.escalate', $user, 'Issue', $issue->id, null, null, $request->reason);
 
-        // TODO: Notify admin/QA team
+        // The next role up is told, once while the issue stays escalated: the coordinator and the
+        // administrators (05, section 5). An escalation that tells nobody is a status, not a request.
+        if (! $again) {
+            $clip = $issue->media?->media_id ?? $issue->media_id;
+            $kind = str_replace('_', ' ', $issue->type);
+            $reason = $request->reason !== null && trim((string) $request->reason) !== '' ? ' Their reason: '.trim((string) $request->reason) : '';
+            $told = User::query()->whereHas('roles', fn ($query) => $query->whereIn('slug', ['admin', 'team-lead']))->whereNull('deleted_at')->whereKeyNot($user->id)->orderBy('users.id')->get();
+
+            foreach ($told as $person) {
+                $notifications->tell($person, 'issue_escalated', in_array($issue->severity, ['high', 'critical'], true) ? 'critical' : 'warning', 'An issue was escalated', "{$user->name} escalated {$kind} on {$clip}.{$reason}", ['issue' => true, 'issue_id' => $issue->issue_id, 'media_id' => $clip]);
+            }
+        }
 
         return response()->json([
             'status' => 'escalated',

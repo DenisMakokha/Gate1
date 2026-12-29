@@ -81,7 +81,8 @@ by mail, when:
 - on the last day from the set hour, an editor still has clips to name.
 
 Each alert is told once while it stays true, raised a level when it lasts, and
-closed when it stops being true.
+closed when it stops being true. An issue that QA or a leader escalates is told
+to you too, in **Notifications**, leading to **Issues**.
 
 ### 3.4 The close, in Close-out
 
