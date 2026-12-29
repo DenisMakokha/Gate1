@@ -12,6 +12,7 @@ use App\Models\MeetingSignoff;
 use App\Models\SdCard;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\ServerHealth;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -559,11 +560,12 @@ class OversightService
     /** The storage: free bytes and share, and how long they last at the rate of the last hour (05, sections 2.5 and 3.1). */
     private function nas(Event $meeting): array
     {
-        $root = rtrim((string) config('gate1.media.masters_path', storage_path('app/masters')), '/');
-        $free = @disk_free_space($root);
-        $total = @disk_total_space($root);
+        // Read once for the board and for the clock's rule of the server (App\Support\ServerHealth)
+        $space = app(ServerHealth::class)->space();
+        $free = $space['free_bytes'];
+        $total = $space['total_bytes'];
 
-        if ($free === false || $total === false || $total == 0) {
+        if ($free === null || $total === null) {
             return ['free_bytes' => null, 'free_share' => null, 'hours_left' => null];
         }
 

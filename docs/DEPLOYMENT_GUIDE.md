@@ -245,6 +245,8 @@ Data protection once.
 | An editor's app says the server is not to be trusted | The fingerprint on the welcome page | The certificate was replaced without the authority. Stop; tell the coordinator; it is a security event |
 | Uploads wait and never go on | `docker compose logs --tail 200 app` for `upload` | The landing volume may be full: `df -h` on it. The device is told to wait, nothing is lost; free room or move the landing folder |
 | Previews pile up | `docker compose logs --tail 100 worker-media` | The preview worker; restart it: `docker compose restart worker-media` |
+| A notification says *Redis refuses writes* | `docker compose exec -T redis redis-cli info memory` | Redis is at its limit under `noeviction`. Nothing queued is lost. Raise `REDIS_MAXMEMORY` in `.env` and restart the stack, between meetings; the clock closes the alert when a write is taken again |
+| A notification says *Server space* | `df -h` on the volume of the masters | Under 10 % free, critical under 5 %. Uploads pause when none is. Bring a volume with room, or archive a meeting and take its masters off by hand (Data protection says which may be) |
 | An alert was not sent | `docker compose exec -T app php artisan gate1:alerts` (the clock's minute by hand) | Then the settings of the mail on Settings, and **Send a test** |
 | The audit chain does not verify | `php artisan gate1:audit-verify` | Nothing was changed by hand: the database refuses it. Keep the output, and the database copy before anything else |
 | The clock jumped | `timedatectl` | `php artisan gate1:audit-verify`; the chain is sequence and hash, whatever the clock said |

@@ -159,6 +159,9 @@ describe('a notification', () => {
     expect(targetOf(unread(5, { type: 'closeout_ready', data: { key: 'closeout:ready', event_id: 7, closeout: true } }))).toBe('/closeout');
     // An issue somebody escalated is worked on Issues; it carries no meeting, only the issue and the clip
     expect(targetOf(unread(6, { type: 'issue_escalated', data: { issue: true, issue_id: 'ISS-1a2b3c4d', media_id: 'MED-9f8e7d6c' } }))).toBe('/issues');
+    // The server's own state: room on its volume leads to Storage forecast; Redis has no page
+    expect(targetOf({ type: 'nas_space', data: { key: 'server:space', server: true, free_share: 0.04, alert: true } })).toBe('/storage-forecast');
+    expect(targetOf({ type: 'redis_writes', data: { key: 'server:redis', server: true, alert: true } })).toBeNull();
     expect(targetOf(null)).toBeNull();
   });
 

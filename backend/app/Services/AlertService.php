@@ -8,6 +8,7 @@ use App\Models\MeetingSignoff;
 use App\Models\Notification;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\ServerHealth;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -19,11 +20,11 @@ use Illuminate\Support\Facades\DB;
  */
 class AlertService
 {
-    public function __construct(private readonly OversightService $oversight, private readonly NotificationService $notifications)
+    public function __construct(private readonly OversightService $oversight, private readonly NotificationService $notifications, private readonly ServerHealth $health)
     {
     }
 
-    /** Runs the rules for the active meetings (or one given). @return array{told: int, escalated: int, closed: int} */
+    /** Runs the rules for the active meetings (or one given), and for the server itself. @return array{told: int, escalated: int, closed: int} */
     public function run(?Event $meeting = null): array
     {
         $total = ['told' => 0, 'escalated' => 0, 'closed' => 0];
@@ -35,7 +36,87 @@ class AlertService
             $total['closed'] += $count['closed'];
         }
 
+        // The server's own state is read whether or not a meeting is in progress
+        $count = $this->evaluateServer();
+        $total['told'] += $count['told'];
+        $total['closed'] += $count['closed'];
+
         return $total;
+    }
+
+    /**
+     * The rules for the server itself (06, section 8.5): room on the volume that holds the
+     * masters, and whether Redis takes a write. Told to the administrators and the coordinator,
+     * once while true and again after a while; closed when it stops being true. There is no
+     * level to raise: these are already the administrators'.
+     *
+     * @return array{told: int, closed: int}
+     */
+    public function evaluateServer(): array
+    {
+        $now = now();
+        $again = (int) (SystemSetting::get('oversight.renotify_minutes', 60) ?? 60);
+        $told = 0;
+        $open = [];
+
+        foreach ($this->serverFindings($now) as $finding) {
+            $open[$finding['key']] = true;
+            $earlier = $this->openNotifications($finding['key']);
+
+            foreach ($finding['to'] as $to) {
+                $mine = $earlier->last(fn (Notification $note) => $note->user_id === $to->id && $note->severity === $finding['severity']);
+
+                if ($mine !== null && $mine->created_at->gt($now->copy()->subMinutes($again))) {
+                    continue;
+                }
+
+                $this->notifications->tell($to, $finding['type'], $finding['severity'], $finding['title'], $finding['body'], $finding['data'] + ['key' => $finding['key'], 'alert' => true]);
+                $told++;
+            }
+        }
+
+        $closed = 0;
+
+        foreach (Notification::whereNotNull('data->key')->whereRaw("data->>'key' like 'server:%'")->whereRaw("data->>'alert' = 'true'")->whereNull('data->closed_at')->get() as $note) {
+            if (isset($open[$note->data['key']])) {
+                continue;
+            }
+
+            $data = $note->data;
+            $data['closed_at'] = $now->toISOString();
+            $note->data = $data;
+            $note->save();
+            $closed++;
+        }
+
+        return ['told' => $told, 'closed' => $closed];
+    }
+
+    /** What is true of the server now: each finding { key, type, severity, title, body, to: User[], data: array }. */
+    public function serverFindings(?Carbon $now = null): array
+    {
+        $people = User::query()->whereHas('roles', fn ($query) => $query->whereIn('slug', ['admin', 'team-lead']))->whereNull('deleted_at')->where('is_active', true)->where('approval_status', 'approved')->orderBy('users.id')->get()->all();
+        $list = [];
+        $space = $this->health->space();
+
+        if (($space['free_share'] ?? null) !== null && $space['free_share'] < OversightService::NAS_LOW_SHARE) {
+            $critical = $space['free_share'] < 0.05;
+            $list[] = [
+                'key' => 'server:space', 'type' => 'nas_space', 'severity' => $critical ? 'critical' : 'warning', 'title' => self::TITLES['nas_space'],
+                'body' => 'The server has '.round($space['free_share'] * 100).' % of the space on its footage volume left'.($critical ? '. Uploads pause when none is; nothing is refused until then.' : '.'),
+                'to' => $people, 'data' => ['server' => true, 'free_share' => $space['free_share']],
+            ];
+        }
+
+        if (! $this->health->redisAcceptsWrites()) {
+            $list[] = [
+                'key' => 'server:redis', 'type' => 'redis_writes', 'severity' => 'critical', 'title' => self::TITLES['redis_writes'],
+                'body' => 'Redis refuses a write. Nothing already queued is lost, since nothing is evicted, but no new work can be queued and the cache cannot be written until memory is freed or the limit is raised (the operator\'s book, section 10).',
+                'to' => $people, 'data' => ['server' => true],
+            ];
+        }
+
+        return $list;
     }
 
     /** The rules for one meeting, and the telling. */
@@ -148,9 +229,6 @@ class AlertService
                 $to = $item['risk'] === 'no_encryption' ? $people->admins() : array_merge($people->leadersOf($editor['id']), $people->editors([$editor['id']]));
                 $data = ['editor_id' => $editor['id'], 'risk' => $item['risk']];
                 $type = $item['risk'];
-            } elseif ($type === 'nas_space') {
-                $key = 'nas';
-                $to = array_merge($people->admins(), $people->coordinators());
             } elseif ($type === 'preview_backlog') {
                 $key = 'preview';
                 $to = $people->admins();
@@ -229,6 +307,7 @@ class AlertService
         'copy_problem' => 'Copy problem', 'offline_with_undecided' => 'Editor away with clips to name', 'no_encryption' => 'No disk encryption', 'hard_disk' => 'Hard disk',
         'low_disk' => 'Low disk', 'nas_space' => 'Server space', 'preview_backlog' => 'Preview backlog', 'undecided_near_close' => 'Clips to name before the meeting ends',
         'signoff_open' => 'Sign-off still open', 'signoff_ready' => 'Sign-off waiting to be signed', 'closeout_ready' => 'Close-out ready',
+        'redis_writes' => 'Redis refuses writes',
     ];
 }
 

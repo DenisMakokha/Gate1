@@ -28,6 +28,8 @@ export function targetOf(note) {
   if (data.retention) return '/data-protection?tab=retention';
   // An issue someone escalated is worked on Issues
   if (data.issue) return '/issues';
+  // The server's own state: room on its volume is seen on Storage forecast; Redis has no page
+  if (data.server) return data.free_share != null ? '/storage-forecast' : null;
   if (data.event_id || data.editor_id || note?.type === 'nudge') return '/oversight';
 
   return null;
@@ -57,6 +59,7 @@ export function kindOf(note) {
     removal: { label: 'Removal request', tone: 'warning' },
     retention: { label: 'Retention', tone: 'primary' },
     issue_escalated: { label: 'Escalated issue', tone: 'danger' },
+    redis_writes: { label: 'Redis', tone: 'danger' },
   };
 
   // A round in which every editor is backed up is good news: said in the primary colour, a round not done as a warning
