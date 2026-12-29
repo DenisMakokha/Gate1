@@ -145,7 +145,8 @@ describe('Groups, for an administrator', () => {
     expect(within(region).getByText('Rose Awiti')).toBeInTheDocument();
     expect(within(region).getByText('+254 700 000 001')).toBeInTheDocument();
 
-    const members = table();
+    // The members come with their own read, after the pane
+    const members = await within(region).findByRole('table', { name: say('detail.members') });
 
     expect(within(members).getAllByRole('row')).toHaveLength(3);
     expect(within(members).getByText('Peter Ouma').closest('tr')).toHaveTextContent('12');
@@ -260,7 +261,7 @@ describe('Groups, for those who only read', () => {
     expect(screen.queryByRole('button', { name: say('newGroup') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: say('detail.change') })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: say('detail.add') })).not.toBeInTheDocument();
-    expect(within(table()).queryByRole('button', { name: say('detail.remove') })).not.toBeInTheDocument();
+    expect(within(await screen.findByRole('table', { name: say('detail.members') })).queryByRole('button', { name: say('detail.remove') })).not.toBeInTheDocument();
     expect(asked.some((call) => call.url === '/users')).toBe(false);
     expect(screen.getByText(say('lead.reader'))).toBeInTheDocument();
   });
