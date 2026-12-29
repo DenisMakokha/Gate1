@@ -1,323 +1,193 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Eye, EyeOff, KeyRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { userService, authService } from '../services/api';
-import {
-  User,
-  Mail,
-  Phone,
-  Shield,
-  Key,
-  Save,
-  AlertCircle,
-  CheckCircle,
-  Eye,
-  EyeOff,
-} from 'lucide-react';
+import { api, authService, userService } from '../services/api';
+import profile from '../messages/profile';
+import { rolesNamed, words } from '../messages';
+import { Button, Checkbox, Field, InlineNotice, StatusPill, Tabs, TextInput, calendarDay, useToast } from '../ui';
 
+const say = words(profile);
+
+/** The server's word on a request that failed, as the page shows it */
+const refusalOf = (error, fallback) => error?.status != null ? (error.message || fallback) : fallback;
+
+/** What the server said of one field, if it said something */
+const fieldError = (error, field) => error?.status === 422 ? (error.errors?.[field]?.[0] ?? null) : null;
+
+/**
+ * Profile: a person's own details and password (03, the profile routes). Saving the details keeps
+ * them in the shell at once, without a sign-in; a password is changed only with the one before it.
+ */
 export default function Profile() {
-  const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('profile');
-  
-  const [profileData, setProfileData] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    phone: user?.phone || '',
-  });
-  
-  const [passwordData, setPasswordData] = useState({
-    current_password: '',
-    password: '',
-    password_confirmation: '',
-  });
-  
-  const [showPasswords, setShowPasswords] = useState({
-    current: false,
-    new: false,
-    confirm: false,
-  });
-  
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState({ type: '', text: '' });
+  const { user, updateUser } = useAuth();
 
-  const handleProfileSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setMessage({ type: '', text: '' });
+  const [tab, setTab] = useState('details');
+
+  const tabs = useMemo(() => [
+    { key: 'details', label: say('tabs.details') },
+    { key: 'password', label: say('tabs.password') },
+  ], []);
+
+  return (
+    <div className="mx-auto flex w-full max-w-[900px] flex-col gap-6">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-display text-ink">{say('title')}</h1>
+        <p className="max-w-3xl text-body text-ink-secondary">{say('lead')}</p>
+      </header>
+
+      <section aria-label={say('roles.label')} className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-card border border-line bg-surface p-5">
+        <span className="flex items-center gap-3">
+          <span className="text-title text-ink" data-testid="profile-name">{user?.name}</span>
+          {/* Nobody switched off is here to read it: the server refuses such an account on every request (S-3) */}
+          <StatusPill tone={user?.is_active === false ? 'neutral' : 'success'}>{say(user?.is_active === false ? 'account.inactive' : 'account.active')}</StatusPill>
+        </span>
+        <span className="text-label text-ink-secondary">{say('roles.label')}: <span className="font-medium text-ink">{rolesNamed(user?.roles ?? [])}</span></span>
+        {user?.created_at && <span className="text-caption text-ink-muted">{say('account.since', { day: calendarDay(user.created_at) })}</span>}
+      </section>
+
+      <Tabs id="profile" tabs={tabs} value={tab} aria-label={say('tabs.label')} onChange={setTab} />
+
+      {/* The parts are keyed by the person: what is typed is theirs, and their details fill the fields when the shell knows them */}
+      {user && tab === 'details' && <Details key={user.id} user={user} onSaved={updateUser} />}
+      {user && tab === 'password' && <Password />}
+    </div>
+  );
+}
+
+function Details({ user, onSaved }) {
+  const toast = useToast();
+
+  const [name, setName] = useState(user?.name ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  const [phone, setPhone] = useState(user?.phone ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const draft = { name: name.trim(), email: email.trim(), phone: phone.trim() };
+  const changed = draft.name !== (user?.name ?? '') || draft.email !== (user?.email ?? '') || draft.phone !== (user?.phone ?? '');
+
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
 
     try {
-      await userService.update(user.id, profileData);
-      setMessage({ type: 'success', text: 'Profile updated successfully' });
-    } catch (error) {
-      setMessage({ type: 'error', text: error.message || 'Failed to update profile' });
+      await userService.update(user.id, draft);
+      onSaved(draft);
+      toast.show(say('details.saved'));
+    } catch (caught) {
+      setError(caught);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
-  };
-
-  const handlePasswordSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setMessage({ type: '', text: '' });
-
-    if (passwordData.password !== passwordData.password_confirmation) {
-      setMessage({ type: 'error', text: 'Passwords do not match' });
-      setLoading(false);
-      return;
-    }
-
-    try {
-      await authService.changePassword(passwordData);
-      setMessage({ type: 'success', text: 'Password changed successfully' });
-      setPasswordData({
-        current_password: '',
-        password: '',
-        password_confirmation: '',
-      });
-    } catch (error) {
-      setMessage({ type: 'error', text: error.message || 'Failed to change password' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const togglePasswordVisibility = (field) => {
-    setShowPasswords(prev => ({ ...prev, [field]: !prev[field] }));
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">My Profile</h1>
-        <p className="text-gray-500">Manage your account settings</p>
+    <form onSubmit={save} noValidate className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 lg:p-6">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-title text-ink">{say('details.heading')}</h2>
+        <p className="text-caption text-ink-secondary">{say('details.lead')}</p>
       </div>
 
-      {/* Profile Header */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        <div className="flex items-center gap-4">
-          <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
-            <span className="text-3xl font-bold text-white">
-              {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-            </span>
-          </div>
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">{user?.name}</h2>
-            <p className="text-gray-500">{user?.email}</p>
-            <div className="flex gap-2 mt-2">
-              {user?.roles?.map((role) => {
-                const roleName = typeof role === 'string' ? role : (role?.slug || role?.name);
-                if (!roleName) return null;
-                return (
-                <span
-                  key={roleName}
-                  className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium"
-                >
-                  {roleName}
-                </span>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-2">
+        {/* What the server said of a field is said at once: the person answered, which is further than a touch */}
+        <Field id="profile-name" label={say('details.name')} error={fieldError(error, 'name')} forceError={error != null}>
+          {(input) => <TextInput {...input} value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        <Field id="profile-email" label={say('details.email')} error={fieldError(error, 'email')} forceError={error != null}>
+          {(input) => <TextInput {...input} type="email" value={email} autoComplete="email" onChange={(e) => setEmail(e.target.value)} />}
+        </Field>
+        <Field id="profile-phone" label={say('details.phone')} help={say('details.phoneHelp')} error={fieldError(error, 'phone')} forceError={error != null}>
+          {(input) => <TextInput {...input} value={phone} autoComplete="tel" onChange={(e) => setPhone(e.target.value)} />}
+        </Field>
       </div>
 
-      {/* Tabs */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div className="border-b border-gray-100">
-          <nav className="flex">
-            <button
-              onClick={() => setActiveTab('profile')}
-              className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
-                activeTab === 'profile'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4" />
-                Profile Information
-              </div>
-            </button>
-            <button
-              onClick={() => setActiveTab('security')}
-              className={`px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
-                activeTab === 'security'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4" />
-                Security
-              </div>
-            </button>
-          </nav>
-        </div>
+      {error && error?.status !== 422 && <InlineNotice tone="danger">{refusalOf(error, say('details.refused'))}</InlineNotice>}
+      {error && error?.status === 422 && !fieldError(error, 'name') && !fieldError(error, 'email') && !fieldError(error, 'phone') && <InlineNotice tone="danger">{refusalOf(error, say('details.refused'))}</InlineNotice>}
 
-        <div className="p-6">
-          {message.text && (
-            <div
-              className={`mb-6 p-4 rounded-lg flex items-center gap-3 ${
-                message.type === 'success'
-                  ? 'bg-green-50 text-green-700'
-                  : 'bg-red-50 text-red-700'
-              }`}
-            >
-              {message.type === 'success' ? (
-                <CheckCircle className="w-5 h-5" />
-              ) : (
-                <AlertCircle className="w-5 h-5" />
-              )}
-              {message.text}
-            </div>
-          )}
+      <span className="flex items-center gap-3">
+        <Button type="submit" variant="primary" busy={saving} busyLabel={say('details.saving')} disabled={!changed || saving}>{say('details.save')}</Button>
+        {changed && <Button variant="quiet" onClick={() => { setName(user?.name ?? ''); setEmail(user?.email ?? ''); setPhone(user?.phone ?? ''); setError(null); }}>{say('details.cancel')}</Button>}
+      </span>
+    </form>
+  );
+}
 
-          {activeTab === 'profile' && (
-            <form onSubmit={handleProfileSubmit} className="space-y-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4" />
-                    Full Name
-                  </div>
-                </label>
-                <input
-                  type="text"
-                  value={profileData.name}
-                  onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  required
-                />
-              </div>
+function Password() {
+  const toast = useToast();
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4" />
-                    Email Address
-                  </div>
-                </label>
-                <input
-                  type="email"
-                  value={profileData.email}
-                  onChange={(e) => setProfileData({ ...profileData, email: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  required
-                />
-              </div>
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [own, setOwn] = useState(null);
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4" />
-                    Phone Number
-                  </div>
-                </label>
-                <input
-                  type="text"
-                  value={profileData.phone}
-                  onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="Optional"
-                />
-              </div>
+  const reset = () => {
+    setCurrent('');
+    setNext('');
+    setConfirm('');
+  };
 
-              <div className="pt-4">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium"
-                >
-                  <Save className="w-4 h-4" />
-                  {loading ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          )}
+  const change = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setOwn(null);
 
-          {activeTab === 'security' && (
-            <form onSubmit={handlePasswordSubmit} className="space-y-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Current Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPasswords.current ? 'text' : 'password'}
-                    value={passwordData.current_password}
-                    onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-12"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => togglePasswordVisibility('current')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPasswords.current ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
+    if (next.length < 8) {
+      setOwn(say('password.tooShort'));
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  New Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPasswords.new ? 'text' : 'password'}
-                    value={passwordData.password}
-                    onChange={(e) => setPasswordData({ ...passwordData, password: e.target.value })}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-12"
-                    required
-                    minLength={8}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => togglePasswordVisibility('new')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPasswords.new ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                <p className="mt-1 text-sm text-gray-500">Minimum 8 characters</p>
-              </div>
+      return;
+    }
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Confirm New Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPasswords.confirm ? 'text' : 'password'}
-                    value={passwordData.password_confirmation}
-                    onChange={(e) => setPasswordData({ ...passwordData, password_confirmation: e.target.value })}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-12"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => togglePasswordVisibility('confirm')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPasswords.confirm ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
+    if (next !== confirm) {
+      setOwn(say('password.mismatch'));
 
-              <div className="pt-4">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium"
-                >
-                  <Key className="w-4 h-4" />
-                  {loading ? 'Changing...' : 'Change Password'}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      await authService.changePassword({ current_password: current, password: next, password_confirmation: confirm });
+      reset();
+      toast.show(say('password.changed'));
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const ready = current !== '' && next !== '' && confirm !== '';
+
+  return (
+    <form onSubmit={change} noValidate className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5 lg:p-6">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="text-title text-ink">{say('password.heading')}</h2>
+        <p className="text-caption text-ink-secondary">{say('password.lead')}</p>
       </div>
-    </div>
+
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-2">
+        <Field id="profile-current" label={say('password.current')} className="lg:col-span-2 lg:max-w-md">
+          {(input) => <TextInput {...input} type={show ? 'text' : 'password'} value={current} autoComplete="current-password" onChange={(e) => setCurrent(e.target.value)} />}
+        </Field>
+        <Field id="profile-next" label={say('password.next')} help={next.length > 0 && next.length < 8 ? say('password.tooShort') : undefined}>
+          {(input) => <TextInput {...input} type={show ? 'text' : 'password'} value={next} autoComplete="new-password" onChange={(e) => setNext(e.target.value)} />}
+        </Field>
+        <Field id="profile-confirm" label={say('password.confirm')} error={own} forceError={own != null}>
+          {(input) => <TextInput {...input} type={show ? 'text' : 'password'} value={confirm} autoComplete="new-password" onChange={(e) => setConfirm(e.target.value)} />}
+        </Field>
+      </div>
+
+      <Checkbox checked={show} onChange={(e) => setShow(e.target.checked)} label={say(show ? 'password.hide' : 'password.show')} />
+
+      {error && <InlineNotice tone="danger">{refusalOf(error, say('password.refused'))}</InlineNotice>}
+
+      <span className="flex items-center gap-3">
+        <Button type="submit" variant="primary" icon={KeyRound} busy={saving} busyLabel={say('password.changing')} disabled={!ready || saving}>{say('password.change')}</Button>
+      </span>
+    </form>
   );
 }

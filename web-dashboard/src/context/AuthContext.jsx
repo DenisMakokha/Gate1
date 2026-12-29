@@ -124,6 +124,14 @@ export function AuthProvider({ children }) {
   
   // Helper: Has operational admin rights (admin or team-lead)
   const hasOperationalAccess = () => isAdmin() || isTeamLead();
+
+  // What a person changes of themselves on Profile is kept here and on this device at once, so the shell says the new name without a sign-in
+  const updateUser = (next) => {
+    const merged = { ...user, ...next };
+
+    setUser(merged);
+    localStorage.setItem('user', JSON.stringify(merged));
+  };
   
   // Helper: Can manage users (any lead role)
   const canManageUsers = () => isAdmin() || isTeamLead() || isGroupLeader() || isQALead() || isBackupLead();
@@ -150,6 +158,7 @@ export function AuthProvider({ children }) {
       isEditor,
       hasOperationalAccess,
       canManageUsers,
+      updateUser,
     }}>
       {children}
     </AuthContext.Provider>
