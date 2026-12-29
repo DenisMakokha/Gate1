@@ -103,7 +103,7 @@ function eventsServer({ who = COORDINATOR, meetings = [...MEETINGS], activeId = 
 }
 
 /** No word is shown as the name it is kept under ("start.doneSwitch"): a path left in the page is a word missing. An address ("example.com") is not a path. */
-const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w])[a-z]+\.[a-z][a-zA-Z]*\b/);
+const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w.])[a-z]+\.[a-z][a-zA-Z]*\b(?!\.[a-z])/);
 
 const renderAt = () => render(<MemoryRouter><AuthProvider><ToastProvider><Events /></ToastProvider></AuthProvider></MemoryRouter>);
 

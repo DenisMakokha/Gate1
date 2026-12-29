@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SystemSetting;
+use App\Support\Frontend;
 use Illuminate\Support\Facades\Log;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -117,7 +118,7 @@ class EmailService
         $html = $this->getEmailTemplate('registration_approved', [
             'name' => $name,
             'group_name' => $groupName,
-            'login_url' => SystemSetting::get('app_url', 'http://localhost:3000') . '/login',
+            'login_url' => Frontend::url() . '/login',
         ]);
 
         return $this->send($email, $subject, $html);
@@ -173,7 +174,7 @@ class EmailService
     protected function getEmailTemplate(string $template, array $data): string
     {
         $appName = SystemSetting::get('app_name', 'Gate 1 System');
-        $appUrl = SystemSetting::get('app_url', 'http://localhost:3000');
+        $appUrl = Frontend::url();
         
         $baseStyle = '
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; background-color: #f5f5f5; }

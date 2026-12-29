@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Group;
+use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -685,10 +686,7 @@ class UserController extends Controller
      */
     private function invitationLink(string $token): string
     {
-        $frontend = (string) config('app.frontend_url', 'http://localhost:5173');
-        $base = in_array(trim($frontend, '/'), ['', 'http://localhost:5173'], true) ? rtrim((string) config('app.url'), '/').'/dashboard' : rtrim($frontend, '/');
-
-        return $base.'/register?token='.$token;
+        return Frontend::url().'/register?token='.$token;
     }
 
     /**

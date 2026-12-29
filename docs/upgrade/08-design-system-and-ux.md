@@ -553,6 +553,18 @@ A screen is not finished until all of these exist for it.
   change of leader did not give the leading role; and the group code, counted
   within a meeting, had to be unique over all of them, so the first group of
   every meeting after the first failed with a server error (03, groups).
+  *Settings*: two parts chosen by a tab, for an administrator. *General*: the name
+  in the server's mails, the dashboard's address (shown empty when none is kept,
+  with the address in use said under it and the links in the server's mails
+  leading there), and two switches, each with what on and off mean: whether people
+  may ask for their own account, and whether a new account waits for approval.
+  *Mail*: the account the server sends through, a kept password never shown and
+  kept when the field is left empty, and a test mail to an address, asked for
+  before anything is sent, with what the server says shown as it is. A third part,
+  Security, is gone: it promised session management and a second factor and had
+  nothing behind it. With the page came one rule for the dashboard's address,
+  which until then defaulted, in the database itself, to a developer's machine
+  (03, settings).
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

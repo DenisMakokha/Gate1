@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\EmailService;
+use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -244,7 +245,7 @@ class RegistrationController extends Controller
             $user->groups()->attach($request->group_id);
         }
 
-        $inviteUrl = SystemSetting::get('app_url', 'http://localhost:3000') . '/register?token=' . $token;
+        $inviteUrl = Frontend::url() . '/register?token=' . $token;
         $this->emailService->sendInvitation($request->email, $authUser->name, $inviteUrl);
 
         AuditLog::log('user.send_invitation', $authUser, 'User', $user->id, null, [

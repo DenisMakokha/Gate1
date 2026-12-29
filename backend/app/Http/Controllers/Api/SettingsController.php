@@ -8,6 +8,7 @@ use App\Models\SystemSetting;
 use App\Services\CardService;
 use App\Services\EmailService;
 use App\Support\TagForm;
+use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -262,7 +263,9 @@ class SettingsController extends Controller
 
         return response()->json([
             'app_name' => SystemSetting::get('app_name', 'Gate 1 System'),
-            'app_url' => SystemSetting::get('app_url', 'http://localhost:3000'),
+            // The setting only when it is a real address: the default seeded was a developer's
+            'app_url' => Frontend::setting() ?? '',
+            'app_url_in_use' => Frontend::url(),
             'require_approval' => $this->toBool(SystemSetting::get('require_approval', true), true),
             'allow_self_registration' => $this->toBool(SystemSetting::get('allow_self_registration', true), true),
         ]);
@@ -278,13 +281,14 @@ class SettingsController extends Controller
 
         $request->validate([
             'app_name' => 'required|string|max:100',
-            'app_url' => 'required|url',
+            'app_url' => 'nullable|url|max:255',
             'require_approval' => 'required|boolean',
             'allow_self_registration' => 'required|boolean',
         ]);
 
         SystemSetting::set('app_name', $request->app_name);
-        SystemSetting::set('app_url', $request->app_url);
+        // Empty, or a developer's address: the installer's is used again
+        SystemSetting::set('app_url', Frontend::real((string) $request->app_url) ?? '');
         SystemSetting::set('require_approval', $request->require_approval ? 'true' : 'false');
         SystemSetting::set('allow_self_registration', $request->allow_self_registration ? 'true' : 'false');
 

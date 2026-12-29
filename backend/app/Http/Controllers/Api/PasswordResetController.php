@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
-use App\Models\SystemSetting;
 use App\Services\EmailService;
+use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -39,7 +39,7 @@ class PasswordResetController extends Controller
             $sent = $this->emailService->sendPasswordReset(
                 $user->email,
                 $user->name,
-                SystemSetting::get('app_url', config('app.url')) . '/reset-password?token=' . $token,
+                Frontend::url() . '/reset-password?token=' . $token,
             );
 
             if (! $sent) {

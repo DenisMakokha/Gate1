@@ -139,10 +139,28 @@ clips named with another in the same meeting cannot be told apart afterwards.
 
 ### 3.4 Settings
 
-**General**: the server's name and its address on the network (the address
-every password reset link is built from). **Email (SMTP)**: the account the
-server sends from, and **Send a test**, which you run before every meeting.
-**Security**: the server's security settings.
+The page has two parts, chosen by a tab.
+
+**General**:
+
+- **The name in the server's mails**: what the server calls itself when it
+  writes to people.
+- **The dashboard's address**: leave it empty to keep the one the installer set;
+  the address in use is written under the field. The links in the server's mails
+  (a password reset, an approval, an invitation) lead there.
+- **People may ask for their own account**: on, the sign-in page's *Ask for one
+  account* takes a request; off, only an account you make or an invitation makes
+  one.
+- **A new account waits for approval**: on, an account someone asked for waits
+  until it is approved in **Approvals**; off, they can sign in at once.
+
+**Mail**: the account the server sends from (server, port, security, user name,
+password, from address, from name). A password that is kept is never shown; type
+a new one to change it, leave the field empty to keep it. **Send the test mail**
+to your own address before every meeting: the server connects with what was
+saved and writes to the address you give.
+
+Every change is in **Audit**.
 
 ### 3.5 Data protection
 
@@ -265,6 +283,7 @@ For what is the server's and not the operator's:
 | Remove footage from the server | Data protection → *Removal requests* |
 | Say a meeting may be archived | Data protection → *Retention* |
 | Make a group, give it a leader, add or remove a member | Groups |
+| Set the mail the server sends from; test it | Settings → *Mail* |
 | Change how clips are named | Tag form |
 | Add an account, switch one off, remove one | Users → *Accounts* |
 | Invite a person, or bring many in | Users → *Invitations*, *Many at once* |

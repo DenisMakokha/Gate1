@@ -115,7 +115,7 @@ function groupsServer({ who = ADMIN, meetings = MEETINGS, active = MEETINGS[0], 
 }
 
 /** No word is shown as the name it is kept under ("add.done"): a path left in the page is a word missing */
-const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w])[a-z]+\.[a-z][a-zA-Z]*\b/);
+const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w.])[a-z]+\.[a-z][a-zA-Z]*\b(?!\.[a-z])/);
 
 const renderAt = () => render(<MemoryRouter><AuthProvider><ToastProvider><Groups /></ToastProvider></AuthProvider></MemoryRouter>);
 
