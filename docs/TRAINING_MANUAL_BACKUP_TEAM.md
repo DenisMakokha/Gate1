@@ -30,7 +30,7 @@ Nothing is safe until it is on a disk and read back; a RAID is not a backup.
 | Storage | **Backup** | Where the team stands, the rounds, each editor's clips, the disks, what went on |
 | | **Storage forecast** | Storage and backup by disk, by group, by editor |
 | | **Data protection** | One tab for you: **Retention**, what each closed meeting keeps and whether it may be archived |
-| People | **Users** (the backup lead) | Accounts |
+| People | **Users** (the backup lead) | Invitation links, and many at once, for the backup team |
 | | **Help** | Answers in the app |
 
 ---

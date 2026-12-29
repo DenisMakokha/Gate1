@@ -33,7 +33,7 @@ built. Where a rule is enforced the manual says so.
 | | **Analytics**, **Cameras** | The numbers; cameras and their cards |
 | Review | **Broadcast library**, **Quality control**, **Issues**, **Search and playback**, **Media library**, **Healing cases** | Review, search, the library |
 | Storage | **Backup**, **Storage forecast**, **Data protection** | The disks and rounds; what protection stands |
-| People | **Users**, **Shifts**, **Approvals** | Accounts, who is on when, registrations to approve |
+| People | **Users**, **Shifts**, **Approvals** | Invitation links and many at once for leaders, QA, the backup team and editors; who is on when; registrations to approve |
 | Administration | **Reports**, **Activity** | Exports and what happened |
 | | **Help** | Answers in the app |
 

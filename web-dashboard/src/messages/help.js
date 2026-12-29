@@ -22,7 +22,7 @@ export default {
         { q: 'How do I start the app for computers?', a: 'Install it from the server’s welcome page (Get the app for your computer). The first start shows a fingerprint: compare it, letter by letter, with the one on the welcome page. If it differs, stop and tell your group leader. Then sign in with your account.' },
         { q: 'What screens does the app have?', a: 'Today: your numbers for the meeting and what the server told you. Sync: your uploads, and the backup disk when the backup team’s round is at your desk. Tagging: naming the clips, in its own window. Issues: what could not be copied, and what you reported. Settings: the server’s address and where the working folder is.' },
         { q: 'What are the roles?', a: 'Editor: brings footage in and names it. Group leader: sees their own groups, nudges, signs off. Team lead (the coordinator): runs the meeting, closes it. QA and QA lead: review and issues. Backup lead and backup: the second copy on disks. Broadcast: takes clips out. Administrator: accounts, the naming form, and every switch on Data protection.' },
-        { q: 'How do I join a group?', a: 'A group leader or an administrator adds you in Users. You cannot join one yourself.' },
+        { q: 'How do I join a group?', a: 'An administrator adds you in Groups, on the group’s page. An invitation, or many at once, can put you in a group from the start. You cannot join one yourself.' },
       ],
     },
     {

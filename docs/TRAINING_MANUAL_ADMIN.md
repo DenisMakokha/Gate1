@@ -68,15 +68,41 @@ in **Close-out** and archived in **Data protection** (section 4.4).
 
 ### 3.2 Accounts, in Users
 
-An account has a name, an address and one or more roles. Roles decide the
-menu: an editor sees almost nothing of the dashboard, because an editor's work
-is in the app. An account can be switched off; it then stops working at once,
-everywhere. You cannot switch your own account off, and nobody can give
-themselves a role.
+The page has three parts, chosen by a tab.
 
-An invitation may be sent from the same page; many accounts at once come from
-a CSV (`name,email,phone`). Every address is checked as an address, with no
-line break in it.
+**Accounts** lists every account. Find one by a name, an address, a role or
+its standing. An account has a name, an address, a phone if there is one, and
+one or more roles. Roles decide the menu: an editor sees almost nothing of the
+dashboard, because an editor's work is in the app.
+
+- **Add an account** asks for the name, the address, a password to start with
+  (eight characters at least) and a tick for every role the person has.
+- **Change** changes the name, the address, the phone or the roles. Tick every
+  role the person has: a person with two keeps both unless you untick one. A
+  new password is set only if you type one.
+- **Switch off** stops an account at once, everywhere; **Switch on** lets it
+  back. **Remove** deletes it. Both ask you first.
+- You cannot switch your own account off or remove it, and nobody can give
+  themselves a role.
+
+A person's groups are changed in **Groups**, by adding or removing them there.
+
+**Invitations** makes a link a person follows to make their own account, with
+the role and the group chosen when the link is made, the number of times it
+works and the days it works for. The server does not send the link: copy it
+and give it to the person yourself. The list under the form shows every link
+that still works and how many uses are left. **Stop the link** ends one at
+once. Broadcast is not invited this way: a broadcast account is added one by
+one, under Accounts.
+
+**Many at once** brings in one line a person, `name,email,phone`, pasted in or
+chosen as a file, up to 500 lines, all with one role and, if chosen, one
+group. An address that is already there is skipped and listed. Each person's
+password to start with is shown once, after the import: **Copy the names and
+passwords** before you leave the page.
+
+Every address is checked as an address, with no line break in it. Every change
+is in **Audit**.
 
 ### 3.3 The naming form, in Tag form
 
@@ -220,7 +246,8 @@ For what is the server's and not the operator's:
 | Remove footage from the server | Data protection → *Removal requests* |
 | Say a meeting may be archived | Data protection → *Retention* |
 | Change how clips are named | Tag form |
-| Add accounts, switch one off | Users |
+| Add an account, switch one off, remove one | Users → *Accounts* |
+| Invite a person, or bring many in | Users → *Invitations*, *Many at once* |
 | See who did what | Audit |
 | Close the meeting | Close-out |
 

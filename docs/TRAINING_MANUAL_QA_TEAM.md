@@ -30,7 +30,7 @@ and you do not see the person's details beyond what the review needs.
 | Review | **Quality control** | The counts of the meeting's media: total, valid, properly named, warnings, minor issues, errors — by editor, by group, and the common issues |
 | | **Issues** | Every issue reported: open, acknowledged, in progress, resolved |
 | | **Search and playback** | Find a clip, watch it, report it, flag it |
-| People | **Users** (the QA lead) | Accounts |
+| People | **Users** (the QA lead) | Invitation links, and many at once, for QA reviewers |
 | | **Help** | Answers in the app |
 
 Leaders step into review when they need to; the review pages are yours.

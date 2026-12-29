@@ -673,9 +673,22 @@ class UserController extends Controller
                 'group_id' => $request->group_id,
                 'max_uses' => $request->get('max_uses', 100),
                 'expires_at' => $expiresAt->toIso8601String(),
-                'link' => config('app.frontend_url', 'http://localhost:5173') . '/register?token=' . $token,
+                'link' => $this->invitationLink($token),
             ],
         ], 201);
+    }
+
+    /**
+     * Where a person registers with an invitation: the dashboard as this server serves it. Without
+     * a setting of its own the configured address is a developer's; on the server the dashboard
+     * lives under /dashboard of the server's own address.
+     */
+    private function invitationLink(string $token): string
+    {
+        $frontend = (string) config('app.frontend_url', 'http://localhost:5173');
+        $base = in_array(trim($frontend, '/'), ['', 'http://localhost:5173'], true) ? rtrim((string) config('app.url'), '/').'/dashboard' : rtrim($frontend, '/');
+
+        return $base.'/register?token='.$token;
     }
 
     /**
@@ -721,7 +734,7 @@ class UserController extends Controller
                 'remaining' => $inv->max_uses - $inv->uses_count,
                 'created_by' => $inv->created_by_name,
                 'expires_at' => $inv->expires_at,
-                'link' => config('app.frontend_url', 'http://localhost:5173') . '/register?token=' . $inv->token,
+                'link' => $this->invitationLink($inv->token),
             ]),
         ]);
     }

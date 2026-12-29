@@ -225,7 +225,7 @@ shown.
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
 | **Storage** | Backup, Data protection (the local cleanup, the removal requests, the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead, and its tab *Retention* for the backup lead and backup too, since the masters leave the server by their hands |
-| **People** | Users, Groups, Shifts, Approvals | Those who manage them |
+| **People** | Users, Groups, Shifts, Approvals | Those who manage them. Users: the accounts for administrators; invitations and many at once for every manager, for the roles the server lets them give |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
 Page templates, so that a new screen is assembled rather than invented:
@@ -506,6 +506,27 @@ A screen is not finished until all of these exist for it.
   computers or on no disk), and one row per meeting with its standing and every reason it may
   not be archived written under it, never hidden behind a colour; archiving is asked for in a
   dialog that says that the disks become the only copy and that nothing moves now.
+- **After Phase 7 the pages still in the earlier style are rebuilt on the kit one at a
+  time, each with its tests and a picture taken of the real page** (section 11's rule).
+  *Profile*: who the person is, their roles and since when; their details, with the
+  change offered back before it is sent and the shell saying the new name at once; their
+  password, each rule said before the server is asked. *Help*: thirty-three answers in
+  nine topics, written from what the server does, a search that keeps what matches every
+  word typed, and the manuals by role. *Users* has three parts chosen by a tab. An
+  administrator has all three: *Accounts* (every account, found by a name, an address, a
+  role or its standing; a change made in a dialog that ticks every role the person has,
+  so that a person with two keeps both; switching off, switching on and removing asked
+  for first in a dialog that says what it means; nobody switches their own account off
+  or removes it), *Invitations* (a link with the role, the group, the uses and the days,
+  shown once to be copied since the server does not send it, then listed with how many
+  uses are left; a link is stopped in a dialog) and *Many at once* (a line a person,
+  pasted or chosen as a file, all brought in with one role and one group; each password
+  to start with shown once, with a way to copy them all). A manager who is not an
+  administrator has the last two only, for the roles the server lets them give: the page
+  before asked every manager for the list of accounts, which the server keeps to
+  administrators, so a group leader opened it to an empty page. A link leads to the
+  dashboard of the server's own address (03, accounts), never to a developer's machine.
+  An account's groups are changed in *Groups*, by an administrator (D-25).
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
@@ -533,6 +554,8 @@ A screen is not finished until all of these exist for it.
 | D-20 | Where a cleaned copy waits (6.4). | In a managed folder, *Gate 1 Trash* under the working folder, not the system's trash: the move is instant, a purge is provable to the server, and a copy can be put back when a disk is lost. |
 | D-21 | The server's framework is past its security fixes (06, section 7.2). | Laravel 10 stopped receiving fixes in February 2025; on 29 December 2026 it carries 41 advisories, of which four name a path Gate 1 uses and are closed by controls of Gate 1's own. **Taken while implementing:** stay on Laravel 10 for this release, with every dependency at the latest within its major, the advisories listed by id so anything new fails CI, and the four paths closed here. **The owner decides when:** the move to Laravel 12 or 13 is a release of its own (the kernel and the exception handler move into `bootstrap/app.php`; new migrations), to be made before the first real footage if the owner prefers that. |
 | D-22 | The agent's Electron (06, section 7.2). | Electron 35.7.5 has advisories fixed only in 45.8.2. **Taken while implementing:** not moved now; the agent talks to the pinned server only and renders no page of the internet. **The owner decides when:** the move is ten majors and cannot be verified without the three systems of AT-03. |
+| D-24 | Who sees the list of accounts. | The server keeps it to administrators (`GET /users`). A group leader, a QA lead and a backup lead make invitations and add many at once for the roles they may give, and see no list; until 29 December 2026 the page asked them for it and failed. **Waiting for the owner:** whether a group leader sees the accounts of their own groups (a route of its own is needed; the list carries every account's standing and roles). |
+| D-25 | Who adds and removes a group's members. | The server lets only an administrator, in *Groups*. The group leaders' manual said it was the leader's, with the *Users* page, which was never so; the manual and Help now say what the server does. **Waiting for the owner:** whether a group leader may add and remove the members of their own groups. |
 | D-23 | Whether the repository is public (06, S-7). | The plan said private; it is public on 29 December 2026. Its whole history was checked and holds no secret, no key and no database copy. **Waiting for the owner:** make it private, or keep it public knowing that the architecture and the security controls are readable by anyone. |
 
 ## 13. Acceptance criteria
