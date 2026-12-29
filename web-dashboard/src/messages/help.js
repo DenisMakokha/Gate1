@@ -23,6 +23,8 @@ export default {
         { q: 'What screens does the app have?', a: 'Today: your numbers for the meeting and what the server told you. Sync: your uploads, and the backup disk when the backup team’s round is at your desk. Tagging: naming the clips, in its own window. Issues: what could not be copied, and what you reported. Settings: the server’s address and where the working folder is.' },
         { q: 'What are the roles?', a: 'Editor: brings footage in and names it. Group leader: sees their own groups, nudges, signs off. Team lead (the coordinator): runs the meeting, closes it. QA and QA lead: review and issues. Backup lead and backup: the second copy on disks. Broadcast: takes clips out. Administrator: accounts, the naming form, and every switch on Data protection.' },
         { q: 'How do I join a group?', a: 'An administrator adds you in Groups, on the group’s page. An invitation, or many at once, can put you in a group from the start. You cannot join one yourself.' },
+        { q: 'How does a meeting start?', a: 'An administrator or the coordinator makes it in Events ahead of the day and starts it on the day. One meeting is in progress at a time: the editors’ apps name clips for it. Starting a second while another is in progress marks that one completed; the page says which one, and how its close-out stands, before you decide.' },
+        { q: 'When is a meeting completed, and when archived?', a: 'Mark it completed in Events once its close-out is done in Close-out; it can be started again. An administrator archives it from Data protection, when every kept clip is on a disk in service and no copy is left on a computer. An archived meeting is a record and is never started again.' },
       ],
     },
     {

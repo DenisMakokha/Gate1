@@ -40,7 +40,7 @@ The menu has six groups. An administrator sees all of them.
 | | **Notifications** | Everything the server told you |
 | | **Profile** | Your name, address and password |
 | Meeting | **Groups** | The groups and their members |
-| | **Events** | The meeting: created, activated, closed, archived |
+| | **Events** | The meetings: made ahead of the day, started on the day, marked completed |
 | | **Operations center** | The attention queue, the cards, the backup status, the productivity of the day |
 | | **Oversight** | Every group's board: cards overdue, clips to name, syncs stuck |
 | | **Close-out** | The closing of the meeting: sign-offs, exemptions, the share on disks |
@@ -62,9 +62,21 @@ The menu has six groups. An administrator sees all of them.
 
 ### 3.1 The meeting, in Events
 
-Create the meeting, then activate it on the day. Only one meeting is in
-progress at a time; the editors' apps name clips for it. A meeting is closed
-in **Close-out** and archived in **Data protection** (section 4.4).
+The meeting in progress is at the top, with how its close-out stands. Under it
+every meeting, with its standing and its close-out.
+
+- **New meeting**: a name, the first day, the last day if there is more than
+  one, where, and what it is about. The server makes the code.
+- **Start** on the day. You are asked first. If another meeting is still in
+  progress, the page says which one and how its close-out stands: starting
+  the new one marks that one completed, and its sign-offs can still be
+  finished from Close-out.
+- **Complete** once the close-out is done. You are asked first, and told if
+  the close-out is not finished. A completed meeting can be started again.
+
+An archived meeting is a record: it is not started or changed any more. A
+meeting is closed in **Close-out** and archived in **Data protection**
+(section 4.4). The coordinator may do everything on this page too.
 
 ### 3.2 Accounts, in Users
 

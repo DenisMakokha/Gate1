@@ -510,7 +510,7 @@ A screen is not finished until all of these exist for it.
   time, each with its tests and a picture taken of the real page** (section 11's rule).
   *Profile*: who the person is, their roles and since when; their details, with the
   change offered back before it is sent and the shell saying the new name at once; their
-  password, each rule said before the server is asked. *Help*: thirty-three answers in
+  password, each rule said before the server is asked. *Help*: thirty-five answers in
   nine topics, written from what the server does, a search that keeps what matches every
   word typed, and the manuals by role. *Users* has three parts chosen by a tab. An
   administrator has all three: *Accounts* (every account, found by a name, an address, a
@@ -527,6 +527,19 @@ A screen is not finished until all of these exist for it.
   administrators, so a group leader opened it to an empty page. A link leads to the
   dashboard of the server's own address (03, accounts), never to a developer's machine.
   An account's groups are changed in *Groups*, by an administrator (D-25).
+  *Events*: the meeting in progress first, as its own headline, with how its
+  close-out stands and the way to Close-out; then every meeting in one list, its
+  standing as a word with a tone and its close-out under it. A meeting is made
+  or changed in a dialog of days (the server keeps days, not hours) that says
+  what is wrong before the server is asked; starting is asked for first, and
+  while another meeting is in progress the refusal names it and how its
+  close-out stands, the switch being a second, named decision; completing is
+  asked for first, with a warning when its close-out is not finished. An
+  archived meeting is a record: the page offers neither start nor change. The
+  page it replaces promised that media would be deleted from editors'
+  computers so many days after a meeting, which the server no longer does (the
+  cleanup policy is on Data protection), and the coordinator it was shown to
+  was refused by the server at every change (03, the meetings).
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

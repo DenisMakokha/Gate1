@@ -14,7 +14,7 @@ class EventController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = Event::query()->withCount(['media', 'groups', 'healingCases']);
+        $query = Event::query()->withCount(['media', 'groups', 'healingCases'])->with('creator:id,name');
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -37,10 +37,6 @@ class EventController extends Controller
         ]);
 
         $user = auth('api')->user();
-
-        if (!$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
 
         $event = Event::create([
             'name' => $request->name,
@@ -78,20 +74,17 @@ class EventController extends Controller
             'location' => 'nullable|string|max:255',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
-            'status' => 'nullable|in:draft,active,completed,archived',
+            // A meeting's standing changes by its own ways only: started and completed here, archived on Data protection, where the reasons not to are read
+            'status' => 'prohibited',
         ]);
 
         $user = auth('api')->user();
-
-        if (!$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
 
         $event = Event::findOrFail($id);
         $oldValues = $event->toArray();
 
         $event->update($request->only([
-            'name', 'description', 'location', 'start_date', 'end_date', 'status'
+            'name', 'description', 'location', 'start_date', 'end_date'
         ]));
 
         AuditLog::log('event.update', $user, 'Event', $event->id, $oldValues, $event->toArray());
@@ -106,13 +99,14 @@ class EventController extends Controller
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
         $force = $request->boolean('force', false);
 
         $event = Event::findOrFail($id);
+
+        // An archived meeting is a record: its masters have left the server by the backup team's hands
+        if ($event->status === 'archived' || $event->archived_at !== null) {
+            return response()->json(['error' => 'An archived meeting is a record and cannot be started again', 'code' => 'MEETING_ARCHIVED'], 409);
+        }
 
         $otherActive = Event::where('status', 'active')
             ->where('id', '!=', $event->id)
@@ -122,7 +116,8 @@ class EventController extends Controller
             return response()->json([
                 'error' => 'Another event is already active',
                 'code' => 'ACTIVE_EVENT_EXISTS',
-                'active_event' => $otherActive->only(['id', 'name', 'code', 'start_date', 'end_date', 'status']),
+                // With how its close-out stands, so that the switch is made knowing what is still open there
+                'active_event' => $otherActive->only(['id', 'name', 'code', 'start_date', 'end_date', 'status', 'closeout_state', 'closed_at']),
             ], 409);
         }
 
@@ -147,10 +142,6 @@ class EventController extends Controller
     public function complete(int $id): JsonResponse
     {
         $user = auth('api')->user();
-
-        if (!$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
 
         $event = Event::findOrFail($id);
         $event->update(['status' => 'completed']);

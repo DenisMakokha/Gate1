@@ -46,8 +46,12 @@ and the decisions described in section 4.
 
 ### 3.1 The meeting
 
-Create the meeting in **Events** ahead of the day and activate it on the day.
-One meeting is in progress at a time; the editors' apps name clips for it.
+Make the meeting in **Events** ahead of the day and start it on the day. You
+are asked first. One meeting is in progress at a time; the editors' apps name
+clips for it. If another is still in progress, the page says which one and how
+its close-out stands before you decide: starting the new one marks that one
+completed, and its sign-offs can still be finished from Close-out. Mark it
+**Complete** once its close-out is done.
 Bind each card to its camera once, in **Cameras**, before the first card comes
 in: an editor whose card shows the wrong camera cannot fix it themselves.
 
@@ -158,7 +162,8 @@ and read back, and the editors concerned are given another disk.
 
 | To | Where |
 |---|---|
-| Start the day | Events → activate the meeting |
+| Start the day | Events → Start |
+| End the meeting's days | Close-out, then Events → Complete |
 | See who is behind | Oversight |
 | Tell an editor | Oversight → nudge |
 | Sign off, close | Close-out |
