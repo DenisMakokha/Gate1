@@ -37,7 +37,8 @@ php artisan serve
 
 ### Authentication
 - `POST /api/auth/login` - User login
-- `POST /api/auth/register` - User registration
+- `GET /api/auth/register` - Whether asking for an account is open and whether it then waits for approval (the Register page asks before it shows a form)
+- `POST /api/auth/register` - Asking for an account: the address is kept in lower case and one address is one account whatever its case; it waits for approval when the setting says so
 - `POST /api/auth/logout` - User logout
 - `POST /api/auth/refresh` - Refresh JWT token
 - `GET /api/auth/me` - Get current user

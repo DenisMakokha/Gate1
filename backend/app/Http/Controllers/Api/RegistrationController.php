@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Group;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -14,7 +15,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 
+/**
+ * Asking for an account, and coming in by an invitation link: the Register page's two ways.
+ *
+ * Since 30 December 2026 the page can ask whether asking is open and whether an account waits
+ * (GET /auth/register), so that it never shows a form that cannot succeed; an address is kept in
+ * lower case and one address is one account whatever the case it was typed in (sign-in and the
+ * reset already compared addresses without regard to case, so two accounts of one address could
+ * both have answered one sign-in); and an invitation link says its group's name.
+ */
 class RegistrationController extends Controller
 {
     protected EmailService $emailService;
@@ -22,6 +34,15 @@ class RegistrationController extends Controller
     public function __construct(EmailService $emailService)
     {
         $this->emailService = $emailService;
+    }
+
+    /** What asking for an account is like on this server: whether it is open, and whether the account waits for approval. Read by the Register page before it shows a form. */
+    public function open(Request $request): JsonResponse
+    {
+        return response()->json([
+            'open' => (bool) SystemSetting::get('allow_self_registration', true),
+            'waits_for_approval' => (bool) SystemSetting::get('require_approval', true),
+        ]);
     }
 
     public function register(Request $request): JsonResponse
@@ -33,9 +54,11 @@ class RegistrationController extends Controller
             ], 403);
         }
 
+        $this->keepAddressLowerCase($request);
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|string|clean_email|max:255|unique:users',
+            'email' => ['required', 'string', 'clean_email', 'max:255', $this->oneAccountPerAddress()],
             'password' => 'required|string|min:8|confirmed',
             'phone' => 'nullable|string|max:20',
             'registration_notes' => 'nullable|string|max:1000',
@@ -145,8 +168,10 @@ class RegistrationController extends Controller
             ], 422);
         }
 
+        $this->keepAddressLowerCase($request);
+
         $request->validate([
-            'email' => 'required|clean_email|unique:users,email',
+            'email' => ['required', 'clean_email', $this->oneAccountPerAddress()],
         ]);
 
         $role = Role::where('slug', $invitation->role_slug)->first();
@@ -464,6 +489,22 @@ class RegistrationController extends Controller
         return response()->json(['message' => 'User reactivated successfully']);
     }
 
+    /** An address as the server keeps it: in lower case and without a space at either end. */
+    private function keepAddressLowerCase(Request $request): void
+    {
+        if ($request->filled('email')) {
+            $request->merge(['email' => Str::lower(trim((string) $request->email))]);
+        }
+    }
+
+    /** One address is one account, whatever the case it was first typed in (an address kept before this rule, in upper case, is still found). */
+    private function oneAccountPerAddress(): Unique
+    {
+        $address = Str::lower(trim((string) request('email')));
+
+        return Rule::unique('users', 'email')->where(fn ($query) => $query->whereRaw('LOWER(email) = ?', [$address]));
+    }
+
     public function checkInvitation(string $token): JsonResponse
     {
         // 1) Email-based invitation (stored on users table)
@@ -500,6 +541,7 @@ class RegistrationController extends Controller
             'email' => null,
             'role' => $invitation->role_slug,
             'group_id' => $invitation->group_id,
+            'group' => $invitation->group_id ? ['id' => $invitation->group_id, 'name' => Group::find($invitation->group_id)?->name] : null,
             'max_uses' => $invitation->max_uses,
             'uses_count' => $invitation->uses_count,
             'expires_at' => $invitation->expires_at,

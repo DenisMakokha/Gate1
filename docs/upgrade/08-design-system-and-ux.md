@@ -880,6 +880,21 @@ ran together in the dialog, and so did the finding and who gave it; the page's t
 edited case could not be saved (the age came back a number and the form read it as text). Help gains
 an answer on recording a testimony.
 
+*The pages outside the navigation* (rebuilt 30 December 2026): *Ask for an account*, *Forgot
+password* and *Choose a new password*, laid out as the Sign-in page is, through one shared layout
+(the product's header, a narrow column, the title, a card with the question): each says before its
+form what will come of it, names a refusal in the kit's voice under the field it is about or above
+the form, and ends with a banner that says what happened and where to go, never a jump of its own.
+*Ask for an account* asks the server first whether asking is open and whether the account will
+wait, so that nobody fills a form that cannot succeed, and reads an invitation link before the
+form, so that an old link is said to be one at once and the page says what the link invites to.
+The pages they replace were the first agent's: hand-styled, showing their form whether or not
+asking was open, saying "Request failed with status code 422" for a taken address, and jumping to
+the sign-in page three seconds after a password was changed. Found with the pages: the server kept
+an address as typed while sign-in compares without regard to case, so one address could be two
+accounts (fixed in the server, with a test); and, in the kit, a notice with an action squeezed its
+sentence to a word a line in a narrow column (the notice now wraps its action under its words).
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

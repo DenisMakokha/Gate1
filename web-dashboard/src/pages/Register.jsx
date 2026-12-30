@@ -1,306 +1,192 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { registrationService } from '../services/api';
-import {
-  User,
-  Mail,
-  Phone,
-  Lock,
-  Eye,
-  EyeOff,
-  ArrowLeft,
-  CheckCircle,
-  AlertCircle,
-  FileText,
-} from 'lucide-react';
+import { Banner, Button, Field, InlineNotice, Loading, Skeleton, TextArea, TextInput, t } from '../ui';
+import { OutsidePage, refusalOf, useRead } from './outside/shared';
 
-export default function Register() {
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const invitationToken = searchParams.get('token') || searchParams.get('invite');
+const EMPTY = { name: '', email: '', phone: '', password: '', password_confirmation: '', registration_notes: '' };
+const SignIn = ({ children }) => <Link to="/login" className="font-semibold text-primary hover:text-primary-hover hover:underline">{children}</Link>;
 
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    password: '',
-    password_confirmation: '',
-    registration_notes: '',
-  });
+/** The password and its confirmation: one question with one answer, refused together until they agree */
+function Passwords({ busy, form, set, refused }) {
+  const underPassword = refused?.focus === 'password' ? refused.field : undefined;
+  const underAgain = refused?.focus === 'confirmation' ? refused.field : undefined;
 
-  const [invitation, setInvitation] = useState(null);
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState('');
-  const [checkingInvitation, setCheckingInvitation] = useState(!!invitationToken);
+  return (
+    <>
+      <Field id="register-password" label={t('register.password')} help={underPassword ? undefined : t('register.passwordHelp')} error={underPassword} forceError={Boolean(underPassword)}>
+        {(input) => <TextInput {...input} type="password" autoComplete="new-password" placeholder="••••••••" value={form.password} onChange={(e) => set('password', e.target.value)} disabled={busy} required />}
+      </Field>
+      <Field id="register-password-again" label={t('register.passwordAgain')} error={underAgain} forceError={Boolean(underAgain)}>
+        {(input) => <TextInput {...input} type="password" autoComplete="new-password" placeholder="••••••••" value={form.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} disabled={busy} required />}
+      </Field>
+    </>
+  );
+}
 
+/** What both ways ask: who, how to reach them, and the password; a refusal about what was typed is said under its field */
+function Details({ busy, form, set, refused, children }) {
+  const emailField = useRef(null);
+
+  // Back to what was typed, once the form can be used again, so that trying again is one keystroke away
   useEffect(() => {
-    if (invitationToken) {
-      checkInvitation();
-    }
-  }, [invitationToken]);
+    if (refused?.focus && !busy) emailField.current?.focus();
+  }, [refused, busy]);
 
-  const checkInvitation = async () => {
-    try {
-      const response = await registrationService.checkInvitation(invitationToken);
-      setInvitation(response);
-      // Some invite types pre-fill email (user.invitation_token), others require user to enter email
-      if (response?.email) {
-        setFormData(prev => ({ ...prev, email: response.email }));
-      }
-    } catch (err) {
-      setError('Invalid or expired invitation link');
-    } finally {
-      setCheckingInvitation(false);
-    }
-  };
+  const under = (field) => (refused?.focus === field ? refused.field : undefined);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
+  return (
+    <>
+      <Field id="register-name" label={t('register.name')} error={under('name')} forceError={Boolean(under('name'))}>
+        {(input) => <TextInput {...input} autoComplete="name" value={form.name} onChange={(e) => set('name', e.target.value)} disabled={busy} required />}
+      </Field>
+      <Field id="register-email" label={t('register.email')} help={under('email') ? undefined : t('register.emailHelp')} error={under('email')} forceError={Boolean(under('email'))}>
+        {(input) => (
+          <TextInput
+            {...input}
+            ref={emailField}
+            type="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={form.email}
+            onChange={(e) => set('email', e.target.value)}
+            disabled={busy}
+            required
+          />
+        )}
+      </Field>
+      <Field id="register-phone" label={t('register.phone')} help={t('register.phoneHelp')} error={under('phone')} forceError={Boolean(under('phone'))}>
+        {(input) => <TextInput {...input} type="tel" autoComplete="tel" placeholder="+254 700 000 000" value={form.phone} onChange={(e) => set('phone', e.target.value)} disabled={busy} />}
+      </Field>
+      {children}
+    </>
+  );
+}
 
-    if (formData.password !== formData.password_confirmation) {
-      setError('Passwords do not match');
-      setLoading(false);
+/**
+ * Asking for an account (08, section 11), or coming in by an invitation link (`?token=`). The page asks
+ * the server first whether asking is open and whether an account waits, so that it never shows a form
+ * that cannot succeed; an invitation link is read before the form, so that an old link is said to be
+ * one at once. What is said about a refusal is in outside/shared.
+ *
+ * The page it replaces showed its form whether or not asking was open, said "Request failed with
+ * status code 422" for a taken address, and sent the address as typed.
+ */
+export default function Register() {
+  const [params] = useSearchParams();
+  const token = params.get('token') || params.get('invite');
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  // A person who is already signed in has nothing to do here
+  useEffect(() => {
+    if (user) navigate('/', { replace: true });
+  }, [user, navigate]);
+
+  const loadOpen = useCallback(() => registrationService.open(), []);
+  const loadNothing = useCallback(() => new Promise(() => {}), []);
+  const { answer: open, error: openError, read: readOpen } = useRead(token ? loadNothing : loadOpen);
+  const loadLink = useCallback(() => (token ? registrationService.checkInvitation(token) : new Promise(() => {})), [token]);
+  const { answer: link, error: linkError } = useRead(loadLink);
+
+  const [form, setForm] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState(null);
+  const [done, setDone] = useState(null);
+  const set = (key, value) => setForm((now) => ({ ...now, [key]: value }));
+
+  const reading = token ? link == null && !linkError : open == null && !openError;
+  const invited = Boolean(token && link?.valid);
+  const closed = !token && open != null && !open.open;
+  const notRead = !token && Boolean(openError);
+  const linkBad = Boolean(token && (linkError || link?.valid === false));
+  // A link the server refuses is one thing; a server that cannot be reached is another
+  const linkNotice = linkError && linkError.status == null ? refusalOf(linkError).notice : t('register.linkBad');
+
+  const submit = async (event) => {
+    event.preventDefault();
+
+    if (busy) return;
+
+    if (form.password !== form.password_confirmation) {
+      setRefused({ field: t('register.mismatch'), focus: 'confirmation' });
+
       return;
     }
 
+    setRefused(null);
+    setBusy(true);
+
+    const details = { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() || null, password: form.password, password_confirmation: form.password_confirmation };
+
     try {
-      if (invitationToken) {
-        await registrationService.registerWithInvitation({
-          token: invitationToken,
-          ...formData,
-        });
+      if (token) {
+        await registrationService.registerWithInvitation({ token, ...details });
+        setDone({ title: t('register.doneInvitedTitle'), text: t('register.doneInvitedText') });
       } else {
-        await registrationService.register(formData);
+        const result = await registrationService.register({ ...details, registration_notes: form.registration_notes.trim() || null });
+        const key = result.requires_approval ? 'doneWaits' : 'doneReady';
+
+        setDone({ title: t(`register.${key}Title`), text: t(`register.${key}Text`, { name: details.name.split(' ')[0] }) });
       }
-      setSuccess(true);
-    } catch (err) {
-      setError(err.message || err.error || 'Registration failed');
+    } catch (error) {
+      setRefused(refusalOf(error, { taken: t('register.taken'), bad: t('register.linkBad') }));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  if (checkingInvitation) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-purple-500 border-t-transparent"></div>
-      </div>
-    );
-  }
+  let lead = null;
 
-  if (success) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
-          <div className="bg-white/10 backdrop-blur-xl rounded-3xl shadow-2xl p-8 text-center border border-white/20">
-            <div className="w-20 h-20 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-green-500/30">
-              <CheckCircle className="w-10 h-10 text-white" />
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-3">
-              {invitationToken ? 'Registration Complete!' : 'Application Submitted!'}
-            </h2>
-            <p className="text-gray-300 mb-6">
-              {invitationToken
-                ? 'Your account is ready. You can now login to the system.'
-                : 'Your registration is pending approval. You will receive an email once your account has been approved.'}
-            </p>
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-xl font-medium hover:from-purple-600 hover:to-indigo-700 transition-all shadow-lg shadow-purple-500/30"
-            >
-              Go to Login
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+  if (invited) {
+    lead = t('register.invitedLead', { role: link.role ? t(`role.${link.role}`) : '', group: link.group?.name ? t('register.invitedGroup', { group: link.group.name }) : '' });
+  } else if (!closed) {
+    lead = t(open?.waits_for_approval ? 'register.leadWaits' : 'register.leadReady');
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white/10 backdrop-blur-xl rounded-3xl shadow-2xl p-8 border border-white/20">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-purple-500/30">
-              <span className="text-3xl font-bold text-white">G1</span>
-            </div>
-            <h1 className="text-2xl font-bold text-white">
-              {invitationToken ? 'Complete Your Registration' : 'Join Gate 1 System'}
-            </h1>
-            <p className="text-gray-400 mt-2">
-              {invitationToken
-                ? 'You have been invited to join the team'
-                : 'Create your editor account'}
-            </p>
-            {invitation?.groups?.length > 0 && (
-              <div className="mt-3 px-4 py-2 bg-purple-500/20 rounded-lg inline-block">
-                <span className="text-purple-300 text-sm">
-                  Joining: {invitation.groups.map(g => g.name).join(', ')}
-                </span>
-              </div>
-            )}
-          </div>
+    <OutsidePage title={invited ? t('register.invitedTitle') : closed ? t('register.closedTitle') : t('register.title')}>
+      {reading && <Loading><Skeleton kind="card" /></Loading>}
 
-          {error && (
-            <div className="mb-6 p-4 bg-red-500/20 border border-red-500/30 text-red-300 rounded-xl flex items-center gap-3">
-              <AlertCircle className="w-5 h-5 flex-shrink-0" />
-              {error}
-            </div>
-          )}
+      {done && (
+        <>
+          <Banner className="mt-4" tone="success" title={done.title}>{done.text}</Banner>
+          <Button variant="primary" className="mt-6 w-full" onClick={() => navigate('/login')}>{t('register.signIn')}</Button>
+        </>
+      )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Name */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-                  placeholder="John Doe"
-                  required
-                />
-              </div>
-            </div>
+      {!done && !reading && linkBad && <InlineNotice className="mt-4" role="alert" tone="danger">{linkNotice}</InlineNotice>}
 
-            {/* Email */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all disabled:opacity-50"
-                  placeholder="you@example.com"
-                  required
-                  disabled={!!invitationToken && !!invitation?.email}
-                />
-              </div>
-            </div>
+      {!done && !reading && closed && <p className="mt-2 text-body text-ink-secondary">{t('register.closedText')}</p>}
 
-            {/* Phone */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Phone Number <span className="text-gray-500">(optional)</span>
-              </label>
-              <div className="relative">
-                <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="tel"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-                  placeholder="+1 234 567 8900"
-                />
-              </div>
-            </div>
+      {!done && !reading && notRead && (
+        <InlineNotice className="mt-4" role="alert" tone="danger" action={<Button variant="quiet" onClick={() => void readOpen()}>{t('register.tryAgain')}</Button>}>{refusalOf(openError).notice}</InlineNotice>
+      )}
 
-            {/* Password */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full pl-12 pr-12 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-                  placeholder="••••••••"
-                  required
-                  minLength={8}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-              <p className="mt-1.5 text-xs text-gray-500">Minimum 8 characters</p>
-            </div>
+      {!done && !reading && (invited || (!token && open?.open)) && (
+        <>
+          <p className="mt-2 text-body text-ink-secondary">{lead}</p>
 
-            {/* Confirm Password */}
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password_confirmation}
-                  onChange={(e) => setFormData({ ...formData, password_confirmation: e.target.value })}
-                  className="w-full pl-12 pr-4 py-3.5 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
-            </div>
+          <form onSubmit={submit} noValidate aria-label={invited ? t('register.invitedTitle') : t('register.title')} className="mt-6 flex flex-col gap-5 rounded-card border border-line bg-surface p-6" aria-busy={busy}>
+            {refused?.notice && <InlineNotice role="alert" tone={refused.tone}>{refused.notice}</InlineNotice>}
 
-            {/* Notes (only for self-registration) */}
-            {!invitationToken && (
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Notes <span className="text-gray-500">(optional)</span>
-                </label>
-                <div className="relative">
-                  <FileText className="absolute left-4 top-3.5 w-5 h-5 text-gray-400" />
-                  <textarea
-                    value={formData.registration_notes}
-                    onChange={(e) => setFormData({ ...formData, registration_notes: e.target.value })}
-                    className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all resize-none"
-                    placeholder="Any additional information..."
-                    rows={3}
-                  />
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-4 bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-xl font-semibold hover:from-purple-600 hover:to-indigo-700 disabled:opacity-50 transition-all shadow-lg shadow-purple-500/30"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                  Processing...
-                </span>
-              ) : invitationToken ? (
-                'Complete Registration'
-              ) : (
-                'Submit Application'
+            <Details busy={busy} form={form} set={set} refused={refused}>
+              <Passwords busy={busy} form={form} set={set} refused={refused} />
+              {!token && (
+                <Field id="register-notes" label={t('register.notes')}>
+                  {(input) => <TextArea {...input} rows={3} placeholder={t('register.notesPlaceholder')} value={form.registration_notes} onChange={(e) => set('registration_notes', e.target.value)} disabled={busy} />}
+                </Field>
               )}
-            </button>
-          </form>
+            </Details>
 
-          <div className="mt-6 text-center">
-            <Link
-              to="/login"
-              className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Already have an account? Sign in
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+            <Button type="submit" variant="primary" busy={busy} busyLabel={t('register.busy')} className="w-full">{t(token ? 'register.invitedSubmit' : 'register.submit')}</Button>
+          </form>
+        </>
+      )}
+
+      {!done && !reading && <p className="mt-4 text-center text-body text-ink-secondary"><SignIn>{t('register.backToSignIn')}</SignIn></p>}
+    </OutsidePage>
   );
 }

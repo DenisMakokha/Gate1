@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Brand } from '../components/Brand';
 import { Banner, Button, Field, InlineNotice, TextInput, t } from '../ui';
+import { OutsidePage } from './outside/shared';
 
 /**
  * What is said about a refused sign-in, and where: under the email field when it is about what
@@ -79,15 +79,7 @@ export default function Login() {
     : null;
 
   return (
-    <div className="min-h-screen bg-canvas">
-      {/* The product's header, so the person knows where they are */}
-      <header className="flex h-14 items-center border-b border-line bg-surface px-4">
-        <Brand link={false} />
-      </header>
-
-      <main className="mx-auto flex w-full max-w-sm flex-col px-4 py-12">
-        <h1 className="text-title text-ink">{t('login.title')}</h1>
-
+    <OutsidePage title={t('login.title')}>
         {signedOut && (
           <Banner className="mt-4" role="status" tone={signedOutReason === 'account_not_active' ? 'warning' : 'primary'} title={signedOut} />
         )}
@@ -132,11 +124,10 @@ export default function Login() {
           </Button>
         </form>
 
-        <p className="mt-4 text-center text-body text-ink-secondary">
-          {t('login.noAccount')}{' '}
-          <Link to="/register" className="font-semibold text-primary hover:text-primary-hover hover:underline">{t('login.register')}</Link>
-        </p>
-      </main>
-    </div>
+      <p className="mt-4 text-center text-body text-ink-secondary">
+        {t('login.noAccount')}{' '}
+        <Link to="/register" className="font-semibold text-primary hover:text-primary-hover hover:underline">{t('login.register')}</Link>
+      </p>
+    </OutsidePage>
   );
 }

@@ -216,6 +216,8 @@ export const auditLogService = {
 };
 
 export const registrationService = {
+  /** Whether asking for an account is open on this server, and whether the account waits for approval */
+  open: () => api.get('/auth/register'),
   register: (data) => api.post('/auth/register', data),
   registerWithInvitation: (data) => api.post('/auth/register/invitation', data),
   checkInvitation: (token) => api.get(`/auth/invitation/${token}`),

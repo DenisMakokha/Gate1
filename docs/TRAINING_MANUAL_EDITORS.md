@@ -49,6 +49,15 @@ The app has these screens:
 
 A card put in the computer opens its own small window.
 
+### 2.1 Your account, and when you forget its password
+
+Your account is made for you by an administrator or your group leader, who sends you an
+invitation link; or you ask for one yourself on the dashboard's sign-in page, **Ask for one**, if
+asking is open. An ask waits for an administrator's approval, and you get an email when it is
+ready. If you forget your password, choose **Forgot password?** on the sign-in page and give your
+email: if the account exists, an email brings a link to choose a new one. The link works once, for
+an hour; nothing came? Check the spam folder, then ask your administrator.
+
 ---
 
 ## 3. Your day

@@ -62,6 +62,7 @@ Route::get('/health', function () {
 // Public routes. Sign-in, registration and password reset are limited per account.
 Route::middleware('throttle:auth')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::get('/auth/register', [RegistrationController::class, 'open']);   // whether asking is open and whether an account waits: the Register page asks before it shows a form
     Route::post('/auth/register', [RegistrationController::class, 'register']);
     Route::post('/auth/register/invitation', [RegistrationController::class, 'registerWithInvitation']);
     Route::post('/auth/forgot-password', [PasswordResetController::class, 'forgotPassword']);
