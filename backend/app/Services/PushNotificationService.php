@@ -137,29 +137,6 @@ class PushNotificationService
     }
 
     /**
-     * Alert: Backup disk running low on space
-     */
-    public function notifyLowDiskSpace($disk, int $percentUsed): void
-    {
-        $backupTeam = User::whereHas('roles', fn($q) => $q->where('slug', 'backup'))->get();
-        $admins = User::whereHas('roles', fn($q) => $q->where('slug', 'admin'))->get();
-
-        $recipients = $backupTeam->merge($admins)->unique('id');
-
-        $this->sendToUsers(
-            $recipients->all(),
-            '🔴 Low Disk Space',
-            "Backup disk {$disk->disk_label} is {$percentUsed}% full. Only " . $this->formatBytes($disk->free_space_bytes) . " remaining.",
-            [
-                'type' => 'low_disk_space',
-                'disk_id' => $disk->id,
-                'disk_label' => $disk->disk_label,
-                'percent_used' => $percentUsed,
-            ]
-        );
-    }
-
-    /**
      * Alert: Editor offline for extended period during active event
      */
     public function notifyEditorOffline(User $editor, int $minutesOffline): void
@@ -268,20 +245,5 @@ class PushNotificationService
         return User::whereHas('ledGroups', function ($q) use ($editor) {
             $q->whereHas('members', fn($m) => $m->where('users.id', $editor->id));
         })->get()->all();
-    }
-
-    /**
-     * Format bytes to human readable
-     */
-    protected function formatBytes($bytes): string
-    {
-        if ($bytes == 0) return '0 B';
-        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $i = 0;
-        while ($bytes >= 1024 && $i < count($units) - 1) {
-            $bytes /= 1024;
-            $i++;
-        }
-        return round($bytes, 2) . ' ' . $units[$i];
     }
 }
