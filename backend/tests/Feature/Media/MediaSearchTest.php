@@ -218,6 +218,34 @@ class MediaSearchTest extends ApiTestCase
         $clip->forceFill(['created_at' => today()->setTime($hour, $minute)->subDays($daysBefore)])->save();
     }
 
+    public function test_the_library_counts_what_there_is_of_each_standing_whole_and_narrows_by_standing(): void
+    {
+        $this->actingAsRole('admin');
+        $counts = ['all' => 5, 'named' => 3, 'to_name' => 2, 'on_server' => 4, 'backed_up' => 1, 'open_issue' => 1, 'flagged' => 1, 'removed' => 1];
+
+        $this->assertSame($counts, $this->getJson('/api/media/search?event_id=' . $this->event->id)->json('counts'));
+        $this->assertSame($counts, $this->getJson('/api/media/search?event_id=' . $this->event->id . '&q=nobody')->json('counts'), 'whole, whatever else is narrowed, so that the tabs can say what there is');
+
+        $this->assertSame(['MED-MARY2', 'MED-MARYS', 'MED-OLD'], $this->found(['named' => '1']));
+        $this->assertSame(['MED-OFFLINE', 'MED-JOHNS'], $this->found(['named' => '0']), 'still to name');
+        $this->assertSame(['MED-MARY2', 'MED-JOHNS', 'MED-MARYS', 'MED-OLD'], $this->found(['on_server' => '1']));
+        $this->assertSame(['MED-OFFLINE'], $this->found(['on_server' => '0']));
+        $this->assertSame(['MED-MARYS'], $this->found(['backed_up' => '1']));
+        $this->assertSame(['MED-OFFLINE', 'MED-MARY2', 'MED-JOHNS', 'MED-OLD'], $this->found(['backed_up' => '0']));
+        $this->assertSame(['MED-JOHNS'], $this->found(['issue' => 'open']));
+        $this->assertSame(['MED-MARY2'], $this->found(['flagged' => '1']));
+        $this->assertSame(['MED-OFFLINE', 'MED-JOHNS', 'MED-MARYS', 'MED-OLD'], $this->found(['flagged' => '0']));
+        $this->assertSame(['MED-MARY2', 'MED-MARYS'], $this->found(['named' => '1', 'on_server' => '1', 'date_from' => now()->toDateString()]), 'standing and days together: Mary’s two on the server today, the one from two days ago left out');
+        $this->assertSame([], $this->found(['named' => '1', 'backed_up' => '1', 'q' => 'kamau']));
+
+        // The removed are a list of their own when they are asked for
+        $this->assertSame(['MED-REMOVED'], $this->found(['removed' => '1']));
+        $this->assertSame(['MED-REMOVED'], $this->found(['removed' => '1', 'on_server' => '0']));
+
+        // Whoever runs the meeting, without a meeting named: every clip's standing
+        $this->assertSame($counts, $this->getJson('/api/media/search')->json('counts'));
+    }
+
     /** @return string[] */
     private function found(array $filters = []): array
     {

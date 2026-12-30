@@ -12,7 +12,7 @@ import Broadcast from './pages/broadcast/Broadcast';
 import Closeout from './pages/closeout/Closeout';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
 import SearchPage from './pages/search/Search';
-import Media from './pages/Media';
+import Library from './pages/library/Library';
 import QualityControl from './pages/quality/QualityControl';
 import Issues from './pages/issues/Issues';
 import HealingCases from './pages/HealingCases';
@@ -81,7 +81,7 @@ export const navigation = [
       { name: 'Issues', path: '/issues', icon: AlertTriangle, roles: review, page: Issues },
       { name: 'Healing cases', path: '/healing-cases', icon: Heart, roles: meeting, page: HealingCases },
       { name: 'Search and playback', path: '/search', icon: Search, roles: review, page: SearchPage },
-      { name: 'Media library', path: '/media', icon: Film, roles: ['admin', 'team-lead'], page: Media },
+      { name: 'Media library', path: '/media', icon: Film, roles: ['admin', 'team-lead'], page: Library },
     ],
   },
   {

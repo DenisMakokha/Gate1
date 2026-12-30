@@ -262,7 +262,9 @@ class MediaController extends Controller
      * camera, the card, the editor or the group, by what is wrong with them and by the day they came
      * in. Whoever runs the meeting and QA find every clip, of the meeting named or of every
      * meeting; a group leader finds their own editors' and reads no value of a person. A clip
-     * removed from the server is in no list. Until 30 December 2026 a leader's search was a server
+     * removed from the server is in no list unless the removed are asked for (the Media library
+     * asks). The answer counts what there is of each standing, whole, before anything is narrowed.
+     * Until 30 December 2026 a leader's search was a server
      * error (the clip was asked for a group it does not have), QA was answered only clips with an
      * issue, the age asked for was ignored, and every answer carried whole clip and issue rows, a
      * server's path among them.
@@ -288,6 +290,12 @@ class MediaController extends Controller
             'issue_status' => 'nullable|in:open,acknowledged,in_progress,escalated,resolved,closed',
             'date_from' => 'nullable|date',
             'date_to' => 'nullable|date',
+            // Where a clip stands, as the Media library asks (1 or 0)
+            'named' => 'nullable|boolean',
+            'on_server' => 'nullable|boolean',
+            'backed_up' => 'nullable|boolean',
+            'flagged' => 'nullable|boolean',
+            'removed' => 'nullable|boolean',
             'per_page' => 'nullable|integer|min:1|max:100',
             'page' => 'nullable|integer|min:1',
         ]);
@@ -300,9 +308,29 @@ class MediaController extends Controller
         }
 
         $word = fn (string $field) => '%' . $request->input($field) . '%';
-        $page = $this->findable($user)
-            ->where('storage_state', '!=', Media::STORAGE_REMOVED)
-            ->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->integer('event_id')))
+        $verified = fn ($b) => $b->where('is_verified', true);
+        $standing = $this->findable($user)->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->integer('event_id')));
+
+        // What there is of each standing in the meeting, whole, before anything is narrowed: the library's numbers and tabs
+        $kept = fn ($q) => $q->where('storage_state', '!=', Media::STORAGE_REMOVED);
+        $counts = [
+            'all' => $kept(clone $standing)->count(),
+            'named' => $kept(clone $standing)->whereIn('tag_status', [Media::TAG_TAGGED, Media::LEGACY])->count(),
+            'to_name' => $kept(clone $standing)->whereNotIn('tag_status', [Media::TAG_TAGGED, Media::LEGACY])->count(),
+            'on_server' => $kept(clone $standing)->where('storage_state', Media::STORAGE_STORED)->count(),
+            'backed_up' => $kept(clone $standing)->whereHas('backups', $verified)->count(),
+            'open_issue' => $kept(clone $standing)->whereHas('issues', fn ($i) => $i->whereIn('status', self::STANDING))->count(),
+            'flagged' => $kept(clone $standing)->where('broadcast_flagged', true)->count(),
+            'removed' => (clone $standing)->where('storage_state', Media::STORAGE_REMOVED)->count(),
+        ];
+
+        $page = $standing
+            // A removed clip is in no list unless the removed are asked for
+            ->when($request->boolean('removed'), fn ($q) => $q->where('storage_state', Media::STORAGE_REMOVED), $kept)
+            ->when($request->has('named'), fn ($q) => $q->{$request->boolean('named') ? 'whereIn' : 'whereNotIn'}('tag_status', [Media::TAG_TAGGED, Media::LEGACY]))
+            ->when($request->has('on_server'), fn ($q) => $q->where('storage_state', $request->boolean('on_server') ? '=' : '!=', Media::STORAGE_STORED))
+            ->when($request->has('backed_up'), fn ($q) => $q->{$request->boolean('backed_up') ? 'whereHas' : 'whereDoesntHave'}('backups', $verified))
+            ->when($request->has('flagged'), fn ($q) => $q->where('broadcast_flagged', $request->boolean('flagged')))
             ->when($request->filled('q'), fn ($q) => $q->where(function ($part) use ($word, $request): void {
                 $part->where('media_id', 'ilike', $word('q'))->orWhere('clip_tag', 'ilike', $word('q'))->orWhere('filename', 'ilike', $word('q'))->orWhere('display_filename', 'ilike', $word('q'))->orWhere('full_name', 'ilike', $word('q'));
             }))
@@ -334,6 +362,7 @@ class MediaController extends Controller
         return response()->json([
             'event_id' => $request->filled('event_id') ? $request->integer('event_id') : null,
             'clips' => $this->describe($page->getCollection(), $user),
+            'counts' => $counts,
             'person' => ! $this->ownClipsOnly($user),
             'page' => $page->currentPage(),
             'per_page' => $page->perPage(),

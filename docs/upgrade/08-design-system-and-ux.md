@@ -828,6 +828,22 @@ its buttons below the fold — the kit's dialog now scrolls its body and keeps
 its actions in view; and opening a clip asked the search again behind it.
 Help gains an answer on finding a clip, and the one on reporting says where.
 
+*The Media library* (rebuilt 30 December 2026) is the meeting's clips by where they
+stand, for an administrator and the coordinator: the library in numbers (Clips, Named, On the
+server, On a disk, Open issue, Flagged, Still to name, Removed), each counted by the server
+whole, before anything is narrowed; a tab for each standing with its count, the removed a list
+of their own with a line saying they are kept as a record alone; *Find within* the list; and
+the same six-column table as Search and playback, with *Open* bringing the same clip: watched,
+reported, flagged, copied or taken out. The address carries the meeting, the standing and the
+page; it reads itself again every half minute. The page it replaces was a second search over
+the same route under another name (*Media Search*), narrowing by a status of the first agent's
+making that this server never writes (indexed, synced, backed up), and it read the old answer
+whole — so, once the search was rebuilt the same day, it showed nothing. With the page
+`GET /media/search` learned where a clip stands as a filter, and counts each standing. Found
+while the page was looked at, and fixed: the numbers sat in a card within a card, and the eight
+tabs ran past their row on a screen of 1280 (the words are shorter now). Help gains an answer on
+where to see how the clips stand.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

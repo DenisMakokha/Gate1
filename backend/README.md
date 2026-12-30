@@ -58,7 +58,7 @@ php artisan serve
 ### Media
 - `POST /api/media/sync` - Sync media metadata
 - `POST /api/media/batch-sync` - Batch sync
-- `GET /api/media/search` - Find clips by whom they are about (code, file, name, condition, region, age, camera, card, editor, group, issue, days): every clip for whoever runs the meeting and QA, a leader's own editors'; each row a code and a file, never a path
+- `GET /api/media/search` - Find clips by whom they are about (code, file, name, condition, region, age, camera, card, editor, group, issue, days) or by where they stand (named, on the server, on a disk, flagged, removed), with the counts of each standing whole: every clip for whoever runs the meeting and QA, a leader's own editors'; each row a code and a file, never a path
 - `GET /api/media/{id}` - One clip by its code, with its issues and its meeting
 - `GET /api/media/{id}/playback-source` - Where a clip may be watched from, and why not
 - `GET /api/media/{id}/status` - Get media status

@@ -340,6 +340,15 @@ day and the cards are in **Operations center**.
 
 ---
 
+### 4.10 The Media library
+
+**Media library** shows the meeting's clips by where they stand. The numbers count each
+standing (clips, named, on the server, on a disk, with an open issue, flagged, still to name,
+removed), and a tab lists each; the removed are a record alone and cannot be watched or taken
+out. Choose **Open** on a clip to watch it, report an issue on it, flag it for Broadcast, copy
+the link to its preview or take it out, as in Search and playback. The page reads itself again
+every half minute while it is open.
+
 ## 5. What you must not do
 
 - Remove footage from the server by hand, or by the file manager. It is a

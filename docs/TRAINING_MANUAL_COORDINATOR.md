@@ -179,6 +179,15 @@ what on their plate.
 
 ---
 
+### 3.11 The Media library
+
+**Media library** shows the meeting's clips by where they stand. The numbers count each
+standing (clips, named, on the server, on a disk, with an open issue, flagged, still to name,
+removed), and a tab lists each; the removed are a record alone and cannot be watched or taken
+out. Choose **Open** on a clip to watch it, report an issue on it, flag it for Broadcast, copy
+the link to its preview or take it out, as in Search and playback. The page reads itself again
+every half minute while it is open.
+
 ## 4. What you see on Data protection and change nothing of
 
 | Part | What it says | Who changes it |
