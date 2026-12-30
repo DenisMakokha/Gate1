@@ -27,7 +27,7 @@ built. Where a rule is enforced the manual says so.
 | Group | Page | What it is for |
 |---|---|---|
 | Home | **Home**, **Notifications**, **Profile** | The day, what the server told you, your account |
-| Meeting | **Groups**, **Events**, **Operations center** | The groups, the meeting, the attention queue |
+| Meeting | **Groups**, **Events**, **Operations center** | The groups, the meeting, what needs a person now |
 | | **Oversight** | Every group's board |
 | | **Close-out** | Sign-offs, exemptions (an administrator's), the share on disks |
 | | **Analytics**, **Cameras** | The numbers; cameras and their cards |
@@ -133,6 +133,20 @@ page says who is already on when the hours would overlap. A shift still to come
 can be changed or removed. On the day, **Mark arrived** when someone starts and
 **Mark left…** when they finish (they can do both themselves).
 
+### 3.7 The Operations center
+
+**Operations center** shows the meeting in four parts. **Attention** is what
+needs a person now, the serious first: a clip deleted on a computer, a card
+taken out early, a copy that has stopped, an editor away with a copy under
+way, an issue that is serious and open. Read it first, then go to the board in
+**Oversight** for the person; **Open Oversight** at the top goes there.
+**Cards** lists every card of the meeting with how it stands and who had it
+last; a card taken out early too often is said so. **The second copy** says how
+many of the meeting's clips are on a disk and read back; the disks themselves
+are the backup team's, on **Backup**. **Productivity** says how the day goes:
+clips an hour, clips by the hour, who is bringing them in, and the copies that
+are slow.
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -194,6 +208,7 @@ and read back, and the editors concerned are given another disk.
 | What needs an administrator | Data protection |
 | Approve someone who asked for an account | Approvals |
 | Say who is on when; mark someone arrived or left | Shifts |
+| See what needs a person now | Operations center → *Attention* |
 
 ---
 

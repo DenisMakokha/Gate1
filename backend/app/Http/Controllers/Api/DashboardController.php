@@ -831,14 +831,7 @@ class DashboardController extends Controller
         }
 
         $eventId = $request->get('event_id');
-
-        // Determine scope based on user role
-        if ($user->hasOperationalAccess()) {
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
+        $editorIds = $this->editorsSeenBy($user);
 
         // Average session duration
         $completedSessions = CameraSession::where('status', 'completed')
@@ -908,13 +901,14 @@ class DashboardController extends Controller
         $peakHours = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
             ->whereIn('editor_id', $editorIds)
             ->where('created_at', '>=', now()->subDays(7))
-            ->selectRaw('HOUR(created_at) as hour, COUNT(*) as count')
+            // The hour of the day, as PostgreSQL names it (the MySQL HOUR() this used never answered on this database)
+            ->selectRaw('EXTRACT(HOUR FROM created_at) AS hour, COUNT(*) AS count')
             ->groupBy('hour')
             ->orderByDesc('count')
             ->limit(5)
             ->get()
             ->map(fn($r) => [
-                'hour' => sprintf('%02d:00', $r->hour),
+                'hour' => sprintf('%02d:00', (int) $r->hour),
                 'avg_files' => round($r->count / 7, 1),
             ]);
 
@@ -1090,23 +1084,34 @@ class DashboardController extends Controller
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin() && !$user->isGroupLeader()) {
+        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $eventId = $request->get('event_id');
 
-        // All SD cards with usage stats
+        // The cards of the meeting when one is named: those seen in it, or copied from in it
+        // The relation is cameraSessions (this asked for `sessions`, which the model never had, and failed on every call)
+        // A group leader reads the cards their own editors used, as they read their own editors' rows everywhere
+        $everyCard = $user->hasOperationalAccess();
+        $editorIds = $everyCard ? [] : $this->editorsSeenBy($user);
+
         $sdCards = \App\Models\SdCard::withCount([
-            'sessions',
-            'sessions as active_sessions_count' => fn($q) => $q->where('status', 'active'),
-            'sessions as completed_sessions_count' => fn($q) => $q->where('status', 'completed'),
-            'sessions as early_removal_count' => fn($q) => $q->where('removal_decision', 'early_confirmed'),
+            'cameraSessions',
+            'cameraSessions as active_sessions_count' => fn($q) => $q->where('status', 'active'),
+            'cameraSessions as completed_sessions_count' => fn($q) => $q->where('status', 'completed'),
+            'cameraSessions as early_removal_count' => fn($q) => $q->where('removal_decision', 'early_confirmed'),
         ])
-        ->with(['sessions' => fn($q) => $q->latest()->limit(1)])
-        ->get()
+            ->with(['cameraSessions' => fn($q) => $q->latest()->limit(1), 'lastEditor:id,name'])
+            ->when($eventId, fn($q) => $q->where(fn($w) => $w
+                ->where('current_event_id', $eventId)
+                ->orWhereHas('cameraSessions', fn($sq) => $sq->where('event_id', $eventId))))
+            ->when(! $everyCard, fn($q) => $q->where(fn($w) => $w
+                ->where(fn($c) => $c->when($eventId, fn($e) => $e->where('current_event_id', $eventId))->whereIn('last_editor_id', $editorIds))
+                ->orWhereHas('cameraSessions', fn($sq) => $sq->when($eventId, fn($e) => $e->where('event_id', $eventId))->whereIn('editor_id', $editorIds))))
+            ->get()
         ->map(function ($sd) {
-            $lastSession = $sd->sessions->first();
+            $lastSession = $sd->cameraSessions->first();
             $avgSessionDuration = CameraSession::where('sd_card_id', $sd->id)
                 ->where('status', 'completed')
                 ->whereNotNull('ended_at')
@@ -1121,12 +1126,16 @@ class DashboardController extends Controller
                 'hardware_id' => $sd->hardware_id,
                 'camera_number' => $sd->camera_number,
                 'sd_label' => $sd->sd_label,
-                'total_sessions' => $sd->sessions_count,
+                // How the card stands, as the cards page and the board say it
+                'card_status' => $sd->card_status,
+                'last_seen_at' => $sd->last_seen_at?->toIso8601String(),
+                'last_editor' => $sd->lastEditor?->name,
+                'total_sessions' => $sd->camera_sessions_count,
                 'completed_sessions' => $sd->completed_sessions_count,
                 'active_sessions' => $sd->active_sessions_count,
                 'early_removals' => $sd->early_removal_count,
-                'reliability_score' => $sd->sessions_count > 0 
-                    ? round((1 - ($sd->early_removal_count / $sd->sessions_count)) * 100, 1) 
+                'reliability_score' => $sd->camera_sessions_count > 0
+                    ? round((1 - ($sd->early_removal_count / $sd->camera_sessions_count)) * 100, 1)
                     : 100,
                 'total_files_processed' => $totalFilesProcessed,
                 'avg_session_minutes' => round($avgSessionDuration ?? 0, 1),
@@ -1134,7 +1143,7 @@ class DashboardController extends Controller
                 'status' => $sd->active_sessions_count > 0 ? 'in_use' : 'available',
             ];
         })
-        ->sortByDesc('total_sessions')
+        ->sortBy('sd_label')
         ->values();
 
         // Cards with issues (high early removal rate)
@@ -1411,31 +1420,38 @@ class DashboardController extends Controller
     }
 
     /**
+     * The editors whose rows a reader sees on these routes: every editor for whoever looks after
+     * the meeting, and for a group leader the editors of the groups they lead, never another group's.
+     */
+    private function editorsSeenBy(User $user): array
+    {
+        if ($user->hasOperationalAccess()) {
+            return User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
+        }
+
+        return User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $user->ledGroups()->pluck('id')))->pluck('id')->toArray();
+    }
+
+    /**
      * Real-time Alerts Dashboard
      */
     public function alerts(Request $request): JsonResponse
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin() && !$user->isGroupLeader()) {
+        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $eventId = $request->get('event_id');
-
-        // Determine scope
-        if ($user->isAdmin()) {
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
+        $editorIds = $this->editorsSeenBy($user);
 
         $alerts = collect();
 
-        // Critical: File deletions (last 24h)
+        // Critical: File deletions (last 24h); since 30 December 2026 of the meeting, as the other kinds are
         $deletions = AuditLog::where('action', 'like', '%delete%')
             ->where('created_at', '>=', now()->subHours(24))
+            ->when($eventId, fn($q) => $q->where('target_type', 'Media')->whereIn('target_id', Media::where('event_id', $eventId)->pluck('id')))
             ->whereIn('user_id', $editorIds)
             ->with('user')
             ->get()
@@ -1508,10 +1524,12 @@ class DashboardController extends Controller
             ]);
         $alerts = $alerts->merge($offlineWithSessions);
 
-        // Info: Critical issues unacknowledged
+        // Info: Critical issues unacknowledged; of the editors whose rows this one reads, since 30 December 2026
         $criticalIssues = Issue::where('severity', 'critical')
             ->where('status', 'open')
-            ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
+            ->whereHas('media', fn($m) => $m
+                ->when($eventId, fn($q) => $q->where('event_id', $eventId))
+                ->whereIn('editor_id', $editorIds))
             ->with('reporter')
             ->get()
             ->map(fn($i) => [

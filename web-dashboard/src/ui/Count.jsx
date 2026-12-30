@@ -4,12 +4,13 @@ import { formatCount, prefersReducedMotion } from './format';
 import { Timestamp } from './Timestamp';
 
 /** The number shown moves from its previous value to the new one, once; at once when motion is unwelcome */
-export function useAnimatedNumber(value, durationMs = 250) {
+export function useAnimatedNumber(value, durationMs = 250, decimals = 0) {
   const [shown, setShown] = useState(value);
   const previous = useRef(value);
 
   useEffect(() => {
     const from = previous.current;
+    const scale = 10 ** decimals;
 
     if (from === value || prefersReducedMotion() || typeof requestAnimationFrame !== 'function') {
       previous.current = value;
@@ -25,7 +26,7 @@ export function useAnimatedNumber(value, durationMs = 250) {
       const progress = Math.min(1, (time - start) / durationMs);
       const eased = 1 - (1 - progress) ** 3;
 
-      setShown(Math.round(from + (value - from) * eased));
+      setShown(Math.round((from + (value - from) * eased) * scale) / scale);
 
       if (progress < 1) {
         frame = requestAnimationFrame(step);
@@ -48,11 +49,12 @@ export function useAnimatedNumber(value, durationMs = 250) {
 /**
  * A number with a label and the time it was true: nothing pretends to be current.
  * at: when the count was taken. A count without `at` is shown without a time.
- * @param {{ label?: import('react').ReactNode; value?: number; at?: number | string | Date | null; now?: number | string | Date; live?: boolean; inline?: boolean; className?: string }} props
+ * decimals: how many an average keeps (6.5); a count has none.
+ * @param={{ label?: import('react').ReactNode; value?: number; at?: number | string | Date | null; now?: number | string | Date; live?: boolean; inline?: boolean; decimals?: number; className?: string }} props
  */
-export function Count({ label, value, at, now, live = false, inline = false, className }) {
-  const shown = useAnimatedNumber(value);
-  const number = <span className={cx('tabular text-ink', inline ? 'text-body font-semibold' : 'text-display')}>{formatCount(shown)}</span>;
+export function Count({ label, value, at, now, live = false, inline = false, decimals = 0, className }) {
+  const shown = useAnimatedNumber(value, 250, decimals);
+  const number = <span className={cx('tabular text-ink', inline ? 'text-body font-semibold' : 'text-display')}>{formatCount(shown, decimals)}</span>;
 
   if (inline) {
     return (

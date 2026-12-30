@@ -30,7 +30,7 @@ or anywhere else: the server refuses another group's id to you, not the page.
 |---|---|---|
 | Home | **Home**, **Notifications**, **Profile** | The day, what the server told you, your account |
 | Meeting | **Groups** | Your groups and their members |
-| | **Operations center** | The attention queue, the cards, the backup status |
+| | **Operations center** | What needs a person now in your groups, their cards, the share on disks |
 | | **Oversight** | Your groups' board |
 | | **Close-out** | Your sign-off |
 | | **Analytics**, **Healing cases**, **Reports**, **Activity** | The numbers, the cases, the exports, what happened |
@@ -114,6 +114,21 @@ overlap. A shift still to come can be **changed** or **removed**; one that has
 begun stays. You cannot mark anyone arrived or left: the editors do that
 themselves, or the coordinator and an administrator do.
 
+### 3.7 The Operations center
+
+**Operations center** shows the meeting in four parts, and what it lists is
+your own editors'. **Attention** is what needs a person now in your groups, the
+serious first: a clip deleted on a computer, a card taken out early, a copy
+that has stopped, an editor away with a copy under way, an issue on one of
+their clips that is serious and open. Read it first, then go to your board in
+**Oversight** for the person; **Open Oversight** at the top goes there.
+**Cards** lists the cards your editors used, with how each stands and who had
+it last; a card taken out early too often is said so. **The second copy** says
+how many of the meeting's clips are on a disk and read back; the disks are the
+backup team's. **Productivity** says how the day goes for your editors: clips
+an hour, clips by the hour, who is bringing them in, and the copies that are
+slow.
+
 ---
 
 ## 4. What you must not do
@@ -151,6 +166,7 @@ themselves, or the coordinator and an administrator do.
 | Add or remove a member | Ask an administrator (Groups) |
 | Approve someone who asked for an account | Approvals (your groups) |
 | Say who is on when | Shifts |
+| See what needs a person now in your groups | Operations center → *Attention* |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

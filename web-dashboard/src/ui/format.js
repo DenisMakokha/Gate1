@@ -6,15 +6,16 @@ import { t } from '../messages';
 // in every font, and keeps the number on one line.
 export const THOUSANDS = '\u00a0';
 
-/** A number people compare, grouped by thousands: 12 480 */
-export function formatCount(value) {
+/** A number people compare, grouped by thousands: 12 480. With decimals, an average keeps that many: 6.5, 11.4, and 10 when it is whole */
+export function formatCount(value, decimals = 0) {
   if (value == null || Number.isNaN(Number(value))) return '—';
 
-  const rounded = Math.round(Number(value));
+  const scale = 10 ** decimals;
+  const rounded = Math.round(Number(value) * scale) / scale;
   const sign = rounded < 0 ? '−' : '';
-  const digits = String(Math.abs(rounded));
+  const [whole, part = ''] = String(Math.abs(rounded)).split('.');
 
-  return sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
+  return sign + whole.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS) + (part ? `.${part}` : '');
 }
 
 /** A size in bytes, as the agent's window writes it too, so one file reads the same on both surfaces: 39.0 GB, 12 MB */

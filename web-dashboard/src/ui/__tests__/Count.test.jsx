@@ -28,6 +28,16 @@ describe('Count', () => {
     expect(screen.queryByText(/ago/)).toBeNull();
   });
 
+  it('keeps the decimal of an average when asked, and none of the rest', () => {
+    render(<>
+      <Count label="Clips an hour" value={6.5} decimals={1} />
+      <Count label="Minutes a copy" value={11.4000000001} decimals={1} />
+      <Count label="A whole average" value={10} decimals={1} />
+    </>);
+
+    expect(numbers()).toEqual(['6.5', '11.4', '10']);
+  });
+
   it('reads as one line when asked', () => {
     render(<Count inline label="Undecided" value={6} at={NOW} now={NOW} />);
 

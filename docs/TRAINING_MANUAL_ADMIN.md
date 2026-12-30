@@ -41,7 +41,7 @@ The menu has six groups. An administrator sees all of them.
 | | **Profile** | Your name, address and password |
 | Meeting | **Groups** | The groups and their members |
 | | **Events** | The meetings: made ahead of the day, started on the day, marked completed |
-| | **Operations center** | The attention queue, the cards, the backup status, the productivity of the day |
+| | **Operations center** | What needs a person now, the cards of the meeting, the share of its clips on disks, the productivity of the day |
 | | **Oversight** | Every group's board: cards overdue, clips to name, syncs stuck |
 | | **Close-out** | The closing of the meeting: sign-offs, exemptions, the share on disks |
 | | **Analytics** | The numbers over the day |
@@ -282,6 +282,22 @@ one that has begun stays on record. On the day, **Mark arrived** and **Mark
 left…** stand in for the editors' own checking in and out. A group leader does
 all of this for their own groups only.
 
+### 4.6 The Operations center
+
+**Operations center** shows one meeting, the one in progress by default, in
+four parts behind tabs. **Attention** is what the server found in the last day
+that needs a person, the serious first: a clip deleted on a computer, a card
+taken out early, a copy that has stopped, an editor away with a copy under
+way, an issue that is serious and open. It reads itself again every half
+minute while it is on screen. **Cards** lists every card seen in the meeting
+with how it stands and who had it last; a card taken out early too often is
+one to look at, and is said so. **The second copy** says how many of the
+meeting's clips are on a disk and read back, and lists the disks as **Backup**
+does. **Productivity** says how the day goes: clips an hour, minutes a copy,
+clips by the hour, who is bringing them in, and the copies that are slow. The
+board of every group is in **Oversight**; **Open Oversight** at the top goes
+there.
+
 ---
 
 ## 5. What you must not do
@@ -334,6 +350,7 @@ For what is the server's and not the operator's:
 | Close the meeting | Close-out |
 | Approve or refuse someone who asked for an account | Approvals |
 | Say who is on when; mark someone arrived or left | Shifts |
+| See what needs a person now; the cards of the meeting; how much is on disks | Operations center |
 
 ---
 

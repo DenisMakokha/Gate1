@@ -17,6 +17,12 @@ class BackupController extends Controller
         return $user->isAdmin() || $user->isBackupTeam() || $user->isBackupLead();
     }
 
+    /** Whether this is one of the people the coverage is read for: the backup team, an administrator, or whoever looks after the meeting */
+    protected function mayReadCoverage($user): bool
+    {
+        return $this->canAccessBackupOps($user) || $user->hasOperationalAccess() || $user->isGroupLeader();
+    }
+
     public function registerDisk(Request $request): JsonResponse
     {
         $request->validate([
@@ -164,7 +170,7 @@ class BackupController extends Controller
     {
         $user = auth('api')->user();
 
-        if (!$this->canAccessBackupOps($user)) {
+        if (!$this->mayReadCoverage($user)) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -178,18 +184,20 @@ class BackupController extends Controller
             ->whereHas('backups', fn($q) => $q->where('is_verified', true))
             ->count();
 
-        $disks = BackupDrive::withCount([
+        // The disks are the backup team's and an administrator's to read; the others have the numbers
+        $disks = $this->canAccessBackupOps($user) ? BackupDrive::withCount([
             'backups',
             'backups as verified_backups' => fn($q) => $q->where('is_verified', true),
         ])->get()->map(fn($d) => [
             'id' => $d->id,
-            'name' => $d->name,
+            // A disk is named by its label (the columns `name` and `usage_percentage` this answered were gone with the registries' merge on 28 December 2026)
+            'name' => $d->label !== null && $d->label !== '' ? $d->label : "Drive {$d->hardware_id}",
             'purpose' => $d->purpose,
-            'usage_percentage' => $d->usage_percentage,
+            'usage_percentage' => $d->capacity_bytes > 0 ? round($d->used_bytes / $d->capacity_bytes * 100, 1) : null,
             'backups_count' => $d->backups_count,
             'verified_backups' => $d->verified_backups,
             'status' => $d->status,
-        ]);
+        ]) : null;
 
         return response()->json([
             'total_media' => $totalMedia,

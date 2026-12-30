@@ -626,6 +626,31 @@ A screen is not finished until all of these exist for it.
   routes have had: a person is never in two places at once, a shift still to come
   can be changed and removed, and a leader gives shifts within their own people
   only. Help gains an answer on how a shift is made.
+  *The Operations center*: the meeting chosen above (the one in progress by
+  default) and four parts behind tabs. *Attention*: what the server found in
+  the last day that needs a person, the serious first, each with what it is in
+  words, the server's sentence, who and when, read again every half minute
+  while the part is on screen, and said when the queue shows its fifty and
+  more remain. *Cards*: every card seen in the meeting with its camera, how it
+  stands and who had it last; a card taken out early too often is said so
+  under its standing and counted as one to look at. *The second copy*: the
+  share of the meeting's clips on disks as numbers and a bar, the disks
+  themselves for the backup team and an administrator, and a word for everyone
+  else that the numbers are theirs. *Productivity*: the day's averages (which
+  keep their decimal), clips by the hour, who brings them in with their
+  presence, the busiest hours of the week and the copies that are slow. A part
+  that cannot be read says so and leaves the others whole. The page it
+  replaces stacked four older components on one long page, asked every route at
+  once and, for the coordinator to whom the manuals send it, was refused three
+  of the four; with the page came the routes' fixes, each closed with tests:
+  the coordinator and a group leader read the queue, the cards and the
+  productivity, the last of which answered a server error on this database;
+  the cards answered a server error for everyone, and are now the meeting's
+  and scored from their own copies; the deletions in the queue are the
+  meeting's; a group leader's queue and cards are their own editors', as the
+  rule says a leader's rows are everywhere. One addition to the kit came with
+  it: `Count` keeps the decimal of an average (`decimals`). Help gains an
+  answer on where to see what needs a person now.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

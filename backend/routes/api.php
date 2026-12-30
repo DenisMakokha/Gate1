@@ -461,11 +461,15 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     });
 
     // Backup routes
+    // The share of the meeting on disks: whoever looks after the meeting reads the numbers; the disks themselves are the backup team's and an administrator's
+    Route::middleware("role:{$leaders},{$backupRoles}")->prefix('backup')->group(function () {
+        Route::get('/coverage', [BackupController::class, 'coverage']);
+    });
+
     Route::middleware("role:{$backupRoles}")->prefix('backup')->group(function () {
         Route::post('/disk/register', [BackupController::class, 'registerDisk']);
         Route::post('/create', [BackupController::class, 'backup']);
         Route::post('/verify', [BackupController::class, 'verify']);
-        Route::get('/coverage', [BackupController::class, 'coverage']);
         Route::get('/pending', [BackupController::class, 'pending']);
         Route::get('/analytics', [BackupController::class, 'analytics']);
         Route::get('/disk/{diskId}', [BackupController::class, 'diskStatus']);
@@ -508,9 +512,13 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::middleware('role:admin,group-leader')->group(function () {
             Route::get('/group-leader', [DashboardController::class, 'groupLeader']);
             Route::get('/incidents', [DashboardController::class, 'incidents']);
-            Route::get('/sd-card-lifecycle', [DashboardController::class, 'sdCardLifecycle']);
             Route::get('/comparative', [DashboardController::class, 'comparativeAnalytics']);
             Route::get('/predictive', [DashboardController::class, 'predictiveMetrics']);
+        });
+
+        // The attention queue and the cards of the Operations center: whoever looks after the meeting, the coordinator included
+        Route::middleware("role:{$leaders}")->group(function () {
+            Route::get('/sd-card-lifecycle', [DashboardController::class, 'sdCardLifecycle']);
             Route::get('/alerts', [DashboardController::class, 'alerts']);
         });
 
