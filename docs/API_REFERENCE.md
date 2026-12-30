@@ -450,6 +450,14 @@ The Analytics page (administrators, the coordinator and group leaders).
 ### GET /dashboard/alerts, /dashboard/sd-card-lifecycle, /dashboard/time-analytics
 The Operations center (the same three roles).
 
+### GET /quality-control
+How completely the meeting's clips are named, against the form the administrators set (admin,
+team-lead, group-leader, qa, qa-lead): the numbers, what is missing by field, the clips to look at
+with what each lacks, the editors by name, the groups by code, the last days and the open issues
+by type. A group leader reads their own editors only. `needs-training` and `editor/{id}` were
+removed on 30 December 2026, as were the `/analytics/*` routes nobody read
+(`docs/upgrade/03-api.md`, section 10).
+
 ---
 
 ## Error Responses

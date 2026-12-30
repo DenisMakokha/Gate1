@@ -1,7 +1,8 @@
 import React, { useCallback } from 'react';
 import { AlertTriangle, CalendarDays, Target, User, Users } from 'lucide-react';
 import { dashboardService } from '../../services/api';
-import { DataTable, EmptyState, InlineNotice, Loading, Progress, Skeleton, StatusPill, absoluteTime, calendarDay } from '../../ui';
+import { DataTable, EmptyState, InlineNotice, Loading, Progress, Skeleton, StatusPill, absoluteTime } from '../../ui';
+import { Bars } from '../Bars';
 import { Numbers, numbers } from '../Numbers';
 import { useAnswer } from '../useAnswer';
 import { say } from './shared';
@@ -23,28 +24,6 @@ const Unread = ({ failed, loading }) => (
 const STANDING_TONE = { quiet: 'neutral', stalled: 'danger', understaffed: 'warning', optimal: 'success', overstaffed: 'neutral' };
 
 const cell = (row, key, className = 'text-ink') => <span className={`tabular ${className}`}>{row[key] ?? 0}</span>;
-
-/** One list of bars by day, the largest day full */
-const Bars = ({ days, field, label }) => {
-  const most = Math.max(1, ...days.map((one) => Number(one[field]) || 0));
-
-  return (
-    <section aria-label={label} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5 lg:p-6">
-      <h3 className="text-label font-semibold text-ink">{label}</h3>
-      {days.length === 0 ? <p className="text-body text-ink-secondary">{say('untold')}</p> : (
-        <ul className="flex flex-col gap-1">
-          {days.map((one) => (
-            <li key={one.date} className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-3">
-              <span className="text-caption tabular text-ink-secondary">{calendarDay(one.date)}</span>
-              <span className="h-2 overflow-hidden rounded-pill bg-canvas" role="presentation"><span className="block h-full rounded-pill bg-primary" style={{ width: `${Math.round(((Number(one[field]) || 0) / most) * 100)}%` }} /></span>
-              <span className="text-right tabular text-caption text-ink">{one[field]}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-};
 
 /** The last seven days: clips brought in and second copies made, day by day */
 export function ByDay({ meetingId }) {
@@ -68,8 +47,8 @@ export function ByDay({ meetingId }) {
             [say('day.counts.disks'), days.length ? days[days.length - 1].backups : 0],
           ])} />
           <div className="grid gap-6 lg:grid-cols-2">
-            <Bars days={days} field="files" label={say('day.clips.heading')} />
-            <Bars days={days} field="backups" label={say('day.copies.heading')} />
+            <Bars days={days} field="files" label={say('day.clips.heading')} empty={say('untold')} />
+            <Bars days={days} field="backups" label={say('day.copies.heading')} empty={say('untold')} />
           </div>
         </>
       )}

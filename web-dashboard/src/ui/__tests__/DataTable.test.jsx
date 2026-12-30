@@ -36,6 +36,8 @@ describe('DataTable', () => {
     expect(first).not.toHaveAttribute('tabindex');
     expect(first.lastElementChild).toContainElement(screen.getByRole('button', { name: 'Open SD-001' }));
     expect(screen.getByRole('columnheader', { name: 'Clips' }).className).toContain('text-right');
+    // A header stands as its cells do: the browser's own default for a header is centred, which stood over every table until 30 December 2026
+    expect(screen.getByRole('columnheader', { name: 'Card' }).className).toContain('text-left');
   });
 
   it('sorts only when the page does: the header is a button, says the direction, and leaves the order to the page', async () => {

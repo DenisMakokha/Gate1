@@ -58,7 +58,7 @@ export function DataTable({ columns, rows, rowKey, pageSize = 50, caption, empty
                     key={column.key}
                     scope="col"
                     aria-sort={sorted ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={cx('whitespace-nowrap border-b border-line py-2 text-label text-ink-secondary', column.compact ? 'px-2' : 'px-4', column.align === 'end' && 'text-right', column.width)}
+                    className={cx('whitespace-nowrap border-b border-line py-2 text-left text-label text-ink-secondary', column.compact ? 'px-2' : 'px-4', column.align === 'end' && 'text-right', column.width)}
                   >
                     {column.sortable && onSort
                       ? (

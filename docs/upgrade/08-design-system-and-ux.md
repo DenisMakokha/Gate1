@@ -733,6 +733,34 @@ A screen is not finished until all of these exist for it.
   QA now lands on the Quality control page. With the page came the route
   `GET /dashboard/my-day`, the board's own row counted once, and the old
   role dashboards' routes are gone. Help gains two answers.
+  *Quality control* (QA's Home, section 3: the review queue): the meeting chosen
+  above (the one in progress by default) and what the server can truly say of
+  how its clips are named. *The meeting in numbers*: Named, Complete, To look
+  at and Brought in, with a bar of the named clips that lack nothing and a
+  line for the rest (still to name, set aside, kept without a name; those
+  whose person said no to filming). *To look at*: the named clips that lack
+  something the form asks for, the newest first, each with what it lacks,
+  with *Open Search and playback*. *What is missing*: the same by field,
+  against the form as it stands. *Open issues*: what is still open on these
+  clips by type. *By editor*, by name, and *By group*, by code, each with the
+  share complete as a bar and a line saying the numbers are there so that
+  help can be offered, not to rank. *The last seven days*: two lists of bars,
+  the clips named and those to look at. A group leader reads their own
+  editors; nothing is asked until the meetings are known; it reads itself
+  again every half minute and says when its numbers were true. The page it
+  replaces counted every clip, named or not, as *valid* (so it said 100% valid
+  of a meeting in which nothing had been named), checked names against a
+  date-and-camera convention nobody names by, ranked its editors by an error
+  rate under *Needs training* and *Quality score*, and refused the coordinator
+  its route. What *lacking* means is decided here: the form's required fields
+  as they stand, on the records' own columns, since the old review of a file's
+  name was written for a shape the form no longer writes. Not built, because
+  the server has none: sample sets. With the page `GET /quality-control` was
+  rebuilt, `needs-training` and `editor/{id}` went, and the four `/analytics`
+  routes nobody read. Found while the page was looked at, and fixed in the
+  kit: every table's headers stood centred over their cells, by the browser's
+  own default for a header; they stand as their cells do, and the table's test
+  holds it. Help gains an answer on where to see how the clips are named.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

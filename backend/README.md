@@ -90,6 +90,7 @@ php artisan serve
 - `GET /api/dashboard/my-day` - The signed-in person's own day (everyone): their counts as the board counts them, their card, what asks for them, their computer, the close-out as it stands for them and the open issues on their clips, for the meeting in progress
 - `GET /api/dashboard/incidents`, `/comparative`, `/predictive` - The Analytics page (admin, team-lead, group-leader)
 - `GET /api/dashboard/alerts`, `/sd-card-lifecycle`, `/time-analytics` - The Operations center (the same roles)
+- `GET /api/quality-control` - How completely the meeting's named clips fill the form, the clips for QA to look at, the editors by name and the groups by code (admin, team-lead, group-leader, qa, qa-lead; a leader reads their own editors)
 
 ## Roles
 

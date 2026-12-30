@@ -27,7 +27,7 @@ and you do not see the person's details beyond what the review needs.
 | Group | Page | What it is for |
 |---|---|---|
 | Home | **Home**, **Notifications**, **Profile** | The review queue (Home is the Quality control page for you), what the server told you, your account |
-| Review | **Quality control** | The counts of the meeting's media: total, valid, properly named, warnings, minor issues, errors — by editor, by group, and the common issues |
+| Review | **Quality control** | How completely the meeting's clips are named against the form, and the clips to look at |
 | | **Issues** | Every issue reported: open, acknowledged, in progress, resolved |
 | | **Search and playback** | Find a clip, watch it, report it, flag it |
 | People | **Users** (the QA lead) | Invitation links, and many at once, for QA reviewers |
@@ -41,11 +41,29 @@ Leaders step into review when they need to; the review pages are yours.
 
 ### 3.1 Quality control
 
-The page counts what the server knows of the meeting's media, not what anyone
-says about it. *Properly named* means named through the app's form, by the
-template. A file renamed by hand is not properly named: report it as a
-**Filename error**. The common issues are the ones most reported, so the
-coordinator can see whether a camera or an editor needs a word.
+This is your Home page. It says how completely the meeting's clips are named,
+counted by the server from the records against the form the administrators
+set: *Named*, *Complete*, *To look at* and *Brought in*, with the share of
+named clips that lack nothing.
+
+- **To look at** lists the named clips that lack something the form asks for
+  (a name, a condition, a region, the person's consent), the newest first and
+  each with what it lacks. You do not name a clip: the editor opens it in
+  Tagging and saves it again, and the second save is a revision. Tell the
+  editor or their group leader; **Open Search and playback** is there to
+  watch the clip.
+- **What is missing** counts the same by field, so you can see whether one
+  field is being skipped across the meeting, and say so to the coordinator.
+- **By editor** and **By group** say whose clips need a word. They are listed
+  by name and by code, never ranked: the numbers are there so that help can
+  be offered, not to judge anyone.
+- **Open issues** counts what is still open on these clips by type, and
+  **Open Issues** takes you to the queue.
+
+A clip named before a field became required is counted until it is saved
+again. The page reads itself again every half minute while it is open. A file
+renamed by hand is not named through the form: report it as a
+**Filename error** from **Search and playback**.
 
 ### 3.2 Issues
 
@@ -110,7 +128,7 @@ should go out; tell the broadcast team why in person if it is not obvious.
 
 | To | Where |
 |---|---|
-| See the state of the media | Quality control |
+| See how completely the clips are named, and which to look at | Quality control |
 | Work an issue | Issues → acknowledge, review, resolve, escalate |
 | Watch a clip | Search and playback |
 | Say a clip should go out | Flag it |

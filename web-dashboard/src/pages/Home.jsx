@@ -4,7 +4,7 @@ import Oversight from './oversight/Oversight';
 import MyDay from './myday/MyDay';
 import Backup from './backup/Backup';
 import Broadcast from './broadcast/Broadcast';
-import QualityControl from './QualityControl';
+import QualityControl from './quality/QualityControl';
 
 /**
  * The role's own screen (docs/upgrade/08-design-system-and-ux.md, section 3): the meeting as it

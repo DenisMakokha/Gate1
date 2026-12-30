@@ -236,13 +236,6 @@ export const settingsService = {
   saveTagForm: (settings) => api.put('/settings', { settings }),
 };
 
-export const analyticsService = {
-  getOverview: () => api.get('/analytics/overview'),
-  getMediaTrends: (days) => api.get('/analytics/media-trends', { params: { days } }),
-  getIssuesTrends: (days) => api.get('/analytics/issues-trends', { params: { days } }),
-  getUserActivity: (days) => api.get('/analytics/user-activity', { params: { days } }),
-};
-
 export const cameraService = {
   getAll: (params) => api.get('/cameras', { params }),
   getOne: (id) => api.get(`/cameras/${id}`),

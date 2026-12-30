@@ -11,7 +11,7 @@ import { signedInAs } from '../test/auth';
 
 // Where an address leads is what is tested here, not the screens themselves
 vi.mock('../pages/myday/MyDay', () => ({ default: () => <h1>My day</h1> }));
-vi.mock('../pages/QualityControl', () => ({ default: () => <h1>Quality control</h1> }));
+vi.mock('../pages/quality/QualityControl', () => ({ default: () => <h1>Quality control</h1> }));
 vi.mock('../pages/AuditLogs', () => ({ default: () => <h1>Audit</h1> }));
 vi.mock('../pages/backup/Backup', () => ({ default: () => <h1>Backup</h1> }));
 

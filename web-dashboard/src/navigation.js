@@ -13,7 +13,7 @@ import Closeout from './pages/closeout/Closeout';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
 import SearchPage from './pages/Search';
 import Media from './pages/Media';
-import QualityControl from './pages/QualityControl';
+import QualityControl from './pages/quality/QualityControl';
 import Issues from './pages/Issues';
 import HealingCases from './pages/HealingCases';
 import Backup from './pages/backup/Backup';

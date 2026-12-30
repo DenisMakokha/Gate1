@@ -565,13 +565,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Analytics routes
-    Route::middleware("role:{$operational}")->prefix('analytics')->group(function () {
-        Route::get('/overview', [DashboardController::class, 'analyticsOverview']);
-        Route::get('/media-trends', [DashboardController::class, 'mediaTrends']);
-        Route::get('/issues-trends', [DashboardController::class, 'issuesTrends']);
-        Route::get('/user-activity', [DashboardController::class, 'userActivity']);
-    });
+    // The `/analytics/*` routes are gone since 30 December 2026: the Analytics page reads
+    // `/dashboard/comparative`, `/incidents` and `/predictive`, and nothing else read these.
 
     // Healing cases: personal testimony. Leaders see them; QA verifies; an administrator publishes.
     Route::prefix('healing-cases')->group(function () use ($leaders) {
@@ -670,11 +665,12 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Quality Control routes
-    Route::middleware('role:admin,team-lead,group-leader,qa,qa-lead')->prefix('quality-control')->group(function () {
+    // Quality control (the review queue, 08 section 11): how completely the meeting's clips are named
+    // against the form, and the clips for QA to look at. Since 30 December 2026 the coordinator reads
+    // it too (the controller had refused him); `needs-training` and `editor/{id}` are gone with the
+    // error rate they ranked editors by.
+    Route::middleware("role:{$reviewers}")->prefix('quality-control')->group(function () {
         Route::get('/', [QualityControlController::class, 'index']);
-        Route::get('/needs-training', [QualityControlController::class, 'needsTraining']);
-        Route::get('/editor/{editorId}', [QualityControlController::class, 'editorReport']);
     });
 
     // A user's own profile (any signed-in user; the controller allows an administrator to edit anyone)

@@ -101,6 +101,7 @@ export default {
     {
       name: 'Review and issues',
       questions: [
+        { q: 'Where do I see how the meeting’s clips are named?', a: 'In Quality control, which is also QA’s Home page: how many clips are named, complete and to look at, counted by the server against the form the administrators set; the clips to look at, the newest first, each with what it lacks; what is missing by field; the editors by name and the groups by code, never ranked; the last seven days; and the open issues by type. A clip named before a field became required is counted until the editor saves it again. A group leader reads their own editors only.' },
         { q: 'How do I report an issue with a clip?', a: 'From Search and playback, or from the editor’s app. Choose the type, say what is wrong, and it goes to the Issues page for QA.' },
         { q: 'What happens when an issue is escalated?', a: 'Its status becomes escalated, with your reason in the audit record, and the coordinator and the administrators are told at once in their notifications: once, while the issue stays escalated. QA and leaders may escalate.' },
         { q: 'How long does a stream link last?', a: 'Ten minutes. It is signed by the server and stops working after that, by design. Ask for the clip again when you need it.' },
