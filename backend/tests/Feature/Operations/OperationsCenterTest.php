@@ -9,6 +9,7 @@ use App\Models\CameraSession;
 use App\Models\Event;
 use App\Models\Group;
 use App\Models\Issue;
+use App\Models\Media;
 use App\Models\SdCard;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -155,22 +156,19 @@ class OperationsCenterTest extends ApiTestCase
         $this->assertSame(3, $answer->json('summary.total_cards'));
     }
 
-    public function test_the_share_on_disks_is_read_by_whoever_looks_after_the_meeting_and_the_disks_by_the_backup_team_and_an_administrator(): void
+    public function test_the_share_on_disks_is_counted_as_the_backup_page_counts_it_and_is_read_by_whoever_looks_after_the_meeting(): void
     {
-        $clip = $this->clip($this->meeting, $this->jane);
+        $clip = $this->clip($this->meeting, $this->jane, ['tag_status' => Media::TAG_TAGGED]);
         $disk = $this->disk('A1');
         Backup::create(['media_id' => $clip->id, 'backup_drive_id' => $disk->id, 'backed_up_by' => $this->jane->id, 'backup_path' => 'Gate 1/C0001.MP4', 'checksum' => hash('sha256', 'a'), 'is_verified' => true, 'verified_at' => now(), 'bytes' => 1000]);
 
-        foreach (['team-lead', 'group-leader'] as $role) {
-            $this->actingAsRole($role);
+        // Whoever looks after the meeting has the numbers and not the disks; the rule of the count is BackupCoverageTest's
+        $this->actingAsRole('team-lead');
 
-            $answer = $this->getJson('/api/backup/coverage?event_id='.$this->meeting->id)->assertOk();
+        $answer = $this->getJson('/api/backup/coverage?event_id='.$this->meeting->id)->assertOk();
 
-            $this->assertSame(1, $answer->json('total_media'));
-            $this->assertSame(1, $answer->json('verified'));
-            $this->assertSame(100.0, (float) $answer->json('coverage_percentage'));
-            $this->assertNull($answer->json('disks'), 'the numbers are theirs to read; the disks are not');
-        }
+        $this->assertSame(['clips' => 1, 'on_disk' => 1, 'not_yet' => 0, 'percent' => 100], $answer->json('team'));
+        $this->assertNull($answer->json('disks'), 'the numbers are the coordinator\'s to read; the disks are not');
 
         $this->actingAsRole('backup');
 
@@ -178,7 +176,7 @@ class OperationsCenterTest extends ApiTestCase
 
         $this->actingAsRole('admin');
 
-        $this->getJson('/api/backup/coverage?event_id='.$this->meeting->id)->assertOk()->assertJsonPath('disks.0.name', 'A1')->assertJsonPath('disks.0.usage_percentage', 0);
+        $this->getJson('/api/backup/coverage?event_id='.$this->meeting->id)->assertOk()->assertJsonPath('disks.0.label', 'A1')->assertJsonPath('disks.0.state', 'in_service')->assertJsonPath('disks.0.clips', 1);
 
         $this->actingAsRole('editor');
 

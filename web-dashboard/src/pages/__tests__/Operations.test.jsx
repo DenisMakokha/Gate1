@@ -6,10 +6,12 @@ import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../ui';
 import { api } from '../../services/api';
 import operationsWords from '../../messages/operations';
+import backupWords from '../../messages/backup';
 import { words } from '../../messages';
 import Operations from '../Operations';
 
 const say = words(operationsWords);
+const sayBackup = words(backupWords);
 
 const answer = (config, status, data) => ({ status, data, statusText: '', headers: {}, config });
 
@@ -41,7 +43,15 @@ const CARDS = {
   generated_at: '2026-12-30T09:00:00.000000Z',
 };
 
-const COVERAGE = { total_media: 412, backed_up: 400, verified: 380, pending: 12, unverified: 20, coverage_percentage: 92.23, disks: [{ id: 1, name: 'A1', purpose: 'primary', usage_percentage: 61.5, backups_count: 400, verified_backups: 380, status: 'active' }, { id: 2, name: 'B2', purpose: 'secondary', usage_percentage: 0, backups_count: 0, verified_backups: 0, status: 'retired' }] };
+/** The share as BackupDisksController::coverage answers it: the team's numbers by the Backup page's rule, each disk as that page says it */
+const COVERAGE = {
+  event: { id: 7, code: 'NAIROBI-2026', name: 'Nairobi 2026' },
+  team: { clips: 412, on_disk: 380, not_yet: 32, percent: 92 },
+  disks: [
+    { id: 1, label: 'A1', state: 'in_service', purpose: 'primary', capacity_bytes: 4000000000000, used_bytes: 0, free_bytes: 3000000000000, clips: 380, bytes: 380000, location: 'Server room cupboard', custodian: 'Backup desk', last_used_at: null, last_verified_at: null, verification_due: false },
+    { id: 2, label: 'B2', state: 'lost', purpose: 'secondary', capacity_bytes: 4000000000000, used_bytes: 0, free_bytes: null, clips: 0, bytes: 0, location: null, custodian: null, last_used_at: '2026-12-29T16:05:00.000000Z', last_verified_at: null, verification_due: false },
+  ],
+};
 
 const TIME = {
   summary: { avg_session_minutes: 11.4, avg_files_per_session: 13.2, files_per_hour_24h: 6.5, total_files_24h: 156 },
@@ -137,9 +147,18 @@ describe('the Operations center, for an administrator', () => {
     const disks = await screen.findByRole('table', { name: say('backup.disks.heading') });
 
     expect(to(asked, '/backup/coverage')[0].params).toEqual({ event_id: 7 });
-    expect(screen.getByText(say('backup.coverage', { percent: '92.23%' }))).toBeInTheDocument();
-    expect(within(disks).getByText('A1').closest('tr')).toHaveTextContent(say('backup.purpose.primary'));
-    expect(within(disks).getByText('B2').closest('tr')).toHaveTextContent(say('backup.diskStatus.retired'));
+    expect(screen.getByText(say('backup.coverage', { percent: '92%' }))).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: say('backup.counts.label') })).toHaveTextContent('412');
+    expect(screen.getByRole('region', { name: say('backup.counts.label') })).toHaveTextContent('32');
+    // Each disk as the Backup page says it: a lost disk is said to be lost, never in service
+    const a1 = within(disks).getByText('A1').closest('tr');
+    const b2 = within(disks).getByText('B2').closest('tr');
+
+    expect(a1).toHaveTextContent(sayBackup('states.in_service'));
+    expect(a1).toHaveTextContent(sayBackup('purposes.primary'));
+    expect(a1).toHaveTextContent('Server room cupboard');
+    expect(b2).toHaveTextContent(sayBackup('states.lost'));
+    expect(b2).not.toHaveTextContent(sayBackup('states.in_service'));
     noRawWords();
 
     fireEvent.click(screen.getByRole('tab', { name: say('tabs.productivity') }));

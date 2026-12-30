@@ -243,10 +243,15 @@ POST /api/issues/{id}/escalate
 
 ### Backup
 ```
-POST /api/backup/disk/register
-POST /api/backup/create
-POST /api/backup/verify
-GET  /api/backup/coverage
+GET   /api/backup                        The team's dashboard: the report of the meeting
+GET   /api/backup/summary                The share in numbers and a line per editor, for leaders
+GET   /api/backup/coverage               The share as the Operations page shows it
+GET   /api/backup/export                 The report as a CSV
+POST  /api/backup/disks                  A lead or an administrator registers a disk
+PATCH /api/backup/disks/{drive}          The disk's facts
+POST  /api/backup/disks/{drive}/lost     What a lead does about a disk: lost, found, retire, assign
+POST  /api/backup/rounds                 The day's rounds (and /rounds/skip)
+PUT   /api/backup/settings               The team's settings
 ```
 
 ---

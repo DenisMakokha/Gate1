@@ -328,43 +328,12 @@ While the issue stands. The escalation stays on the issue (who, when, why) and t
 
 ## 6. Backup Endpoints
 
-### POST /backup/disk/register
-Register backup disk.
+### GET /backup/coverage
+The share of the meeting's clips on disks as the Operations page shows it (*The second copy*): `{ "event", "team": { "clips", "on_disk", "not_yet", "percent" }, "disks" }`, counted as the Backup page counts it (a clip is on a disk when a disk in service holds a copy whose hash matched, so the numbers fall when a disk is marked lost). A group leader's numbers are over their own editors; the disks, each as the Backup page says it with what it holds of the meeting, are the backup team's and an administrator's (`null` for the others). Administrators, team leads, group leaders, backup leads and the backup team; `event_id` is optional, the meeting in progress by default. The shape is in `docs/upgrade/03-api.md`, section 7.
 
-**Request:**
-```json
-{
-  "hardware_id": "DISK-XYZ789",
-  "name": "Backup Disk 1",
-  "purpose": "primary",
-  "capacity_bytes": 1000000000000
-}
-```
+The backup team's dashboard and what the team does (`GET /backup`, `GET /backup/summary`, `GET /backup/export`, `POST /backup/disks` and what a lead does about a disk or a round) are in `docs/upgrade/03-api.md`, section 7, and the desk's own routes in section 6. The earlier dashboard's backup answers (`/backup/pending`, `/backup/analytics`, `/backup/disk/{id}`, the pending-by lists, `/backup/team-pending-total`) and its ways to write a disk, a copy or a check by hand (`POST /backup/disk/register`, `POST /backup/create`, `POST /backup/verify`) were removed on 30 December 2026: a disk is registered by a lead with `POST /backup/disks`, and a copy is what a desk reports with the hash of the file it wrote.
 
-### POST /backup/create
-Create backup record.
-
-**Request:**
-```json
-{
-  "media_id": "MED-ABC12345",
-  "backup_disk_id": 1,
-  "backup_path": "/backups/event1/file.mp4",
-  "checksum": "sha256:xyz789..."
-}
-```
-
-### POST /backup/verify
-Verify backup.
-
-**Request:**
-```json
-{
-  "media_id": "MED-ABC12345",
-  "backup_disk_id": 1,
-  "checksum": "sha256:xyz789..."
-}
-```
+---
 
 ### GET /healing-cases
 One meeting's healing cases by standing (`event_id`, `status`, `q`, `group_id`, `per_page`, `page`), with the counts of each standing whole, each case said as the page needs it (admin, team-lead, group-leader; a leader reads their own groups' cases and those of no group). `GET /healing-cases/{id}` is one case; `POST` and `PUT /healing-cases/{id}` record and edit one with `before_clip` and `after_clip` by their codes; `POST /healing-cases/{id}/verify` records a finding with notes (admin, qa, qa-lead); `POST /healing-cases/{id}/publish` (admin); `DELETE /healing-cases/{id}` (admin, group-leader). The shape is in `docs/upgrade/03-api.md`, section 7.

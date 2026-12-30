@@ -292,8 +292,9 @@ way, an issue that is serious and open. It reads itself again every half
 minute while it is on screen. **Cards** lists every card seen in the meeting
 with how it stands and who had it last; a card taken out early too often is
 one to look at, and is said so. **The second copy** says how many of the
-meeting's clips are on a disk and read back, and lists the disks as **Backup**
-does. **Productivity** says how the day goes: clips an hour, minutes a copy,
+meeting's clips are on a disk and how many are not yet (nothing on a lost disk
+counts, so the numbers fall when a disk is marked lost), and lists the disks as
+**Backup** does, each with its standing. **Productivity** says how the day goes: clips an hour, minutes a copy,
 clips by the hour, who is bringing them in, and the copies that are slow. The
 board of every group is in **Oversight**; **Open Oversight** at the top goes
 there.

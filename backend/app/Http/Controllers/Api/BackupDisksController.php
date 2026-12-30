@@ -45,6 +45,45 @@ class BackupDisksController extends Controller
         return response()->json($this->backup->summary($meeting, $whole ? null : $this->oversight->scope($viewer, $meeting)['editors']));
     }
 
+    /**
+     * The share of the meeting's clips on disks for whoever looks after the meeting (the Operations page, 08,
+     * section 11), counted by the one rule the Backup page counts by: a copy is on a disk in service and its hash
+     * matched. A group leader's numbers are over their own editors, as everywhere on that page (05, O-3). The
+     * disks themselves are the backup team's and an administrator's; the others have the numbers.
+     */
+    public function coverage(Request $request): JsonResponse
+    {
+        $request->validate(['event_id' => 'nullable|integer|exists:events,id']);
+        $meeting = Event::whereKey($request->integer('event_id'))->first() ?? $this->backup->activeMeeting();
+        $viewer = $request->user();
+        $whole = $viewer->isAdmin() || $viewer->isTeamLead() || $viewer->isBackupLead() || $viewer->isBackupTeam();
+        $mine = $viewer->isAdmin() || $viewer->isBackupLead() || $viewer->isBackupTeam();
+
+        if ($meeting === null) {
+            return response()->json(['event' => null, 'team' => ['clips' => 0, 'on_disk' => 0, 'not_yet' => 0, 'percent' => null], 'disks' => $mine ? [] : null]);
+        }
+
+        $coverage = $this->backup->coverage($meeting);
+        $rows = $whole ? $coverage['editors'] : array_intersect_key($coverage['editors'], array_flip(array_map('intval', $this->oversight->scope($viewer, $meeting)['editors'])));
+        $clips = array_sum(array_column($rows, 'clips'));
+        $onDisk = array_sum(array_column($rows, 'on_disk'));
+        $disks = null;
+
+        if ($mine) {
+            $disks = BackupDrive::query()->get()->sortBy(fn (BackupDrive $drive) => [$drive->state !== 'in_service', mb_strtolower($drive->display_label)])->values()
+                ->map(fn (BackupDrive $drive) => $this->backup->describeDisk($drive) + [
+                    'clips' => $coverage['disks'][$drive->id]['clips'] ?? 0,
+                    'bytes' => $coverage['disks'][$drive->id]['bytes'] ?? 0,
+                ])->values()->all();
+        }
+
+        return response()->json([
+            'event' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name],
+            'team' => ['clips' => $clips, 'on_disk' => $onDisk, 'not_yet' => $clips - $onDisk, 'percent' => BackupService::percent($onDisk, $clips)],
+            'disks' => $disks,
+        ]);
+    }
+
     public function editorClips(Request $request, int $user): JsonResponse
     {
         $editor = User::whereKey($user)->firstOrFail();

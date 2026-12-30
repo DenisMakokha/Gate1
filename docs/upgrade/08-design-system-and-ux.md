@@ -650,7 +650,14 @@ A screen is not finished until all of these exist for it.
   meeting's; a group leader's queue and cards are their own editors', as the
   rule says a leader's rows are everywhere. One addition to the kit came with
   it: `Count` keeps the decimal of an average (`decimals`). Help gains an
-  answer on where to see what needs a person now.
+  answer on where to see what needs a person now. Later the same day *The
+  second copy* was put on the Backup page's own count: it had read the earlier
+  dashboard's, in which any copy on any disk covered and a lost disk's still
+  did, so a leader's numbers never fell when a disk was lost. It now says
+  *Clips*, *On a disk* and *Not on a disk* with a bar, a leader's over their
+  own editors, and lists the disks as the Backup page says them, a lost disk
+  as lost; the earlier dashboard's other backup answers are gone (03, section
+  10).
   *Activity*: what happened in the meeting, one meeting and one day at a
   time (the meeting in progress and today by default), the newest first:
   every card's movements, every shift, every issue and the meeting's own

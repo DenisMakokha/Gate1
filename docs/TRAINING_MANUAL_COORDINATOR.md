@@ -142,8 +142,9 @@ way, an issue that is serious and open. Read it first, then go to the board in
 **Oversight** for the person; **Open Oversight** at the top goes there.
 **Cards** lists every card of the meeting with how it stands and who had it
 last; a card taken out early too often is said so. **The second copy** says how
-many of the meeting's clips are on a disk and read back; the disks themselves
-are the backup team's, on **Backup**. **Productivity** says how the day goes:
+many of the meeting's clips are on a disk and how many are not yet (nothing on
+a lost disk counts, so the numbers fall when a disk is marked lost); the disks
+themselves are the backup team's, on **Backup**. **Productivity** says how the day goes:
 clips an hour, clips by the hour, who is bringing them in, and the copies that
 are slow.
 

@@ -2,8 +2,9 @@ import React, { useCallback, useEffect } from 'react';
 import { Bell, HardDrive, TrendingUp } from 'lucide-react';
 import { backupService, dashboardService } from '../../services/api';
 import { absoluteTime, DataTable, EmptyState, InlineNotice, Loading, Progress, Skeleton, StatusPill } from '../../ui';
-import { say } from './shared';
+import { say, sayBackup } from './shared';
 import { Numbers, numbers } from '../Numbers';
+import { diskLookColumns } from '../backup/parts';
 import { useAnswer } from '../useAnswer';
 
 const Heading = ({ icon: Icon, children, lead }) => (
@@ -105,20 +106,18 @@ export function Cards({ meetingId }) {
   );
 }
 
-/** The share of the meeting's clips on disks; the disks themselves only when the server answers them */
+/**
+ * The share of the meeting's clips on disks, the design's *second copy* (08, section 11): the numbers for whoever
+ * looks after the meeting, a group leader's over their own editors, and the disks themselves for the backup team and
+ * an administrator. The numbers are the Backup page's own: a clip is on a disk when a disk in service holds a copy
+ * whose hash matched, so they fall when a disk is marked lost. Until 30 December 2026 the part read the earlier
+ * dashboard's count, in which any copy on any disk covered and a lost disk's still did.
+ */
 export function Share({ meetingId }) {
   const load = useCallback(() => backupService.getCoverage(meetingId), [meetingId]);
   const { answer, loading, failed } = useAnswer(load);
+  const team = answer?.event ? answer.team : null;
   const disks = Array.isArray(answer?.disks) ? answer.disks : null;
-
-  const columns = [
-    { key: 'name', header: say('backup.disks.columns.name'), render: (row) => <span className="font-medium text-ink">{row.name}</span> },
-    { key: 'purpose', header: say('backup.disks.columns.purpose'), render: (row) => <span className="text-ink-secondary">{row.purpose ? say(`backup.purpose.${row.purpose}`) : say('untold')}</span> },
-    { key: 'use', header: say('backup.disks.columns.use'), render: (row) => <Progress value={row.usage_percentage ?? 0} max={100} show="percent" className="w-40" /> },
-    { key: 'copies', header: say('backup.disks.columns.copies'), align: 'end', render: (row) => <span className="tabular text-ink">{row.backups_count ?? 0}</span> },
-    { key: 'verified', header: say('backup.disks.columns.verified'), align: 'end', render: (row) => <span className="tabular text-ink">{row.verified_backups ?? 0}</span> },
-    { key: 'status', header: say('backup.disks.columns.status'), render: (row) => <StatusPill tone={row.status === 'active' ? 'success' : 'neutral'} icon={null}>{say(`backup.diskStatus.${row.status}`)}</StatusPill> },
-  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -127,19 +126,21 @@ export function Share({ meetingId }) {
       {failed && <InlineNotice tone="danger">{say('loadFailed')}</InlineNotice>}
       {loading && answer === null && <Loading><Skeleton kind="card" /></Loading>}
 
-      {answer && (
+      {answer && !team && <InlineNotice tone="neutral">{say('noMeeting.title')}</InlineNotice>}
+
+      {team && (
         <>
-          <Numbers label={say('backup.counts.label')} items={numbers([[say('backup.counts.total'), answer.total_media], [say('backup.counts.verified'), answer.verified], [say('backup.counts.pending'), answer.pending, 0, 'warning'], [say('backup.counts.unverified'), answer.unverified]])} />
+          <Numbers label={say('backup.counts.label')} items={numbers([[sayBackup('clips'), team.clips], [sayBackup('onDisk'), team.on_disk], [sayBackup('headline.notYet'), team.not_yet, 0, 'warning']])} />
           <section aria-label={say('backup.coverageLabel')} className="rounded-card border border-line bg-surface p-5 lg:p-6">
-            <Progress value={answer.verified ?? 0} max={answer.total_media ?? 0} tone="success" label={say('backup.coverage', { percent: `${answer.coverage_percentage ?? 0}%` })} />
+            <Progress value={team.on_disk ?? 0} max={team.clips ?? 0} tone="success" label={say('backup.coverage', { percent: `${team.percent ?? 0}%` })} />
           </section>
           {disks === null ? (
             <InlineNotice tone="primary">{say('backup.notYours')}</InlineNotice>
           ) : (
             <div className="flex flex-col gap-3">
               <h3 className="text-label font-semibold text-ink">{say('backup.disks.heading')}</h3>
-              <p className="text-caption text-ink-secondary">{say('backup.disks.lead')}</p>
-              <DataTable columns={columns} rows={disks} rowKey={(row) => String(row.id)} caption={say('backup.disks.heading')} pageSize={50} empty={<EmptyState title={say('backup.disks.none')} />} />
+              <p className="max-w-3xl text-caption text-ink-secondary">{say('backup.disks.lead')}</p>
+              <DataTable columns={diskLookColumns} rows={disks} rowKey={(disk) => String(disk.id)} caption={say('backup.disks.heading')} pageSize={50} empty={<EmptyState title={sayBackup('noDisks')} />} />
             </div>
           )}
         </>

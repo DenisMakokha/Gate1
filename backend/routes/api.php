@@ -9,7 +9,6 @@ use App\Http\Controllers\Api\Agent\TaggingController;
 use App\Http\Controllers\Api\Agent\UploadController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BackupDisksController;
 use App\Http\Controllers\Api\Agent\BackupDisksController as AgentBackupDisksController;
 use App\Http\Controllers\Api\Agent\CleanupController as AgentCleanupController;
@@ -455,23 +454,10 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Backup routes
-    // The share of the meeting on disks: whoever looks after the meeting reads the numbers; the disks themselves are the backup team's and an administrator's
+    // The share of the meeting's clips on disks, for whoever looks after the meeting (the Operations page): counted
+    // as the team's page counts it; the disks themselves are the backup team's and an administrator's
     Route::middleware("role:{$leaders},{$backupRoles}")->prefix('backup')->group(function () {
-        Route::get('/coverage', [BackupController::class, 'coverage']);
-    });
-
-    Route::middleware("role:{$backupRoles}")->prefix('backup')->group(function () {
-        Route::post('/disk/register', [BackupController::class, 'registerDisk']);
-        Route::post('/create', [BackupController::class, 'backup']);
-        Route::post('/verify', [BackupController::class, 'verify']);
-        Route::get('/pending', [BackupController::class, 'pending']);
-        Route::get('/analytics', [BackupController::class, 'analytics']);
-        Route::get('/disk/{diskId}', [BackupController::class, 'diskStatus']);
-        Route::get('/pending-by-editor', [BackupController::class, 'pendingByEditor']);
-        Route::get('/pending-by-group', [BackupController::class, 'pendingByGroup']);
-        Route::get('/editor-disk-assignments', [BackupController::class, 'editorDiskAssignments']);
-        Route::get('/team-pending-total', [BackupController::class, 'teamPendingTotal']);
+        Route::get('/coverage', [BackupDisksController::class, 'coverage']);
     });
 
     // Event routes: changing the meeting

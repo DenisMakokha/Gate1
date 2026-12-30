@@ -255,26 +255,67 @@ export function EditorsTable({ rows, disks, mayDecide, busy, onChoose, onClips, 
   );
 }
 
+/** A disk as its row begins: its label, its standing and what it is for, where it is kept and by whom. The standing and the keeping are said under the label, where there is room: the table fits without scrolling sideways (08, section 5) */
+export function DiskName({ disk }) {
+  return (
+    <div className="flex min-w-40 flex-col gap-1">
+      <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><HardDrive className="h-4 w-4 text-ink-secondary" aria-hidden="true" />{disk.label}</span>
+      <span className="flex items-center gap-1.5">
+        <StatusPill tone={diskTone[disk.state] ?? 'neutral'} icon={null}>{say(`states.${disk.state}`)}</StatusPill>
+        <span className="whitespace-nowrap text-caption text-ink-secondary">{say(`purposes.${disk.purpose}`)}</span>
+      </span>
+      <span className="break-words text-caption text-ink-secondary">{[disk.location, disk.custodian ? say('keptBy', { name: disk.custodian }) : null].filter(Boolean).join(' · ') || '—'}</span>
+    </div>
+  );
+}
+
+/** What the disk holds of the meeting that counts: clips, and their size */
+export function DiskClips({ disk }) {
+  return <span className={cx(number, 'flex flex-col items-end text-ink')}><span>{formatCount(disk.clips)}</span><span className="text-caption text-ink-secondary">{formatBytes(disk.bytes)}</span></span>;
+}
+
+/** The disk's room as the disk itself said it when last seen, else as the server counts what was put on it */
+export function DiskRoom({ disk }) {
+  const size = disk.capacity_bytes ?? null;
+  const free = disk.free_bytes ?? null;
+
+  return (
+    <div className="flex flex-col gap-1">
+      <span className={cx(number, 'text-ink')}>{size ? say('roomOf', { used: sizeOf(size - (free ?? size)), size: sizeOf(size) }) : say('roomUnknown')}</span>
+      {size && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('room')} className={barInTable} />}
+      {free != null && <span className="text-caption text-ink-secondary">{say('free', { size: sizeOf(free) })}</span>}
+    </div>
+  );
+}
+
+/** When the disk was last written to, and when it was last read back */
+export function DiskUsed({ disk }) {
+  return (
+    <span className="flex flex-col">
+      <span className="whitespace-nowrap text-caption text-ink">{disk.last_used_at ? relativeTime(disk.last_used_at) : '—'}</span>
+      <span className="whitespace-nowrap text-caption text-ink-secondary">
+        {say('readBackShort')}
+        {' '}
+        {disk.last_verified_at ? calendarDay(disk.last_verified_at) : say('never')}
+        {disk.verification_due && disk.state === 'in_service' && <span className="text-warning"> · {say('readBackDue')}</span>}
+      </span>
+    </span>
+  );
+}
+
+/** The columns that say a disk as it stands, for every page that lists the team's disks: the label and its standing, what it holds, its room, when it was last used */
+export const diskLookColumns = [
+  { key: 'label', header: say('disk'), width: 'w-56', render: (disk) => <DiskName disk={disk} /> },
+  { key: 'clips', header: say('diskClips'), align: 'end', width: 'w-28', compact: true, render: (disk) => <DiskClips disk={disk} /> },
+  { key: 'room', header: say('room'), width: 'w-36', render: (disk) => <DiskRoom disk={disk} /> },
+  { key: 'used', header: say('lastUsed'), width: 'w-36', render: (disk) => <DiskUsed disk={disk} /> },
+];
+
 /** One row per disk: its standing, whose clips are on it, its room, when it was last used and read back, where it is kept, and what may be done about it. */
 export function DisksTable({ disks, mayDecide, busy, action, onEdit, onLost, onFound, onRetire }) {
   const id = useId();
   const columns = [
-    {
-      key: 'label',
-      header: say('disk'),
-      width: 'w-56',
-      // The standing and the keeping are said under the name, where there is room: the table fits without scrolling sideways (08, section 5)
-      render: (disk) => (
-        <div className="flex min-w-40 flex-col gap-1">
-          <span className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-ink"><HardDrive className="h-4 w-4 text-ink-secondary" aria-hidden="true" />{disk.label}</span>
-          <span className="flex items-center gap-1.5">
-            <StatusPill tone={diskTone[disk.state] ?? 'neutral'} icon={null}>{say(`states.${disk.state}`)}</StatusPill>
-            <span className="whitespace-nowrap text-caption text-ink-secondary">{say(`purposes.${disk.purpose}`)}</span>
-          </span>
-          <span className="break-words text-caption text-ink-secondary">{[disk.location, disk.custodian ? say('keptBy', { name: disk.custodian }) : null].filter(Boolean).join(' · ') || '—'}</span>
-        </div>
-      ),
-    },
+    diskLookColumns[0],
     {
       key: 'editors',
       header: say('diskEditors'),
@@ -293,47 +334,7 @@ export function DisksTable({ disks, mayDecide, busy, action, onEdit, onLost, onF
           </ul>
         )),
     },
-    {
-      key: 'clips',
-      header: say('diskClips'),
-      align: 'end',
-      width: 'w-28',
-      compact: true,
-      render: (disk) => <span className={cx(number, 'flex flex-col items-end text-ink')}><span>{formatCount(disk.clips)}</span><span className="text-caption text-ink-secondary">{formatBytes(disk.bytes)}</span></span>,
-    },
-    {
-      key: 'room',
-      header: say('room'),
-      width: 'w-36',
-      render: (disk) => {
-        const size = disk.capacity_bytes ?? null;
-        const free = disk.free_bytes ?? null;
-
-        return (
-          <div className="flex flex-col gap-1">
-            <span className={cx(number, 'text-ink')}>{size ? say('roomOf', { used: sizeOf(size - (free ?? size)), size: sizeOf(size) }) : say('roomUnknown')}</span>
-            {size && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('room')} className={barInTable} />}
-            {free != null && <span className="text-caption text-ink-secondary">{say('free', { size: sizeOf(free) })}</span>}
-          </div>
-        );
-      },
-    },
-    {
-      key: 'used',
-      header: say('lastUsed'),
-      width: 'w-36',
-      render: (disk) => (
-        <span className="flex flex-col">
-          <span className="whitespace-nowrap text-caption text-ink">{disk.last_used_at ? relativeTime(disk.last_used_at) : '—'}</span>
-          <span className="whitespace-nowrap text-caption text-ink-secondary">
-            {say('readBackShort')}
-            {' '}
-            {disk.last_verified_at ? calendarDay(disk.last_verified_at) : say('never')}
-            {disk.verification_due && disk.state === 'in_service' && <span className="text-warning"> · {say('readBackDue')}</span>}
-          </span>
-        </span>
-      ),
-    },
+    ...diskLookColumns.slice(1),
     {
       key: 'actions',
       header: say('actions'),

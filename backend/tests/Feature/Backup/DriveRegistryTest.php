@@ -10,8 +10,9 @@ use Tests\ApiTestCase;
 use Tests\Support\MakesClips;
 
 /**
- * One registry of drives (02, section 2.9; 07, 6.3). The merge keeps every disk and every record,
- * and the ways of the earlier registry still work, on drives.
+ * One registry of drives (02, section 2.9; 07, 6.3). The merge keeps every disk and every record.
+ * The ways of the earlier registry, kept in 6.3 for the pages that read them, went with those pages
+ * on 30 December 2026 (BackupCoverageTest holds what is gone).
  */
 class DriveRegistryTest extends ApiTestCase
 {
@@ -70,51 +71,14 @@ class DriveRegistryTest extends ApiTestCase
         $this->assertSame('NO', DB::selectOne("select is_nullable from information_schema.columns where table_name = 'backups' and column_name = 'backup_drive_id'")->is_nullable);
     }
 
-    public function test_backup_staff_register_a_drive_once_and_a_record_and_its_check_work_on_it(): void
-    {
-        $staff = $this->actingAsRole('backup');
-
-        $first = $this->postJson('/api/backup/disk/register', ['hardware_id' => 'USB-FFFF-6666', 'name' => 'Archive disk', 'purpose' => 'offsite', 'capacity_bytes' => 4000])
-            ->assertStatus(200)
-            ->assertJsonPath('status', 'registered')
-            ->assertJsonPath('name', 'Archive disk');
-
-        $this->assertSame($first->json('backup_drive_id'), $first->json('disk_id'), 'the earlier name of the id is the id');
-        $this->assertSame(1, BackupDrive::count());
-
-        // Registering it again is the same drive, not a second one
-        $again = $this->postJson('/api/backup/disk/register', ['hardware_id' => 'USB-FFFF-6666', 'name' => 'Archive disk, desk drawer', 'purpose' => 'offsite', 'capacity_bytes' => 4000])->assertStatus(200);
-
-        $this->assertSame($first->json('backup_drive_id'), $again->json('backup_drive_id'));
-        $this->assertSame(1, BackupDrive::count());
-        $this->assertSame('Archive disk, desk drawer', BackupDrive::first()->display_label);
-
-        $meeting = $this->meeting();
-        $clip = $this->clip($meeting, \App\Models\User::factory()->create());
-        $drive = $first->json('backup_drive_id');
-
-        // A record with the id under its earlier name, and its check under its new one
-        $this->postJson('/api/backup/create', ['media_id' => $clip->media_id, 'backup_disk_id' => $drive, 'backup_path' => '/Volumes/Archive/C0001.MP4', 'checksum' => 'abc'])->assertStatus(200)->assertJsonPath('status', 'backed_up');
-        $this->assertSame(1000, (int) BackupDrive::first()->used_bytes, 'the drive holds what was put on it');
-        $this->postJson('/api/backup/verify', ['media_id' => $clip->media_id, 'backup_drive_id' => $drive, 'checksum' => 'abc'])->assertStatus(200)->assertJsonPath('status', 'verified');
-
-        $this->assertTrue(Backup::first()->is_verified);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'backup_drive.register', 'user_id' => $staff->id, 'target_id' => $drive]);
-
-        // The answers that list drives still say a name
-        $coverage = $this->getJson('/api/backup/coverage')->assertStatus(200);
-
-        $this->assertSame('Archive disk, desk drawer', $coverage->json('disks.0.name'));
-        $this->assertSame(1, $coverage->json('disks.0.verified_backups'));
-    }
-
     public function test_the_earlier_agents_way_to_bind_a_drive_is_gone(): void
     {
         $this->actingAsRole('editor');
 
         $this->postJson('/api/agent/backup-drive/bind', ['hardware_id' => 'USB-AAAA-1111', 'label' => 'Mary drive'])->assertStatus(404);
         $this->getJson('/api/agent/backup-drives')->assertStatus(404);
-        $this->postJson('/api/backup/disk/register', ['hardware_id' => 'USB-AAAA-1111', 'name' => 'Mine'])->assertStatus(403);
+        $this->postJson('/api/backup/disk/register', ['hardware_id' => 'USB-AAAA-1111', 'name' => 'Mine'])->assertStatus(404);
+        $this->postJson('/api/backup/disks', ['label' => 'MARY-1'])->assertStatus(403);
         $this->assertSame(0, BackupDrive::count(), 'only the storage team registers a drive');
     }
 }

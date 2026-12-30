@@ -45,15 +45,14 @@ export default {
     none: { title: 'No card has been seen in this meeting', text: 'When a computer first sees a card, it is shown here.' },
   },
 
+  // The share on disks is said in the Backup page's words for a disk and for a clip (messages/backup); these are the tab's own
   backup: {
     heading: 'The share of the meeting on disks',
-    lead: 'Of the meeting’s clips: how many are on a disk, how many of those read back, how many wait.',
-    counts: { label: 'The clips in numbers', total: 'Clips', verified: 'On a disk and read back', pending: 'Waiting for a disk', unverified: 'On a disk, not read back' },
-    coverage: 'Read back: {percent}',
-    coverageLabel: 'How much is read back',
-    disks: { heading: 'The disks', lead: 'The backup team’s disks, as the Backup page shows them.', none: 'No disk is registered yet.', columns: { name: 'Disk', purpose: 'Purpose', use: 'In use', copies: 'Copies', verified: 'Read back', status: 'Standing' } },
-    purpose: { primary: 'First copy', secondary: 'Second copy', offsite: 'Away from the hall' },
-    diskStatus: { active: 'In service', retired: 'Retired' },
+    lead: 'Of the meeting’s clips: how many are on a disk, and how many are not yet. A clip is on a disk when a disk in service holds a copy whose hash matched, so the numbers fall when a disk is marked lost.',
+    counts: { label: 'The clips in numbers' },
+    coverage: 'On a disk: {percent}',
+    coverageLabel: 'How much is on a disk',
+    disks: { heading: 'The disks', lead: 'As the Backup page shows them, with what each holds of this meeting. Nothing on a disk that is lost, retired or waiting to be read back counts as a copy.' },
     notYours: 'The disks are the backup team’s to read; the numbers above are yours.',
   },
 

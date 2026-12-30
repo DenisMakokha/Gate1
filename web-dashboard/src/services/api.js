@@ -182,10 +182,9 @@ export const issueService = {
   report: (mediaId, { type, severity, description }) => api.post('/issues/report', { media_id: mediaId, type, severity, description: description || null }),
 };
 
+/** The share of the meeting's clips on disks as the Operations page reads it; the Backup page's own service is services/backup.js */
 export const backupService = {
   getCoverage: (eventId) => api.get('/backup/coverage', { params: { event_id: eventId } }),
-  getPending: (params) => api.get('/backup/pending', { params }),
-  getDiskStatus: (diskId) => api.get(`/backup/disk/${diskId}`),
 };
 
 export const userService = {

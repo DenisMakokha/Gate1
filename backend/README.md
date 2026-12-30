@@ -73,10 +73,12 @@ php artisan serve
 - `POST /api/issues/{id}/escalate` - Escalate issue; the escalation stays on the issue
 
 ### Backup
-- `POST /api/backup/disk/register` - Register backup disk
-- `POST /api/backup/create` - Create backup
-- `POST /api/backup/verify` - Verify backup
-- `GET /api/backup/coverage` - Get backup coverage
+- `GET /api/backup` - The backup team's dashboard: the report of the meeting (the team, every editor, every disk, the day's rounds, the problems, the runs)
+- `GET /api/backup/summary` - The share of the meeting's clips on disks in numbers and a line per editor, for leaders
+- `GET /api/backup/coverage` - The share as the Operations page reads it, counted as the Backup page counts (a copy on a disk in service whose hash matched); the disks for the backup team and an administrator
+- `GET /api/backup/export` - The report as a CSV
+- `POST /api/backup/disks`, `PATCH /api/backup/disks/{id}`, `POST /api/backup/disks/{id}/lost|found|retire|assign` - What a backup lead or an administrator does about a disk
+- `POST /api/backup/rounds`, `POST /api/backup/rounds/skip`, `PUT /api/backup/settings` - The day's rounds and the team's settings
 
 ### Events
 - `GET /api/events` - List events
