@@ -74,15 +74,21 @@ class SettingsController extends Controller
             return response()->json(['error' => 'invalid_setting'] + $error, 422);
         }
 
+        // Every other key must be a setting the server keeps too: until 31 December 2026 one it did not
+        // have was skipped in silence, the save answered 200, and the record named it as saved
+        if ($error = $this->unknownSettingError($request->settings)) {
+            return response()->json(['error' => 'invalid_setting'] + $error, 422);
+        }
+
         foreach ($request->settings as $item) {
             $setting = SystemSetting::where('key', $item['key'])->first();
-            
+
             if ($setting) {
                 // Don't update encrypted fields if they're masked
                 if ($setting->type === 'encrypted' && $item['value'] === '••••••••') {
                     continue;
                 }
-                
+
                 SystemSetting::set($item['key'], $this->valueToKeep($item['key'], $item['value']), $setting->type, $setting->group);
             }
         }
@@ -92,6 +98,25 @@ class SettingsController extends Controller
         ]);
 
         return response()->json(['message' => 'Settings updated successfully']);
+    }
+
+    /**
+     * A key that is no setting of the server (the tag form's own keys are asked of the form): the
+     * key and a sentence for the person. Refused before anything is saved, so the record of a save
+     * names what was saved.
+     */
+    private function unknownSettingError(array $settings): ?array
+    {
+        $asked = collect($settings)->pluck('key')->filter()->values()->all();
+        $kept = SystemSetting::query()->whereIn('key', $asked)->pluck('key')->all();
+
+        foreach ($asked as $key) {
+            if (! str_starts_with($key, 'tag_form.') && ! in_array($key, $kept, true)) {
+                return ['key' => $key, 'message' => 'There is no setting named ' . $key . '.'];
+            }
+        }
+
+        return null;
     }
 
     /**
