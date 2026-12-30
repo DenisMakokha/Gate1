@@ -79,7 +79,10 @@ Rules that follow from the table:
 
 One file of tokens is shared by the dashboard and the agent window, so both
 look and feel like one product. Dashboard: Tailwind theme read from the tokens.
-Agent: CSS variables from the same values.
+Agent: CSS variables from the same values. Letters: read from the same file when
+each is written (since 31 December 2026), so that a letter a person receives
+looks like the screen it leads to; where the file cannot be read, a letter goes out
+uncoloured rather than not at all, and the log says so.
 
 ### 4.1 Colour
 
@@ -916,7 +919,11 @@ showed them an error; an approval or a refusal stood and the administrator saw a
 forgotten password failed. The letters are built one at a time from what each caller passes, they
 go by the mailer Laravel brings, a letter that cannot be built or sent never fails the ask it
 follows, and each carries its words alone beside its page (03, *Settings*). The invitation by
-mail, which the page that *Approvals* replaces offered, is gone from the server.
+mail, which the page that *Approvals* replaces offered, is gone from the server. The letters
+wear the design's own look, read from the tokens file as the dashboard and the agent window
+read it (section 4): the kit's mark and the server's name, ink, the one action in primary,
+the note in primary soft, a card as the kit draws one; in tables, which a mail program that
+draws nothing else still shows. Seen in a browser at 1280 and at 390.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

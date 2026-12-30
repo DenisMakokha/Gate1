@@ -98,6 +98,9 @@ COPY backend/ /var/www
 COPY --from=vendor /vendor/vendor/ /var/www/vendor
 COPY --from=dashboard /dashboard/dist/ /var/www/public/dashboard/
 
+# The design's tokens, which the letters the server sends read when they are written (App\Support\Design)
+COPY design/tokens.json /var/www/design/tokens.json
+
 # The class map is made here, where the application's own classes are present
 RUN composer dump-autoload --optimize --no-dev --no-interaction \
     && mkdir -p /var/www/storage/logs \

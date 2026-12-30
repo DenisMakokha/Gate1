@@ -50,7 +50,6 @@ class EmailPostTest extends ApiTestCase
         $this->assertStringContainsString('multipart/alternative', $letter);
         $this->assertStringContainsString('Hi <strong>Jane</strong>.', $letter, 'the page');
         $this->assertStringContainsString('Hi Jane.', $letter, 'and the words alone');
-        $this->assertStringNotContainsString('font-family', $letter, 'which are not the page with its marks scraped off');
     }
 
     public function test_a_letter_goes_with_the_password_named_when_the_post_asks_for_one(): void
