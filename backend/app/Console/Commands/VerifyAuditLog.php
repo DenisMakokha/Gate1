@@ -13,28 +13,16 @@ class VerifyAuditLog extends Command
 
     public function handle(): int
     {
-        $checked = 0;
-        $previousHash = null;
+        $result = AuditLog::verify();
 
-        foreach (AuditLog::whereNotNull('entry_hash')->orderBy('id')->cursor() as $entry) {
-            if (! hash_equals($entry->recomputedHash(), $entry->entry_hash)) {
-                $this->error("Audit entry {$entry->id} does not match its own hash: its contents were changed.");
+        if ($result['problem'] !== null) {
+            $this->error($result['problem']);
 
-                return self::FAILURE;
-            }
-
-            if ($entry->prev_hash !== $previousHash) {
-                $this->error("Audit entry {$entry->id} does not follow the entry before it: an entry was removed or inserted out of turn.");
-
-                return self::FAILURE;
-            }
-
-            $previousHash = $entry->entry_hash;
-            $checked++;
+            return self::FAILURE;
         }
 
-        $this->info("Audit log verified: {$checked} entries form an unbroken chain.");
-        $this->line('Last entry hash: ' . ($previousHash ?? 'none'));
+        $this->info("Audit log verified: {$result['checked']} entries form an unbroken chain.");
+        $this->line('Last entry hash: ' . ($result['last_hash'] ?? 'none'));
 
         return self::SUCCESS;
     }

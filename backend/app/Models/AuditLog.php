@@ -129,4 +129,40 @@ class AuditLog extends Model
     {
         return self::hashOf($this, $this->prev_hash);
     }
+
+    /**
+     * Whether the record is whole: every entry still matches its own hash, and every entry
+     * follows the one before it. Walks the whole chain, so it is run when an administrator asks
+     * for it, never on every reading of the record.
+     *
+     * @return array{verified: bool, checked: int, problem: ?string, problem_entry: ?int, last_hash: ?string}
+     */
+    public static function verify(): array
+    {
+        $checked = 0;
+        $previousHash = null;
+
+        foreach (self::whereNotNull('entry_hash')->orderBy('id')->cursor() as $entry) {
+            if (! hash_equals($entry->recomputedHash(), $entry->entry_hash)) {
+                return [
+                    'verified' => false, 'checked' => $checked,
+                    'problem' => "Audit entry {$entry->id} does not match its own hash: its contents were changed.",
+                    'problem_entry' => $entry->id, 'last_hash' => $previousHash,
+                ];
+            }
+
+            if ($entry->prev_hash !== $previousHash) {
+                return [
+                    'verified' => false, 'checked' => $checked,
+                    'problem' => "Audit entry {$entry->id} does not follow the entry before it: an entry was removed or inserted out of turn.",
+                    'problem_entry' => $entry->id, 'last_hash' => $previousHash,
+                ];
+            }
+
+            $previousHash = $entry->entry_hash;
+            $checked++;
+        }
+
+        return ['verified' => true, 'checked' => $checked, 'problem' => null, 'problem_entry' => null, 'last_hash' => $previousHash];
+    }
 }

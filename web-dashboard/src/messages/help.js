@@ -77,6 +77,7 @@ export default {
         { q: 'Who switches clearing off, and why?', a: 'An administrator, on Data protection. From then on no card is cleared at any computer, and every device is told. It is for when something is wrong with the footage or the cards and nothing should go on until it is understood.' },
         { q: 'How does footage leave the server?', a: 'Only by a removal request: an administrator asks with a reason for clips by id or tag, the server reads them back first, and a second administrator approves, never the same person. Its copies on computers go at once; its copies on disks are erased when each disk is next plugged in at a desk.' },
         { q: 'Can I change the cleanup policy or the retention days?', a: 'Only an administrator. A coordinator and the backup team read them.' },
+        { q: 'Can the record be changed?', a: 'No. Each entry carries the hash of the one before it, and the database refuses any change to a row. An administrator can check the whole record from Audit at any time; the check itself is written to the record.' },
       ],
     },
     {

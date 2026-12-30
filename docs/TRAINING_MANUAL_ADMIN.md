@@ -237,9 +237,14 @@ every sign-off stands or is exempted; a close is refused while a reason stands.
 ### 4.3 Audit
 
 Everything above is in **Audit**, in order, with who, when, from where, and
-what changed. The record is a chain: each entry carries the hash of the one
-before it, and the database refuses any change to a row. When something
-disagrees with what you remember, the record is right.
+what changed. Find an entry by a name, an address or an action, by the action,
+by what it is about, or by the days; **Details** shows one entry in full. The
+record is a chain: each entry carries the hash of the one before it, and the
+database refuses any change to a row.
+
+**Check it now** walks every entry and says whether the record is whole. Run it
+when something disagrees with what you remember: the record is right, and the
+check says which entry was changed or removed if one was.
 
 ---
 
@@ -288,6 +293,7 @@ For what is the server's and not the operator's:
 | Add an account, switch one off, remove one | Users → *Accounts* |
 | Invite a person, or bring many in | Users → *Invitations*, *Many at once* |
 | See who did what | Audit |
+| Check that the record is whole | Audit → *Check it now* |
 | Close the meeting | Close-out |
 
 ---

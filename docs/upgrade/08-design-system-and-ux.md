@@ -510,7 +510,7 @@ A screen is not finished until all of these exist for it.
   time, each with its tests and a picture taken of the real page** (section 11's rule).
   *Profile*: who the person is, their roles and since when; their details, with the
   change offered back before it is sent and the shell saying the new name at once; their
-  password, each rule said before the server is asked. *Help*: thirty-five answers in
+  password, each rule said before the server is asked. *Help*: thirty-six answers in
   nine topics, written from what the server does, a search that keeps what matches every
   word typed, and the manuals by role. *Users* has three parts chosen by a tab. An
   administrator has all three: *Accounts* (every account, found by a name, an address, a
@@ -565,6 +565,15 @@ A screen is not finished until all of these exist for it.
   nothing behind it. With the page came one rule for the dashboard's address,
   which until then defaulted, in the database itself, to a developer's machine
   (03, settings).
+  *Audit*: the record in numbers, then whether it is whole: a check asked for
+  from the page, entry by entry, saying how many form an unbroken chain or
+  naming the entry that does not, since an administrator is done when the audit
+  verifies. Under them the entries, the newest first, each with when, what it
+  is about in words and the record's own name for what was done, who and as
+  what, about what and from where; found by a word, an action, a target type and
+  the days; and one entry in full on request: what changed, before and after,
+  and its hash. The list of target types the filter is made from had never
+  worked on the server (03, the record).
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

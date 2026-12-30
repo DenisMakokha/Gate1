@@ -56,7 +56,9 @@ class AuditLogController extends Controller
             });
         }
 
-        $logs = $query->orderBy('created_at', 'desc')
+        // The newest first; entries written in the same second by their number, so that the order is the record's own
+        $logs = $query->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($request->get('per_page', 50));
 
         return response()->json($logs);
@@ -99,11 +101,13 @@ class AuditLogController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $types = AuditLog::select('entity_type')
-            ->whereNotNull('entity_type')
+        // The column is target_type: "entity" is the name the screens give it, an appended attribute and not a column.
+        // Until 29 December 2026 this selected a column that does not exist and failed, and the page lost its filter.
+        $types = AuditLog::select('target_type')
+            ->whereNotNull('target_type')
             ->distinct()
-            ->orderBy('entity_type')
-            ->pluck('entity_type');
+            ->orderBy('target_type')
+            ->pluck('target_type');
 
         return response()->json($types);
     }
@@ -139,5 +143,25 @@ class AuditLogController extends Controller
                 ->limit(10)
                 ->get(),
         ]);
+    }
+
+    /**
+     * Whether the record is whole, checked now over every entry (06, the record). An
+     * administrator's, asked for explicitly: the check walks the whole chain.
+     */
+    public function verify(): JsonResponse
+    {
+        $user = auth('api')->user();
+
+        if (!$user->isAdmin()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        $result = AuditLog::verify();
+
+        // The check itself is recorded, without touching the chain's meaning: it changed nothing
+        AuditLog::log('audit.verified', $user, 'AuditLog', null, null, ['verified' => $result['verified'], 'checked' => $result['checked']]);
+
+        return response()->json($result + ['at' => now()->toIso8601String()]);
     }
 }

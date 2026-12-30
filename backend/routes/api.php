@@ -148,6 +148,7 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::get('/stats', [AuditLogController::class, 'stats']);
         Route::get('/actions', [AuditLogController::class, 'actions']);
         Route::get('/entity-types', [AuditLogController::class, 'entityTypes']);
+        Route::post('/verify', [AuditLogController::class, 'verify']);
         Route::get('/{id}', [AuditLogController::class, 'show']);
     });
 
