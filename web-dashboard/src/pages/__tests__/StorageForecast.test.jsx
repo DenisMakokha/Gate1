@@ -108,6 +108,26 @@ afterEach(() => {
 });
 
 describe('Storage forecast', () => {
+  // Until 31 December 2026 the kit drew every one of these bars primary, whatever the page asked for
+  it('a server with almost no room draws its bar red and a disk with little room amber, each still saying its size in words', async () => {
+    const tight = [{ id: 1, label: 'ARCHIVE-1', state: 'in_service', purpose: 'primary', capacity_bytes: 2000 * GB, used_bytes: 1900 * GB, free_bytes: 100 * GB, clips: 120, bytes: 1900 * GB, hours_left: 0.3 }];
+    storageServer({ report: answerOf({ server: { free_bytes: 100 * GB, total_bytes: 4000 * GB, free_share: 0.025, hours_left: 1 }, disks: tight, room: { free_bytes: 100 * GB, enough: false, disks_needed: 1 } }) });
+    open();
+
+    await screen.findByRole('region', { name: say('numbers') });
+    const [serverBar, disksBar] = within(region(say('room.title'))).getAllByRole('progressbar');
+
+    expect(serverBar.firstElementChild.className).toContain('bg-danger');
+    expect(serverBar).toHaveAttribute('aria-valuetext', '3.8 TB of 3.9 TB');
+    expect(disksBar.firstElementChild.className).toContain('bg-warning');
+    expect(disksBar).toHaveAttribute('aria-valuetext', '1.9 TB of 2.0 TB');
+
+    const room = within(within(region(say('disks.title'))).getByRole('table').querySelectorAll('tbody tr')[0]).getByRole('progressbar', { name: say('disks.room') });
+
+    expect(room.firstElementChild.className).toContain('bg-warning');
+    expect(room).toHaveAttribute('aria-valuetext', sayBackup('roomOf', { used: '1.9 TB', size: '2.0 TB' }));
+  });
+
   it('says what the meeting brought in, the room on the server and on the disks, and whose footage it is', async () => {
     const { to } = storageServer();
     open();
@@ -138,6 +158,11 @@ describe('Storage forecast', () => {
     expect(within(room).getByText(say('room.leftMany', { size: '1.7 TB', clips: '132' }))).toBeInTheDocument();
     expect(within(room).getByRole('alert')).toHaveTextContent(say('room.shortOne'));
     expect(within(room).getAllByRole('progressbar')).toHaveLength(2);
+    // Each bar tells a reader its size in words, never its bytes, and is grey while there is nothing to say
+    const [serverBar, disksBar] = within(room).getAllByRole('progressbar');
+    expect(serverBar).toHaveAttribute('aria-valuetext', '2.0 TB of 3.9 TB');
+    expect(disksBar).toHaveAttribute('aria-valuetext', '2.4 TB of 3.9 TB');
+    expect(serverBar.firstElementChild.className).toContain('bg-ink-secondary');
 
     // The disks: each with its standing, what is on it, its room and when it is full
     const disks = within(region(say('disks.title'))).getByRole('table');

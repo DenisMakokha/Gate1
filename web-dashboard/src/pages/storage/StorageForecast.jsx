@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { storageForecastService } from '../../services/api';
-import { Button, DataTable, EmptyState, Field, InlineNotice, Loading, Progress, Select, Skeleton, StatusPill, absoluteTime, cx, formatBytes, formatCount } from '../../ui';
+import { Button, DataTable, EmptyState, Field, InlineNotice, Loading, Progress, Select, Skeleton, StatusPill, absoluteTime, cx, formatBytes, formatCount, t } from '../../ui';
 import storage from '../../messages/storage';
 import search from '../../messages/search';
 import backup from '../../messages/backup';
@@ -125,7 +125,7 @@ function Room({ answer }) {
             <p className="text-body text-ink-secondary">{say('room.serverUnknown')}</p>
           ) : (
             <>
-              <Progress value={server.total_bytes - server.free_bytes} max={server.total_bytes} show="none" tone={server.free_share < 0.05 ? 'danger' : server.free_share < 0.1 ? 'warning' : 'neutral'} label={say('room.serverBar')} className="[&>div:last-of-type]:h-3" />
+              <Progress value={server.total_bytes - server.free_bytes} max={server.total_bytes} show="none" tone={server.free_share < 0.05 ? 'danger' : server.free_share < 0.1 ? 'warning' : 'neutral'} label={say('room.serverBar')} of={t('kit.of', { value: sizeOf(server.total_bytes - server.free_bytes), max: sizeOf(server.total_bytes) })} className="[&>div:last-of-type]:h-3" />
               <p className="text-body text-ink">{say('room.serverFree', { free: sizeOf(server.free_bytes), size: sizeOf(server.total_bytes) })}</p>
               <p className="text-caption text-ink-secondary">
                 {server.hours_left == null ? say('room.serverNoRate') : say(server.hours_left === 1 ? 'room.serverHour' : 'room.serverHours', { hours: hoursInWords(server.hours_left) })}
@@ -140,7 +140,7 @@ function Room({ answer }) {
             <p className="text-body text-ink-secondary">{say('room.disksNone')}</p>
           ) : (
             <>
-              <Progress value={capacity - free} max={capacity} show="none" tone={capacity > 0 && free / capacity < 0.1 ? 'warning' : 'neutral'} label={say('room.disksBar')} className="[&>div:last-of-type]:h-3" />
+              <Progress value={capacity - free} max={capacity} show="none" tone={capacity > 0 && free / capacity < 0.1 ? 'warning' : 'neutral'} label={say('room.disksBar')} of={t('kit.of', { value: sizeOf(capacity - free), max: sizeOf(capacity) })} className="[&>div:last-of-type]:h-3" />
               <p className="text-body text-ink">{say(inService.length === 1 ? 'room.disksFreeOne' : 'room.disksFreeMany', { free: sizeOf(room.free_bytes), size: sizeOf(capacity), count: formatCount(inService.length) })}</p>
               <p className="text-caption text-ink-secondary">{left}</p>
             </>
@@ -196,7 +196,7 @@ function diskColumns() {
         return (
           <div className="flex flex-col gap-1">
             <span className={cx(number, 'text-ink')}>{size > 0 && free != null ? sayBackup('roomOf', { used: sizeOf(size - free), size: sizeOf(size) }) : sayBackup('roomUnknown')}</span>
-            {size > 0 && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('disks.room')} className={barInTable} />}
+            {size > 0 && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('disks.room')} of={free != null ? sayBackup('roomOf', { used: sizeOf(size - free), size: sizeOf(size) }) : sayBackup('roomUnknown')} className={barInTable} />}
             {free != null && <span className="text-caption text-ink-secondary">{sayBackup('free', { size: sizeOf(free) })}</span>}
           </div>
         );
@@ -256,7 +256,7 @@ function whoColumns({ who, editors }) {
       render: (row) => (
         <div className="flex flex-col gap-1">
           <span className={cx(number, 'text-ink')}>{say(row.on_disk === 1 ? 'onDiskOne' : 'onDiskMany', { on: formatCount(row.on_disk), clips: formatCount(row.clips) })}</span>
-          <Progress value={row.on_disk_bytes} max={row.bytes} show="none" tone={row.clips > 0 && row.on_disk === row.clips ? 'success' : 'primary'} label={say('byGroup.onDisk')} className={barInTable} />
+          <Progress value={row.on_disk_bytes} max={row.bytes} show="none" tone={row.clips > 0 && row.on_disk === row.clips ? 'success' : 'primary'} label={say('byGroup.onDisk')} of={t('kit.of', { value: sizeOf(row.on_disk_bytes), max: sizeOf(row.bytes) })} className={barInTable} />
           <span className="text-caption text-ink-secondary">{sizeOf(row.on_disk_bytes)}</span>
         </div>
       ),

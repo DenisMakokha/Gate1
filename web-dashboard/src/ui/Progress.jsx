@@ -3,11 +3,23 @@ import { cx } from './cx';
 import { formatCount } from './format';
 import { t } from '../messages';
 
+/** What fills the bar by what it has to say; neutral, nothing to say, is ink's secondary grey on the line-grey track */
+const FILL = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', neutral: 'bg-ink-secondary' };
+
 /**
  * The progress of one thing with a known size: a card, a disk, an upload.
  * Shows the number, never only the bar. show: "of" (7 of 10) | "percent" | "none".
  * `of` is the number in the caller's own words, for what is not a count: "39.0 GB of 58.3 GB".
- * @param {{ value?: number; max?: number; label?: import('react').ReactNode; of?: string; show?: 'of' | 'percent' | 'none'; tone?: 'primary' | 'success'; className?: string }} props
+ *
+ * A reader is always told the words (`aria-valuetext`), shown to the eye or not: with show "none" a
+ * size in bytes must not be read as a number, so a caller who hides the words passes them still
+ * (until 31 December 2026 the kit set none, and a reader heard the bytes).
+ *
+ * tone: primary (the thing in hand) | success (finished) | warning (nearly full, nearly due) |
+ * danger (too close) | neutral (nothing to say about it). Until 31 December 2026 the last three
+ * were asked for by the Storage forecast and the Backup page, and every bar drew primary.
+ *
+ * @param {{ value?: number; max?: number; label?: import('react').ReactNode; of?: string; show?: 'of' | 'percent' | 'none'; tone?: 'primary' | 'success' | 'warning' | 'danger' | 'neutral'; className?: string }} props
  */
 export function Progress({ value, max = 100, label, of, show = 'of', tone = 'primary', className }) {
   const total = max > 0 ? max : 1;
@@ -30,11 +42,11 @@ export function Progress({ value, max = 100, label, of, show = 'of', tone = 'pri
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={value}
-        aria-valuetext={show !== 'none' ? words : undefined}
+        aria-valuetext={words}
         className="h-2 w-full overflow-hidden rounded-pill bg-line"
       >
         <div
-          className={cx('h-full rounded-pill transition-[width] duration-panel motion-reduce:transition-none', tone === 'success' ? 'bg-success' : 'bg-primary')}
+          className={cx('h-full rounded-pill transition-[width] duration-panel motion-reduce:transition-none', FILL[tone] ?? 'bg-primary')}
           style={{ width: `${percent}%` }}
         />
       </div>

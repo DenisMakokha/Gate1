@@ -282,7 +282,7 @@ export function DiskRoom({ disk }) {
   return (
     <div className="flex flex-col gap-1">
       <span className={cx(number, 'text-ink')}>{size ? say('roomOf', { used: sizeOf(size - (free ?? size)), size: sizeOf(size) }) : say('roomUnknown')}</span>
-      {size && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('room')} className={barInTable} />}
+      {size && <Progress value={size - (free ?? size)} max={size} show="none" tone={free != null && free < size * 0.1 ? 'warning' : 'neutral'} label={say('room')} of={say('roomOf', { used: sizeOf(size - (free ?? size)), size: sizeOf(size) })} className={barInTable} />}
       {free != null && <span className="text-caption text-ink-secondary">{say('free', { size: sizeOf(free) })}</span>}
     </div>
   );

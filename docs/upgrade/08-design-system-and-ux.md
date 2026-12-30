@@ -163,7 +163,7 @@ has the same name and the same states, and has a rendering test.
 | **Select** | For up to 12 options; above that, a searchable list. |
 | **StatusPill** | Green / amber / red / blue with an icon and a word. Never colour alone. |
 | **Count** | A number with a label and a timestamp: `Undecided 1 742 · 4 s ago`. Animates from the previous value, once. |
-| **Progress** | For one thing with a known size: a card, a disk, an upload. Shows the number, not only the bar. |
+| **Progress** | For one thing with a known size: a card, a disk, an upload. Shows the number, not only the bar. A reader is told the number's words whether or not the eye is shown them, so that a size in bytes is never read as a number; the bar is primary, green when a thing is finished, amber when it is nearly full, red when it is too close, and grey when there is nothing to say about it (until 31 December 2026 the last three were asked for by the Storage forecast and the Backup page and every bar drew primary, and a reader heard the bytes). |
 | **Banner** | For something the person must know before continuing. Sticky versions persist until dismissed. |
 | **Toast** | For confirmation of something just done. Bottom right on the dashboard, bottom centre in the agent. 4 s, no stacking of the same message. |
 | **EmptyState** | Says what this place is for and shows the action that fills it: "No cards yet. Insert a card to begin." |

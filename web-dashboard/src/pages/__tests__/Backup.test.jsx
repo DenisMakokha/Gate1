@@ -345,6 +345,10 @@ describe('Backup', () => {
     expect(rows[0]).toHaveTextContent('Jane Wanjiruthe disk to bring');
     expect(rows[0]).toHaveTextContent('900.0 GB of 4.00 TB');
     expect(rows[0]).toHaveTextContent('3.12 TB free');
+    // The room's bar tells a reader what the row says, never the bytes, and is grey while there is room
+    const roomBar = within(rows[0]).getByRole('progressbar', { name: 'Room' });
+    expect(roomBar).toHaveAttribute('aria-valuetext', '900.0 GB of 4.00 TB');
+    expect(roomBar.firstElementChild.className).toContain('bg-ink-secondary');
     expect(rows[1]).toHaveTextContent('Never plugged in');
     expect(rows[2]).toHaveTextContent('Lost');
     expect(rows[2]).toHaveTextContent('Mary Njeri');
