@@ -39,7 +39,7 @@ class IssueEscalationTest extends ApiTestCase
         $this->assertSame("{$qa->name} escalated no audio on {$clip->media_id}. Their reason: The only take of the interview.", $told->first()->body);
         $this->assertSame(['issue', 'issue_id', 'media_id'], array_keys($told->first()->data), 'the clip by its code and the issue by its id, and no person filmed');
         $this->assertSame(0, Notification::where('user_id', $qa->id)->count(), 'the one who escalated needs no telling');
-        $this->assertSame(0, Notification::where('user_id', $editor->id)->count(), 'nor the editor');
+        $this->assertSame(0, Notification::where('type', 'issue_escalated')->where('user_id', $editor->id)->count(), 'nor the editor of the escalation (they were told of the report itself since 30 December 2026)');
 
         // Said again while it stays escalated, nobody is told again
         $this->postJson("/api/issues/{$issueId}/escalate", ['reason' => 'Once more.'])->assertOk();

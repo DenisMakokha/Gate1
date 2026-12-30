@@ -172,6 +172,10 @@ in, you land on **My day**, one page about you and nobody else:
 - **Issues on your clips** that are still open, and **the close-out** as it
   stands for you.
 
+When somebody reports an issue on one of your clips, **Notifications** tells
+you, with what was said. Put the clip right in the app; the issue is resolved
+on the reviewer's Issues page.
+
 The page reads itself again every half minute while it is open, and says when
 its numbers were true. It never compares you with anyone.
 

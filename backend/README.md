@@ -62,11 +62,12 @@ php artisan serve
 - `GET /api/media/{id}/status` - Get media status
 
 ### Issues
-- `GET /api/issues` - List issues
-- `POST /api/issues/report` - Report issue
+- `GET /api/issues` - The review queue: one meeting's issues by standing (`open`, `escalated`, `resolved`, `closed`, `all`), the escalated first, with what there is of each standing; a leader reads their own editors'
+- `GET /api/issues/{id}` - One issue in the reader's scope
+- `POST /api/issues/report` - Report an issue on a clip (editors too): filed under the clip's editor's group, telling the editor and, when serious, their leaders
 - `POST /api/issues/{id}/acknowledge` - Acknowledge issue
 - `POST /api/issues/{id}/resolve` - Resolve issue
-- `POST /api/issues/{id}/escalate` - Escalate issue
+- `POST /api/issues/{id}/escalate` - Escalate issue; the escalation stays on the issue
 
 ### Backup
 - `POST /api/backup/disk/register` - Register backup disk

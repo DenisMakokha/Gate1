@@ -68,16 +68,32 @@ renamed by hand is not named through the form: report it as a
 ### 3.2 Issues
 
 An issue is reported from **Search and playback**, from an editor's app, or by
-a leader. On **Issues** you can:
+a leader. Whoever reports one on an editor's clip, the editor is told in
+their notifications; when it is rated high or critical, their group leaders
+are told too.
 
-- **Acknowledge** it: you have seen it;
-- **Play & Review**: watch the clip through the server and decide;
-- **Resolve** it, with what was done;
-- **Escalate** it (QA and leaders may), with your reason: its status becomes
-  *escalated*, the reason is in the audit record, and the coordinator and the
+**Issues** shows one meeting at a time, the one in progress by default, with a
+tab for each standing and how many there are of each: **Still standing**,
+**Escalated**, **Resolved**, **Closed** and **All**. The escalated come first,
+then what is waiting, then what somebody has in hand. **Severity** and
+**Type** narrow the list. Each row says whose clip it is and who reported it.
+A group leader sees their own editors' issues only.
+
+Choose **Open** to read an issue: the clip and whose it is, what was said, who
+escalated it and why, and once it is resolved, who resolved it and what was
+done. Then:
+
+- **Watch the clip**: it plays from the server's preview. When there is no
+  preview yet, the server's own words say why and what to do;
+- **Acknowledge** it: you have seen it; it is then in hand with you;
+- **Resolve…**, saying what was done: whoever reads the issue reads it there;
+- **Escalate…**, with your reason: its status becomes *escalated*, your
+  reason stays on the issue for whoever opens it, and the coordinator and the
   administrators are told at once in their notifications — once, while the
-  issue stays escalated. The issue stays at the top of the queue until it is
-  resolved.
+  issue stays escalated.
+
+What is offered follows the standing: an escalated issue can be resolved but
+not escalated again; a resolved or closed issue asks nothing of you.
 
 An issue with no clip to watch says so: the file never reached the server, and
 the editor's app is where that is put right.

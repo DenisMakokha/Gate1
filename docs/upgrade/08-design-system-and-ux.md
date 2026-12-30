@@ -762,6 +762,40 @@ A screen is not finished until all of these exist for it.
   own default for a header; they stand as their cells do, and the table's test
   holds it. Help gains an answer on where to see how the clips are named.
 
+*Issues* (rebuilt 30 December 2026) is the review queue, one meeting at a time
+(the one in progress by default): a tab for each standing — *Still standing*,
+*Escalated*, *Resolved*, *Closed*, *All* — with what there is of each, counted
+by the server whole; and the queue under it, the escalated first, then what is
+waiting, then what is in hand, the most severe first among them and the newest
+first among equals, each row saying the issue's code, the file, what is wrong
+in words with its severity as a pill, its standing as a pill, whose clip it is
+(the editor and the group's code) and who reported it and when, with *Open*.
+*Severity* and *Type* narrow the list. *Open* brings one issue's facts: the
+clip, the camera, the editor, the group, who reported it and when, what was
+said, who has it in hand, who escalated it and why, who resolved it and what
+was done; *Watch the clip* plays it through the shared player, which says the
+server's own words when there is nothing to play yet. What is asked of the
+reader follows the standing: an open issue offers *Acknowledge* (the primary
+step), *Resolve…* and *Escalate…*; one seen or in hand *Resolve…* and
+*Escalate…*; one escalated *Resolve…* only; one resolved or closed nothing,
+and says so. *Resolve…* asks what was done and *Escalate…* asks why, each in
+the same dialog; a step is answered by a toast, the queue is read again, and a
+refusal is said in the server's own words. The page reads itself again every
+half minute. The page it replaces read every meeting's issues at once and
+never said which, was refused its steps for the coordinator, never showed QA a
+resolved issue, and let a leader open another group's issue by its id. With
+the page the server's list was rebuilt (`GET /issues` with the meeting, the
+standing, the filters and the counts by standing), a report now tells the
+editor whose clip it is and, when serious, their leaders, and an escalation is
+kept on the issue (who, when, why) where before it lived only in a
+notification and an audit row. The kit gains the shared player
+(`ClipPlayer`, `src/pages/players/ClipPlayer.jsx`), which Search's own player
+gives way to with the Search page. Found while the page was looked at, and
+fixed: the dialog had two buttons named *Close*, the kit's own and the page's;
+the kit's is enough. Help gains two answers (where to see the issues and what
+to do about them; what to do when an issue is reported on your clip) and the
+one on escalation says where the reason is kept.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

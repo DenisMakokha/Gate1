@@ -23,11 +23,15 @@ class Issue extends Model
         'resolved_by',
         'resolution_notes',
         'acknowledged_at',
+        'escalated_by',
+        'escalated_at',
+        'escalation_reason',
         'resolved_at',
     ];
 
     protected $casts = [
         'acknowledged_at' => 'datetime',
+        'escalated_at' => 'datetime',
         'resolved_at' => 'datetime',
     ];
 
@@ -54,6 +58,22 @@ class Issue extends Model
     public function resolver()
     {
         return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    public function escalator()
+    {
+        return $this->belongsTo(User::class, 'escalated_by');
+    }
+
+    /** Escalated: the latest escalation stands on the issue, who made it, when and why; every one is audited */
+    public function escalate(User $user, string $reason = null): void
+    {
+        $this->update([
+            'status' => 'escalated',
+            'escalated_by' => $user->id,
+            'escalated_at' => now(),
+            'escalation_reason' => $reason,
+        ]);
     }
 
     public function isOpen(): bool

@@ -58,6 +58,8 @@ export function kindOf(note) {
     cleanup: { label: 'Local cleanup', tone: 'primary' },
     removal: { label: 'Removal request', tone: 'warning' },
     retention: { label: 'Retention', tone: 'primary' },
+    // A report on an editor's clip: said to them, and to their leaders when it is serious
+    issue_reported: { label: 'Issue reported', tone: 'warning' },
     issue_escalated: { label: 'Escalated issue', tone: 'danger' },
     redis_writes: { label: 'Redis', tone: 'danger' },
   };

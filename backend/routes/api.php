@@ -373,16 +373,11 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Issue routes. group-summary must be declared before {issueId}.
+    // Issues (the review queue, 08 section 11). An editor reports problems with their own clips; the
+    // controller checks whose clip it is. `group-summary` is gone since 30 December 2026: it counted
+    // by the reporter's group, and nothing read it.
     Route::prefix('issues')->group(function () use ($reviewers) {
-        Route::middleware('role:admin,group-leader')->group(function () {
-            Route::get('/group-summary', [IssueController::class, 'groupSummary']);
-        });
-
-        // An editor reports problems with their own clips; the controller checks that
-        Route::middleware("role:{$reviewers},editor")->group(function () {
-            Route::post('/report', [IssueController::class, 'report']);
-        });
+        Route::post('/report', [IssueController::class, 'report'])->middleware("role:{$reviewers},editor");
 
         Route::middleware("role:{$reviewers}")->group(function () {
             Route::get('/', [IssueController::class, 'index']);

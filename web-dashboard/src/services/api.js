@@ -175,7 +175,6 @@ export const issueService = {
   acknowledge: (issueId) => api.post(`/issues/${issueId}/acknowledge`),
   resolve: (issueId, notes) => api.post(`/issues/${issueId}/resolve`, { resolution_notes: notes }),
   escalate: (issueId, reason) => api.post(`/issues/${issueId}/escalate`, { reason }),
-  getGroupSummary: () => api.get('/issues/group-summary'),
 };
 
 export const backupService = {

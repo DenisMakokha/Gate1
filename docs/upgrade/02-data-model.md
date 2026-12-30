@@ -339,6 +339,14 @@ As implemented (6.3b, migration 24). A disk is registered before any computer ha
 
 **As implemented (6.6).** Migration `add_retention_fields`. `events` gains `archived_at, archived_by, archive_note`: a closed meeting archived as a record by an administrator, with a word; and `retention_announced_at`, when the clock first said it may be archived. Archiving moves nothing: it says that every kept clip is on a backup disk in service, no copy is left on a computer, and the days set have passed, so the masters may leave the server by hand and the disks are the only copy from then on.
 
+### 2.10 `issues` (the review queue; 30 December 2026)
+
+| Column | Type | Notes |
+|---|---|---|
+| escalated_by | FK users, null | who escalated it last; `Issue::escalate()` sets the three |
+| escalated_at | timestamp, null | when |
+| escalation_reason | text, null | their reason; every escalation is in `audit_logs` |
+
 ## 3. Configuration (in `system_settings`, no new table)
 
 | Key | Default |

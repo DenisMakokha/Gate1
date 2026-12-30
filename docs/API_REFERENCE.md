@@ -249,17 +249,24 @@ Get media status.
 
 ## 5. Issue Endpoints
 
+The review queue (docs/upgrade/03-api.md, section 7, *The review queue*). Read by QA, the QA lead, group leaders, the coordinator and administrators; an editor reads the issues they reported. A group leader reads and works the issues on their own editors' clips only.
+
 ### GET /issues
-List issues (role-filtered).
+
+One meeting's issues by standing, the escalated first.
 
 **Query Parameters:**
-- `status` - open, acknowledged, resolved, etc.
-- `severity` - low, medium, high, critical
-- `type` - Issue type
-- `group_id` - Filter by group
+- `event_id` - the meeting; without it, every meeting's
+- `status` - `open` (default: every issue still standing), `escalated`, `resolved`, `closed`, `all`
+- `severity` - `low`, `medium`, `high`, `critical`
+- `type` - `no_audio`, `low_audio`, `blurry`, `shaky`, `cut_interview`, `filename_error`, `duplicate`, `other`
+- `per_page` - 1 to 100 (default 50); `page`
+
+**Response:** `{ "event_id", "standing", "counts": { "open", "escalated", "resolved", "closed", "all" }, "issues": [ { "issue_id", "type", "severity", "status", "description", "reported_by": { "id", "name" }, "reported_at", "clip": { "media_id", "clip_tag", "file", "camera_number", "editor": { "id", "name" } } | null, "group": { "id", "group_code", "name" } | null, "acknowledged_at", "in_hand_with", "escalation": { "by", "at", "reason" } | null, "resolved_at", "resolved_by", "resolution_notes", "updated_at" } ], "page", "per_page", "pages", "total", "generated_at" }`. The counts are whole, before the standing and the filters are applied.
 
 ### POST /issues/report
-Report new issue.
+
+Report an issue on a clip: its own editor, QA, a group leader (on their own editors' clips) or whoever looks after the meeting.
 
 **Request:**
 ```json
@@ -271,14 +278,21 @@ Report new issue.
 }
 ```
 
+**Response:** `201 { "status": "reported", "issue_id", "issue": { … } }`. Filed under the clip's editor's group. Tells the editor (when somebody else reported it) and, when rated high or critical, the leaders of the editor's groups.
+
 ### GET /issues/{issueId}
-Get issue details.
+
+One issue in the reader's scope: `{ "issue": { … } }`; `404` for another group's.
 
 ### POST /issues/{issueId}/acknowledge
-Acknowledge issue.
+
+An open issue only; it is then in hand with the signed-in person.
+
+**Response:** `{ "status": "acknowledged", "issue_id", "issue": { … } }`
 
 ### POST /issues/{issueId}/resolve
-Resolve issue.
+
+While the issue stands.
 
 **Request:**
 ```json
@@ -288,7 +302,8 @@ Resolve issue.
 ```
 
 ### POST /issues/{issueId}/escalate
-Escalate issue.
+
+While the issue stands. The escalation stays on the issue (who, when, why) and the coordinator and the administrators are told, once while it stays escalated.
 
 **Request:**
 ```json
@@ -296,11 +311,6 @@ Escalate issue.
   "reason": "Cannot resolve at group level"
 }
 ```
-
-### GET /issues/group-summary
-Get issues summary by group.
-
----
 
 ## 6. Backup Endpoints
 
