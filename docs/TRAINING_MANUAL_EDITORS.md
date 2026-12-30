@@ -153,6 +153,28 @@ copy on your computer is not safe to go, the plan says so and keeps it.
 
 Do not empty *Gate 1 Trash* by hand: the server counts what is in it.
 
+### 3.7 The dashboard: My day
+
+The app is where you work. If you open the dashboard in a browser and sign
+in, you land on **My day**, one page about you and nobody else:
+
+- **Your numbers** in the meeting: *Loaded · Named · Still to name · On
+  server*, counted by the server exactly as your group leader's board counts
+  them, so what you see and what they say agree;
+- **What asks for you**: each thing the server found, in words, with what to
+  do about it (a card in the computer too long, clips waiting for the server,
+  a clip that could not be copied, a disk nearly full or not locked);
+- **Your card**, and when it may be cleared;
+- **Your shift**: on the day, **I have arrived** when you start and **I have
+  left** when you finish. The server records both, and your leader and the
+  coordinator see them on Shifts;
+- **Your computer**: when the app was last heard from, its disk and its lock;
+- **Issues on your clips** that are still open, and **the close-out** as it
+  stands for you.
+
+The page reads itself again every half minute while it is open, and says when
+its numbers were true. It never compares you with anyone.
+
 ---
 
 ## 4. What you must not do
@@ -195,6 +217,8 @@ Do not empty *Gate 1 Trash* by hand: the server counts what is in it.
 | Reject a clip | **Set aside**, with a reason |
 | Correct a saved clip | **Back**, then save again: a revision |
 | Mark the backup disk at your desk | **Sync**, as **Today** says |
+| See your numbers, your card, what asks for you, on the dashboard | **My day** |
+| Say you have arrived, or left | **My day** → **Your shift** |
 | Get help | Your group leader, then **Issues** in the app |
 
 ---

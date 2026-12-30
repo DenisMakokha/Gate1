@@ -373,9 +373,12 @@ class ShiftController extends Controller
             ->limit(10)
             ->get();
 
+        // The next one is the first still to come or under way; a shift of today already left is not next
+        $next = $shifts->first(fn (Shift $shift) => in_array($shift->status, [Shift::STATUS_SCHEDULED, Shift::STATUS_ACTIVE], true));
+
         return response()->json([
             'shifts' => $shifts->map(fn($s) => $this->formatShift($s)),
-            'next_shift' => $shifts->first() ? $this->formatShift($shifts->first()) : null,
+            'next_shift' => $next ? $this->formatShift($next) : null,
         ]);
     }
 

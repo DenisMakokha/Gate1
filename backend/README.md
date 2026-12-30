@@ -86,12 +86,10 @@ php artisan serve
 - `GET /api/groups/{id}/members` - Get group members
 - `POST /api/groups/validate` - Validate group code
 
-### Dashboards
-- `GET /api/dashboard/admin` - Admin dashboard
-- `GET /api/dashboard/group-leader` - Group leader dashboard
-- `GET /api/dashboard/qa` - QA dashboard
-- `GET /api/dashboard/backup` - Backup dashboard
-- `GET /api/dashboard/editor` - Editor dashboard
+### Dashboard
+- `GET /api/dashboard/my-day` - The signed-in person's own day (everyone): their counts as the board counts them, their card, what asks for them, their computer, the close-out as it stands for them and the open issues on their clips, for the meeting in progress
+- `GET /api/dashboard/incidents`, `/comparative`, `/predictive` - The Analytics page (admin, team-lead, group-leader)
+- `GET /api/dashboard/alerts`, `/sd-card-lifecycle`, `/time-analytics` - The Operations center (the same roles)
 
 ## Roles
 

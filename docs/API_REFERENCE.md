@@ -433,20 +433,22 @@ Validate group code.
 
 ## 9. Dashboard Endpoints
 
-### GET /dashboard/admin
-Admin dashboard data.
+The pages behind the Analytics page and the Operations center, and the editor's own day. The role
+dashboards the old Home page read (`/dashboard/admin`, `/dashboard/group-leader`, `/dashboard/qa`,
+`/dashboard/backup`, `/dashboard/editor`, `/dashboard/workflow-progress`) and `/dashboard/live-operations`
+were removed on 30 December 2026; each role's Home reads its own page's routes now
+(`docs/upgrade/03-api.md`, section 10).
 
-### GET /dashboard/group-leader
-Group leader dashboard.
+### GET /dashboard/my-day
+The signed-in person's own day for the meeting in progress (everyone): their counts as the board
+counts them, their card, what asks for them, their computer, the close-out as it stands for them
+and the open issues on their clips. `meeting` is null without a meeting in progress.
 
-### GET /dashboard/qa
-QA dashboard.
+### GET /dashboard/incidents, /dashboard/comparative, /dashboard/predictive
+The Analytics page (administrators, the coordinator and group leaders).
 
-### GET /dashboard/backup
-Backup dashboard.
-
-### GET /dashboard/editor
-Editor dashboard.
+### GET /dashboard/alerts, /dashboard/sd-card-lifecycle, /dashboard/time-analytics
+The Operations center (the same three roles).
 
 ---
 

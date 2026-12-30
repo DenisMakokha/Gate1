@@ -86,7 +86,7 @@ class OversightService
      * An editor's own numbers for the agent's home screen (05, section 3.6), counted exactly as the
      * board counts them: the same query, the same definitions, only this one person.
      *
-     * @return array{ok: true, event: array, updated_at: string, counts: array, card: ?array, alerts: array, presence: string}
+     * @return array{ok: true, event: array, updated_at: string, counts: array, card: ?array, alerts: array, presence: string, last_seen_at: ?string, disk: ?array}
      */
     public function mine(User $editor, Event $meeting): array
     {
@@ -101,23 +101,24 @@ class OversightService
             'card' => $row['card'],
             'alerts' => $row['alerts'],
             'presence' => $row['presence'],
+            'last_seen_at' => $row['last_seen_at'],
+            'disk' => $row['disk'],
             // The close-out (05, section 6): the meeting's state and this editor's sign-off, for the agent's banner
-            'closeout' => $this->closeoutOf($meeting, $editor),
+            'closeout' => $this->closeoutOf($meeting, $editor, $row['counts']),
         ];
     }
 
     /** The close-out as the editor's own screen shows it: the meeting's state, their sign-off and how long it has been on. @return array{state: string, started_at: ?string, signoff: ?string, undecided: int, sync_pending: int} */
-    private function closeoutOf(Event $meeting, User $editor): array
+    private function closeoutOf(Event $meeting, User $editor, array $counts): array
     {
         $signoff = MeetingSignoff::where('event_id', $meeting->id)->where('editor_id', $editor->id)->first();
-        $row = $this->boardOf($meeting, $this->ownScope($editor))['editors'][0];
 
         return [
             'state' => $meeting->closeout_state,
             'started_at' => $meeting->closeout_started_at?->toISOString(),
             'signoff' => $signoff?->state,
-            'undecided' => $row['counts']['undecided'],
-            'sync_pending' => $row['counts']['sync_queued'] + $row['counts']['syncing'],
+            'undecided' => $counts['undecided'],
+            'sync_pending' => $counts['sync_queued'] + $counts['syncing'],
         ];
     }
 

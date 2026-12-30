@@ -6,368 +6,67 @@ use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\Backup;
-use App\Models\BackupDrive;
 use App\Models\CameraSession;
 use App\Models\Event;
 use App\Models\Group;
 use App\Models\Issue;
 use App\Models\Media;
 use App\Models\User;
+use App\Services\OversightService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    private function resolveEventId(Request $request): ?int
-    {
-        $eventId = $request->get('event_id');
-        if ($eventId) {
-            return (int) $eventId;
-        }
-
-        $active = Event::where('status', 'active')->orderByDesc('start_date')->first();
-        return $active?->id;
-    }
-    public function admin(Request $request): JsonResponse
+    /**
+     * An editor's own day (the Home page, 08 section 3: *My day*), counted exactly as the board
+     * counts it: their numbers, their card, what to act on, the close-out as it stands for them and
+     * the open issues on their clips, for the meeting in progress; `meeting` is null without one.
+     * Until 30 December 2026 the editor's Home read the `editor` route, which counted the day's
+     * clips as "indexed", asked a card of every copy (one that has none failed the whole answer)
+     * and was offered to the agent's board in words it could not use.
+     */
+    public function myDay(Request $request): JsonResponse
     {
         $user = auth('api')->user();
+        $meeting = Event::where('status', 'active')->orderByDesc('start_date')->first();
 
-        if (!$user->hasOperationalAccess()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
+        if (! $meeting) {
+            return response()->json(['meeting' => null, 'counts' => null, 'card' => null, 'alerts' => [], 'closeout' => null, 'issues' => [], 'generated_at' => now()->toIso8601String()]);
         }
 
-        $eventId = $request->get('event_id');
+        $board = app(OversightService::class)->mine($user, $meeting);
 
-        // Calculate camera health metrics
-        $totalCameras = \App\Models\Camera::when($eventId, fn($q) => $q->where('event_id', $eventId))->count();
-        $camerasWithIssues = Issue::whereIn('status', ['open', 'acknowledged'])
-            ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-            ->whereHas('media')
+        // The issues still open on their clips of this meeting, the newest first
+        $issues = Issue::query()
+            ->whereHas('media', fn ($q) => $q->where('editor_id', $user->id)->where('event_id', $meeting->id))
+            ->whereIn('status', ['open', 'acknowledged', 'in_progress'])
+            ->with('media:id,media_id,filename,original_filename')
+            ->orderByDesc('created_at')
+            ->limit(20)
             ->get()
-            ->pluck('media.camera_number')
-            ->unique()
-            ->count();
-        $camerasHealthy = max(0, $totalCameras - $camerasWithIssues);
-        
-        // Count early removals today
-        $earlyRemovalsToday = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->where('status', 'early_removal')
-            ->whereDate('ended_at', today())->count();
-        
-        // Calculate backup coverage
-        $totalMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))->count();
-        $backedUp = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereHas('backups', fn($q) => $q->where('is_verified', true))
-            ->count();
-        $backupCoverage = $totalMedia > 0 ? round(($backedUp / $totalMedia) * 100) : 0;
-        
-        return response()->json([
-            'overview' => [
-                'total_media' => $totalMedia,
-                'media_today' => Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDate('created_at', today())->count(),
-                'open_issues' => Issue::whereIn('status', ['open', 'acknowledged', 'in_progress'])
-                    ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-                    ->count(),
-                'critical_issues' => Issue::where('severity', 'critical')
-                    ->whereIn('status', ['open', 'acknowledged'])
-                    ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-                    ->count(),
-                'pending_backups' => Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDoesntHave('backups', fn($q) => $q->where('is_verified', true))
-                    ->count(),
-                'active_sessions' => CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('status', 'active')
-                    ->count(),
-                'online_agents' => Agent::where('status', 'active')
-                    ->where('last_seen_at', '>', now()->subMinutes(2))->count(),
-                'total_editors' => User::whereHas('roles', fn($q) => $q->where('name', 'editor'))->count(),
-                'cameras_healthy' => $camerasHealthy,
-                'cameras_attention' => $camerasWithIssues,
-                'early_removals_today' => $earlyRemovalsToday,
-                'backup_coverage' => $backupCoverage,
-            ],
-            'events' => Event::where('status', 'active')
-                ->withCount('media')
-                ->get()
-                ->map(fn($e) => [
-                    'id' => $e->id,
-                    'name' => $e->name,
-                    'media_count' => $e->media_count,
-                ]),
-            'groups_health' => Group::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                ->withCount([
-                'issues as open_issues' => fn($q) => $q->whereIn('status', ['open', 'acknowledged']),
-            ])->orderByDesc('open_issues')->limit(10)->get()
-                ->map(fn($g) => [
-                    'id' => $g->id,
-                    'code' => $g->group_code,
-                    'name' => $g->name,
-                    'open_issues' => $g->open_issues,
-                ]),
-            'recent_issues' => Issue::with(['media', 'reporter'])
-                ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-                ->whereIn('status', ['open', 'acknowledged'])
-                ->orderByDesc('created_at')
-                ->limit(10)
-                ->get()
-                ->map(fn($i) => [
-                    'id' => $i->issue_id,
-                    'type' => $i->type,
-                    'severity' => $i->severity,
-                    'reporter' => $i->reporter->name,
-                    'created_at' => $i->created_at,
-                ]),
-        ]);
-    }
-
-    public function groupLeader(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->isGroupLeader() && !$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $groupIds = $user->isAdmin() 
-            ? Group::pluck('id') 
-            : $user->ledGroups()->pluck('id');
-
-        $groups = Group::whereIn('id', $groupIds)
-            ->with(['members'])
-            ->withCount([
-                'issues as open_issues' => fn($q) => $q->whereIn('status', ['open', 'acknowledged']),
-                'issues as resolved_today' => fn($q) => $q->where('status', 'resolved')
-                    ->whereDate('resolved_at', today()),
-            ])
-            ->get();
-
-        $memberIds = $groups->flatMap(fn($g) => $g->members->pluck('id'));
-
-        $eventId = $this->resolveEventId($request);
-        $groupMediaQuery = Media::whereIn('group_id', $groupIds)
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId));
-
-        $groupTotalMedia = (clone $groupMediaQuery)->count();
-        $groupVerifiedMedia = (clone $groupMediaQuery)
-            ->whereHas('backups', fn($q) => $q->where('is_verified', true))
-            ->count();
-        $backupPercentage = $groupTotalMedia > 0
-            ? round(($groupVerifiedMedia / $groupTotalMedia) * 100)
-            : 0;
-
-        $activeSessions = CameraSession::where('status', 'active')
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $memberIds)
-            ->count();
+            ->map(fn (Issue $issue) => [
+                'id' => $issue->id,
+                'issue_id' => $issue->issue_id,
+                'type' => $issue->type,
+                'severity' => $issue->severity,
+                'status' => $issue->status,
+                'file' => $issue->media?->filename ?: $issue->media?->original_filename,
+                'created_at' => $issue->created_at->toIso8601String(),
+            ])->values();
 
         return response()->json([
-            'groups' => $groups->map(fn($g) => [
-                'id' => $g->id,
-                'code' => $g->group_code,
-                'name' => $g->name,
-                'member_count' => $g->members->count(),
-                'online_count' => Agent::whereIn('user_id', $g->members->pluck('id'))
-                    ->where('status', 'active')
-                    ->where('last_seen_at', '>', now()->subMinutes(2))
-                    ->count(),
-                'open_issues' => $g->open_issues,
-                'resolved_today' => $g->resolved_today,
-            ]),
-            'team_stats' => [
-                'total_members' => $memberIds->unique()->count(),
-                'online_members' => Agent::whereIn('user_id', $memberIds)
-                    ->where('status', 'active')
-                    ->where('last_seen_at', '>', now()->subMinutes(2))
-                    ->count(),
-                'active_sessions' => $activeSessions,
-                'media_today' => Media::whereIn('editor_id', $memberIds)
-                    ->whereDate('created_at', today())
-                    ->count(),
-                'backup_percentage' => $backupPercentage,
-            ],
-            'recent_issues' => Issue::whereIn('group_id', $groupIds)
-                ->with(['media', 'reporter'])
-                ->whereIn('status', ['open', 'acknowledged'])
-                ->orderByDesc('created_at')
-                ->limit(10)
-                ->get()
-                ->map(fn($i) => [
-                    'id' => $i->issue_id,
-                    'type' => $i->type,
-                    'severity' => $i->severity,
-                    'reporter' => $i->reporter?->name,
-                    'created_at' => $i->created_at,
-                ]),
-        ]);
-    }
-
-    public function qa(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->isQA() && !$user->isQALead() && !$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $severityDistribution = Issue::whereIn('status', ['open', 'acknowledged', 'in_progress'])
-            ->selectRaw('severity, count(*) as count')
-            ->groupBy('severity')
-            ->pluck('count', 'severity');
-
-        $problemCameras = Issue::whereIn('status', ['open', 'acknowledged', 'in_progress', 'escalated'])
-            ->whereHas('media')
-            ->with('media:id,camera_number')
-            ->get()
-            ->groupBy(fn($i) => $i->media?->camera_number)
-            ->filter(fn($items, $cameraNumber) => !empty($cameraNumber) && $items->count() >= 2)
-            ->map(fn($items, $cameraNumber) => [
-                'camera_number' => $cameraNumber,
-                'issue_count' => $items->count(),
-            ])
-            ->sortByDesc('issue_count')
-            ->values()
-            ->take(10);
-
-        return response()->json([
-            'issue_summary' => [
-                'open' => Issue::where('status', 'open')->count(),
-                'acknowledged' => Issue::where('status', 'acknowledged')->count(),
-                'in_progress' => Issue::where('status', 'in_progress')->count(),
-                'escalated' => Issue::where('status', 'escalated')->count(),
-                'resolved_today' => Issue::where('status', 'resolved')
-                    ->whereDate('resolved_at', today())->count(),
-            ],
-            'by_type' => Issue::whereIn('status', ['open', 'acknowledged', 'in_progress'])
-                ->selectRaw('type, count(*) as count')
-                ->groupBy('type')
-                ->pluck('count', 'type'),
-            'by_severity' => Issue::whereIn('status', ['open', 'acknowledged', 'in_progress'])
-                ->selectRaw('severity, count(*) as count')
-                ->groupBy('severity')
-                ->pluck('count', 'severity'),
-            'severity_distribution' => [
-                'critical' => (int) ($severityDistribution['critical'] ?? 0),
-                'high' => (int) ($severityDistribution['high'] ?? 0),
-                'medium' => (int) ($severityDistribution['medium'] ?? 0),
-                'low' => (int) ($severityDistribution['low'] ?? 0),
-            ],
-            'critical_issues' => Issue::where('severity', 'critical')
-                ->whereIn('status', ['open', 'acknowledged', 'escalated'])
-                ->with(['media', 'reporter', 'group'])
-                ->orderByDesc('created_at')
-                ->limit(20)
-                ->get(),
-            'problem_cameras' => $problemCameras,
-        ]);
-    }
-
-    public function backup(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->isBackupTeam() && !$user->isBackupLead() && !$user->isAdmin()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $eventId = $this->resolveEventId($request);
-
-        $totalMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))->count();
-        $backedUp = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereHas('backups')
-            ->count();
-        $verified = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereHas('backups', fn($q) => $q->where('is_verified', true))
-            ->count();
-
-        $verificationFailures = Backup::when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-            ->where('is_verified', false)
-            ->whereNotNull('checksum')
-            ->count();
-
-        $diskStatus = BackupDrive::query()
-            ->orderBy('status')
-            ->orderBy('name')
-            ->get()
-            ->map(fn($d) => [
-                'id' => $d->id,
-                'label' => $d->display_label,
-                'status' => $d->status,
-            ]);
-
-        return response()->json([
-            'coverage' => [
-                'total_media' => $totalMedia,
-                'backed_up' => $backedUp,
-                'verified' => $verified,
-                'pending' => $totalMedia - $backedUp,
-                'unverified' => $backedUp - $verified,
-                'coverage_percentage' => $totalMedia > 0 ? round(($verified / $totalMedia) * 100, 2) : 0,
-                'disks_in_use' => BackupDrive::where('status', 'active')->count(),
-                'verification_failures' => $verificationFailures,
-            ],
-            'pending_by_editor' => Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                ->whereDoesntHave('backups', fn($q) => $q->where('is_verified', true))
-                ->selectRaw('editor_id, count(*) as pending')
-                ->groupBy('editor_id')
-                ->with('editor:id,name')
-                ->orderByDesc('pending')
-                ->limit(20)
-                ->get()
-                ->map(fn($row) => [
-                    'id' => $row->editor_id,
-                    'name' => $row->editor?->name,
-                    'pending' => (int) $row->pending,
-                ]),
-            'disk_status' => $diskStatus,
-            'recent_backups' => Backup::with(['media', 'backedUpBy'])
-                ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-                ->where('is_verified', true)
-                ->orderByDesc('verified_at')
-                ->limit(20)
-                ->get(),
-        ]);
-    }
-
-    public function editor(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->isEditor() && !$user->hasOperationalAccess()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        return response()->json([
-            'today' => [
-                'files_indexed' => Media::where('editor_id', $user->id)
-                    ->whereDate('created_at', today())->count(),
-                'issues_reported' => Issue::where('reported_by', $user->id)
-                    ->whereDate('created_at', today())->count(),
-                'backups_verified' => Backup::where('backed_up_by', $user->id)
-                    ->where('is_verified', true)
-                    ->whereDate('verified_at', today())->count(),
-            ],
-            'active_sessions' => CameraSession::where('editor_id', $user->id)
-                ->where('status', 'active')
-                ->with('sdCard')
-                ->get()
-                ->map(fn($s) => [
-                    'session_id' => $s->session_id,
-                    'camera_number' => $s->camera_number,
-                    'sd_label' => $s->sdCard->sd_label,
-                    'files_detected' => $s->files_detected,
-                    'files_copied' => $s->files_copied,
-                    'copy_progress' => $s->copy_progress,
-                ]),
-            'my_issues' => Issue::where('reported_by', $user->id)
-                ->whereIn('status', ['open', 'acknowledged'])
-                ->with('media')
-                ->orderByDesc('created_at')
-                ->limit(10)
-                ->get(),
-            'pending_backups' => Media::where('editor_id', $user->id)
-                ->whereDoesntHave('backups', fn($q) => $q->where('is_verified', true))
-                ->count(),
+            'meeting' => ['id' => $meeting->id, 'code' => $meeting->code, 'name' => $meeting->name, 'start_date' => $meeting->start_date?->toDateString()],
+            'updated_at' => $board['updated_at'],
+            'counts' => $board['counts'],
+            'card' => $board['card'],
+            'alerts' => $board['alerts'],
+            'presence' => $board['presence'],
+            'last_seen_at' => $board['last_seen_at'],
+            'disk' => $board['disk'],
+            'closeout' => $board['closeout'],
+            'issues' => $issues,
+            'generated_at' => now()->toIso8601String(),
         ]);
     }
 
@@ -608,215 +307,6 @@ class DashboardController extends Controller
             return $current > 0 ? 100 : 0;
         }
         return round((($current - $previous) / $previous) * 100, 1);
-    }
-
-    /**
-     * Get workflow progress analytics (copy/rename progress)
-     * Accessible by admin and group leaders
-     */
-    public function workflowProgress(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $eventId = $request->get('event_id');
-
-        // Determine which groups/editors to include
-        if ($user->hasOperationalAccess()) {
-            $groupIds = Group::pluck('id')->toArray();
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
-
-        // Overall session/copy stats from CameraSessions
-        $totalFilesDetected = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->sum('files_detected');
-        $totalFilesCopied = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->sum('files_copied');
-        $totalFilesPending = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->sum('files_pending');
-
-        // Media stats (renamed = synced status means file was copied & renamed properly)
-        $totalMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->count();
-        $renamedMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->whereIn('status', ['synced', 'backed_up', 'verified'])
-            ->count();
-        $totalSizeBytes = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->sum('size_bytes');
-
-        // Active sessions
-        $activeSessions = CameraSession::where('status', 'active')
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->count();
-
-        $overallStats = [
-            'files_detected' => $totalFilesDetected,
-            'files_copied' => $totalFilesCopied,
-            'files_pending' => $totalFilesPending,
-            'copy_percentage' => $totalFilesDetected > 0 ? round(($totalFilesCopied / $totalFilesDetected) * 100, 1) : 0,
-            'total_media' => $totalMedia,
-            'renamed_media' => $renamedMedia,
-            'rename_percentage' => $totalMedia > 0 ? round(($renamedMedia / $totalMedia) * 100, 1) : 100,
-            'total_size_bytes' => $totalSizeBytes,
-            'total_size_formatted' => $this->formatBytes($totalSizeBytes),
-            'active_sessions' => $activeSessions,
-        ];
-
-        // Group-level stats
-        $groupStats = Group::whereIn('id', $groupIds)
-            ->with(['members'])
-            ->get()
-            ->map(function ($group) use ($eventId) {
-                $memberIds = $group->members->pluck('id')->toArray();
-
-                $filesDetected = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->sum('files_detected');
-                $filesCopied = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->sum('files_copied');
-                $filesPending = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->sum('files_pending');
-
-                $totalMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->count();
-                $renamedMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->whereIn('status', ['synced', 'backed_up', 'verified'])
-                    ->count();
-                $totalSize = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->sum('size_bytes');
-
-                $activeSessions = CameraSession::where('status', 'active')
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereIn('editor_id', $memberIds)
-                    ->count();
-
-                return [
-                    'id' => $group->id,
-                    'group_code' => $group->group_code,
-                    'name' => $group->name,
-                    'member_count' => count($memberIds),
-                    'files_detected' => $filesDetected,
-                    'files_copied' => $filesCopied,
-                    'files_pending' => $filesPending,
-                    'copy_percentage' => $filesDetected > 0 ? round(($filesCopied / $filesDetected) * 100, 1) : 0,
-                    'total_media' => $totalMedia,
-                    'renamed_media' => $renamedMedia,
-                    'rename_percentage' => $totalMedia > 0 ? round(($renamedMedia / $totalMedia) * 100, 1) : 100,
-                    'total_size_bytes' => $totalSize,
-                    'total_size_formatted' => $this->formatBytes($totalSize),
-                    'active_sessions' => $activeSessions,
-                ];
-            })
-            ->filter(fn($g) => $g['files_detected'] > 0 || $g['total_media'] > 0)
-            ->sortByDesc('total_media')
-            ->values();
-
-        // Editor-level stats
-        $editorStats = User::whereIn('id', $editorIds)
-            ->with('groups')
-            ->get()
-            ->map(function ($editor) use ($eventId) {
-                $filesDetected = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->sum('files_detected');
-                $filesCopied = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->sum('files_copied');
-                $filesPending = CameraSession::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->sum('files_pending');
-
-                $totalMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->count();
-                $renamedMedia = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->whereIn('status', ['synced', 'backed_up', 'verified'])
-                    ->count();
-                $totalSize = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->sum('size_bytes');
-
-                $activeSessions = CameraSession::where('status', 'active')
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('editor_id', $editor->id)
-                    ->count();
-
-                // Online status
-                $isOnline = $editor->is_online && 
-                    $editor->last_seen_at && 
-                    $editor->last_seen_at->gte(now()->subMinutes(5));
-
-                return [
-                    'id' => $editor->id,
-                    'name' => $editor->name,
-                    'email' => $editor->email,
-                    'is_online' => $isOnline,
-                    'groups' => $editor->groups->map(fn($g) => [
-                        'id' => $g->id,
-                        'group_code' => $g->group_code,
-                    ]),
-                    'files_detected' => $filesDetected,
-                    'files_copied' => $filesCopied,
-                    'files_pending' => $filesPending,
-                    'copy_percentage' => $filesDetected > 0 ? round(($filesCopied / $filesDetected) * 100, 1) : 0,
-                    'total_media' => $totalMedia,
-                    'renamed_media' => $renamedMedia,
-                    'rename_percentage' => $totalMedia > 0 ? round(($renamedMedia / $totalMedia) * 100, 1) : 100,
-                    'total_size_bytes' => $totalSize,
-                    'total_size_formatted' => $this->formatBytes($totalSize),
-                    'active_sessions' => $activeSessions,
-                ];
-            })
-            ->filter(fn($e) => $e['files_detected'] > 0 || $e['total_media'] > 0)
-            ->sortByDesc('total_media')
-            ->values();
-
-        // Active sessions detail
-        $activeSessionsList = CameraSession::where('status', 'active')
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->whereIn('editor_id', $editorIds)
-            ->with(['editor', 'sdCard', 'event'])
-            ->orderByDesc('started_at')
-            ->limit(20)
-            ->get()
-            ->map(fn($s) => [
-                'session_id' => $s->session_id,
-                'editor' => $s->editor->name,
-                'sd_label' => $s->sdCard?->sd_label,
-                'camera_number' => $s->camera_number,
-                'files_detected' => $s->files_detected,
-                'files_copied' => $s->files_copied,
-                'files_pending' => $s->files_pending,
-                'copy_progress' => $s->copy_progress,
-                'started_at' => $s->started_at,
-            ]);
-
-        return response()->json([
-            'overall' => $overallStats,
-            'by_group' => $groupStats,
-            'by_editor' => $editorStats,
-            'active_sessions' => $activeSessionsList,
-            'generated_at' => now()->toIso8601String(),
-        ]);
     }
 
     /**
@@ -1461,119 +951,6 @@ class DashboardController extends Controller
     }
 
     /**
-     * Live Operations - Real-time SD sessions and camera activity
-     * Per blueprint: The real-time nerve center
-     */
-    public function liveOperations(Request $request): JsonResponse
-    {
-        $user = auth('api')->user();
-
-        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $eventId = $this->resolveEventId($request);
-        if (!$eventId) {
-            return response()->json([
-                'error' => 'No active event. Activate an event before viewing live operations.',
-                'code' => 'NO_ACTIVE_EVENT',
-            ], 409);
-        }
-
-        // Scope based on role
-        $groupIds = null;
-        if ($user->isGroupLeader() && !$user->hasOperationalAccess()) {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-        }
-
-        // Active SD sessions
-        $activeSessions = CameraSession::with(['editor', 'event', 'sdCard'])
-            ->where('event_id', $eventId)
-            ->where('status', 'active')
-            ->when($groupIds, function ($q) use ($groupIds) {
-                $q->whereHas('editor', fn($eq) => $eq->whereHas('groups', fn($gq) => $gq->whereIn('groups.id', $groupIds)));
-            })
-            ->orderByDesc('started_at')
-            ->get()
-            ->map(fn($s) => [
-                'id' => $s->id,
-                'camera_number' => $s->camera_number,
-                'sd_label' => $s->sdCard?->sd_label,
-                'event_name' => $s->event?->name ?? 'Unknown',
-                'editor_name' => $s->editor?->name ?? 'Unknown',
-                'group_code' => $s->editor?->groups->first()?->group_code ?? '',
-                'files_total' => $s->files_detected ?? 0,
-                'files_copied' => $s->files_copied ?? 0,
-                'files_pending' => max(0, ($s->files_detected ?? 0) - ($s->files_copied ?? 0)),
-                'status' => $s->status,
-                'started_at' => $s->started_at?->toIso8601String(),
-            ]);
-
-        // Early removals today
-        $earlyRemovals = CameraSession::with(['editor', 'sdCard'])
-            ->where('event_id', $eventId)
-            ->where('status', 'early_removed')
-            ->whereDate('ended_at', today())
-            ->when($groupIds, function ($q) use ($groupIds) {
-                $q->whereHas('editor', fn($eq) => $eq->whereHas('groups', fn($gq) => $gq->whereIn('groups.id', $groupIds)));
-            })
-            ->orderByDesc('ended_at')
-            ->get()
-            ->map(fn($s) => [
-                'id' => $s->id,
-                'camera_number' => $s->camera_number,
-                'sd_label' => $s->sdCard?->sd_label,
-                'files_pending' => max(0, ($s->files_detected ?? 0) - ($s->files_copied ?? 0)),
-                'editor_name' => $s->editor?->name ?? 'Unknown',
-                'removed_at' => $s->ended_at?->toIso8601String(),
-            ]);
-
-        // Camera health overview
-        $cameras = \App\Models\Camera::where('event_id', $eventId)
-            ->withCount([
-                // Camera issues are tracked via media issues; approximate by counting issues for this camera_number in this event.
-            ])
-            ->get()
-            ->map(function ($c) use ($eventId) {
-                $openIssues = Issue::whereIn('status', ['open', 'acknowledged'])
-                    ->whereHas('media', function ($mq) use ($eventId, $c) {
-                        $mq->where('event_id', $eventId)->where('camera_number', $c->camera_number);
-                    })
-                    ->count();
-
-                $healthScore = $openIssues > 5 ? 30 : ($openIssues > 2 ? 60 : ($openIssues > 0 ? 80 : 95));
-
-                return [
-                    'camera_number' => $c->camera_number,
-                    'health_score' => $healthScore,
-                    'open_issues' => $openIssues,
-                ];
-            })
-            ->sortBy('health_score')
-            ->values();
-
-        // Stats
-        $totalCameras = $cameras->count();
-        $camerasHealthy = $cameras->where('health_score', '>=', 80)->count();
-        $camerasAttention = $cameras->where('health_score', '<', 60)->count();
-
-        return response()->json([
-            'activeSessions' => $activeSessions,
-            'earlyRemovals' => $earlyRemovals,
-            'cameraHealth' => $cameras->take(20),
-            'stats' => [
-                'totalActiveSessions' => $activeSessions->count(),
-                'editorsOnline' => Agent::where('status', 'active')
-                    ->where('last_seen_at', '>', now()->subMinutes(2))->count(),
-                'camerasHealthy' => $camerasHealthy,
-                'camerasAttention' => $camerasAttention,
-                'earlyRemovalsToday' => $earlyRemovals->count(),
-            ],
-            'generated_at' => now()->toIso8601String(),
-        ]);
-    }
-
-    /**
      * Format minutes to human readable
      */
     private function formatMinutes($minutes): string
@@ -1586,18 +963,4 @@ class DashboardController extends Controller
         return $mins > 0 ? "{$hours}h {$mins}m" : "{$hours}h";
     }
 
-    /**
-     * Format bytes to human readable format
-     */
-    private function formatBytes($bytes): string
-    {
-        if ($bytes === null || $bytes == 0) return '0 B';
-        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $i = 0;
-        while ($bytes >= 1024 && $i < count($units) - 1) {
-            $bytes /= 1024;
-            $i++;
-        }
-        return round($bytes, 2) . ' ' . $units[$i];
-    }
 }

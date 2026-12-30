@@ -26,7 +26,7 @@ and you do not see the person's details beyond what the review needs.
 
 | Group | Page | What it is for |
 |---|---|---|
-| Home | **Home**, **Notifications**, **Profile** | The day, what the server told you, your account |
+| Home | **Home**, **Notifications**, **Profile** | The review queue (Home is the Quality control page for you), what the server told you, your account |
 | Review | **Quality control** | The counts of the meeting's media: total, valid, properly named, warnings, minor issues, errors — by editor, by group, and the common issues |
 | | **Issues** | Every issue reported: open, acknowledged, in progress, resolved |
 | | **Search and playback** | Find a clip, watch it, report it, flag it |

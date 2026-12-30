@@ -10,7 +10,8 @@ import { noteUnreachable, resetConnection } from '../services/connection';
 import { signedInAs } from '../test/auth';
 
 // Where an address leads is what is tested here, not the screens themselves
-vi.mock('../pages/Dashboard', () => ({ default: () => <h1>Home</h1> }));
+vi.mock('../pages/myday/MyDay', () => ({ default: () => <h1>My day</h1> }));
+vi.mock('../pages/QualityControl', () => ({ default: () => <h1>Quality control</h1> }));
 vi.mock('../pages/AuditLogs', () => ({ default: () => <h1>Audit</h1> }));
 vi.mock('../pages/backup/Backup', () => ({ default: () => <h1>Backup</h1> }));
 
@@ -50,7 +51,7 @@ describe('where an address leads', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }));
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My day' })).toBeInTheDocument();
     expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -105,17 +106,17 @@ describe('where an address leads', () => {
     open('/');
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading…');
-    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'My day' })).not.toBeInTheDocument();
 
     await act(async () => {
       answer();
     });
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My day' })).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on the home they had, Broadcast on the library, the backup team on their dashboard', async () => {
+  it('home is the role\'s own screen: an administrator lands on Oversight, an editor on their day, QA on the review queue, Broadcast on the library, the backup team on their dashboard', async () => {
     signedInAs(mary(['admin']), { answered: (url) => (url === '/events/active' ? answer(200, { event: { id: 7, name: 'Nairobi 2027', code: 'NAIROBI-2027' } }) : answer(200, {})) });
 
     open('/');
@@ -129,7 +130,17 @@ describe('where an address leads', () => {
 
     open('/');
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My day' })).toBeInTheDocument();
+
+    // QA lives in the review queue
+    for (const role of ['qa', 'qa-lead']) {
+      cleanup();
+      signedInAs(mary([role]));
+
+      open('/');
+
+      expect(await screen.findByRole('heading', { name: 'Quality control' })).toBeInTheDocument();
+    }
 
     // A person of Broadcast lives in the library, and it is where Home takes them
     cleanup();
@@ -163,7 +174,7 @@ describe('where an address leads', () => {
 
     open('/');
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Quality control' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     expect(screen.getByText('Gate 1 is being updated.')).toBeInTheDocument();
     expect(localStorage.getItem('token')).toBe('stored');

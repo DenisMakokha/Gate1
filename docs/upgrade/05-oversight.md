@@ -167,6 +167,8 @@ One list, most severe first, each row with a button:
 
 The editor sees the same counts for themselves in the agent's home screen: **Loaded 30 · Renamed 21 · Undecided 9 · On NAS 18**. People fix what they can see.
 
+**3.6 as implemented.** The agent reads `GET /agent/oversight/me` (4.4). Since 30 December 2026 the dashboard's Home page shows an editor the same row (*My day*, 08, section 11): the four numbers, what asks for them in words, their card, their computer, the issues open on their clips and the close-out, from `GET /dashboard/my-day`, which is the same `OversightService::mine` (03, *An editor's own day*).
+
 ### 3.7 Export
 
 **Export CSV** on each board produces exactly the rows and columns on screen, plus the meeting code and the export time. Used for the daily meeting review.

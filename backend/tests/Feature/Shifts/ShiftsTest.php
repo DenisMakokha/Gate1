@@ -162,13 +162,14 @@ class ShiftsTest extends ApiTestCase
     {
         $this->actingAsRole('admin');
         $today = $this->postJson('/api/shifts', $this->shift(['shift_date' => today()->toDateString()]))->assertCreated()->json('shift.id');
+        $tomorrow = $this->postJson('/api/shifts', $this->shift(['shift_date' => today()->addDay()->toDateString()]))->assertCreated()->json('shift.id');
         $marys = $this->postJson('/api/shifts', $this->shift(['shift_date' => today()->toDateString(), 'user_id' => $this->mary->id, 'group_id' => $this->west->id]))->assertCreated()->json('shift.id');
 
         $this->actingAs($this->peter, 'api');
 
         $mine = $this->getJson('/api/shifts/my-shifts')->assertOk();
 
-        $this->assertSame([$today], $mine->json('shifts.*.id'));
+        $this->assertSame([$today, $tomorrow], $mine->json('shifts.*.id'));
         $this->assertSame($today, $mine->json('next_shift.id'));
         $this->postJson("/api/shifts/{$marys}/check-in")->assertForbidden();
 
@@ -176,6 +177,9 @@ class ShiftsTest extends ApiTestCase
         $this->postJson("/api/shifts/{$today}/check-in")->assertStatus(400);
         $this->postJson("/api/shifts/{$today}/check-out")->assertOk()->assertJsonPath('shift.status', 'completed');
         $this->assertSame(1, AuditLog::where('action', 'shift.checked_out')->count());
+
+        // Once today's is left, the next one is tomorrow's: a shift already left is not next
+        $this->assertSame($tomorrow, $this->getJson('/api/shifts/my-shifts')->json('next_shift.id'));
 
         // The coordinator may mark a person arrived or left
         $this->actingAsRole('team-lead');

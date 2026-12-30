@@ -114,7 +114,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::get('/{id}/stats', [EventController::class, 'stats']);
     });
 
-    Route::get('/dashboard/editor', [DashboardController::class, 'editor']);
+    // An editor's own day (the Home page): everyone reads their own
+    Route::get('/dashboard/my-day', [DashboardController::class, 'myDay']);
     Route::get('/media/{mediaId}/status', [MediaController::class, 'status']);
     Route::post('/users/heartbeat', [UserController::class, 'heartbeat']);
     Route::post('/users/offline', [UserController::class, 'setOffline']);
@@ -503,16 +504,11 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Dashboard routes
-    Route::prefix('dashboard')->group(function () use ($operational, $leaders, $backupRoles) {
-        Route::middleware("role:{$operational}")->group(function () {
-            Route::get('/admin', [DashboardController::class, 'admin']);
-        });
-
-        Route::middleware('role:admin,group-leader')->group(function () {
-            Route::get('/group-leader', [DashboardController::class, 'groupLeader']);
-        });
-
+    // The routes behind the Analytics page and the Operations center. The role dashboards the old
+    // Home page read (`admin`, `group-leader`, `qa`, `backup`, `workflow-progress`) went with it on
+    // 30 December 2026: each page reads its own route now (Oversight, Backup, my-day, and the
+    // Quality control page's), and `live-operations` had been read by nobody since Oversight came.
+    Route::prefix('dashboard')->group(function () use ($leaders) {
         // The Analytics page: whoever looks after the meeting, the coordinator included
         Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/incidents', [DashboardController::class, 'incidents']);
@@ -520,24 +516,11 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::get('/predictive', [DashboardController::class, 'predictiveMetrics']);
         });
 
-        // The attention queue and the cards of the Operations center: whoever looks after the meeting, the coordinator included
+        // The attention queue, the cards and the productivity of the Operations center: whoever looks after the meeting, the coordinator included
         Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/sd-card-lifecycle', [DashboardController::class, 'sdCardLifecycle']);
             Route::get('/alerts', [DashboardController::class, 'alerts']);
-        });
-
-        Route::middleware('role:admin,qa,qa-lead')->group(function () {
-            Route::get('/qa', [DashboardController::class, 'qa']);
-        });
-
-        Route::middleware("role:{$backupRoles}")->group(function () {
-            Route::get('/backup', [DashboardController::class, 'backup']);
-        });
-
-        Route::middleware("role:{$leaders}")->group(function () {
-            Route::get('/workflow-progress', [DashboardController::class, 'workflowProgress']);
             Route::get('/time-analytics', [DashboardController::class, 'timeAnalytics']);
-            Route::get('/live-operations', [DashboardController::class, 'liveOperations']);
         });
     });
 

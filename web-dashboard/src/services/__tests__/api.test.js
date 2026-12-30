@@ -69,7 +69,7 @@ describe('the dashboard keeping its sign-in', () => {
     const listener = vi.fn();
     const stop = onSignedOut(listener);
 
-    await expect(api.get('/dashboard/editor')).rejects.toMatchObject({ message: 'Unauthenticated.' });
+    await expect(api.get('/dashboard/my-day')).rejects.toMatchObject({ message: 'Unauthenticated.' });
 
     expect(listener).toHaveBeenCalledWith('token_unusable');
     expect(readSession(localStorage)).toBeNull();
@@ -83,7 +83,7 @@ describe('the dashboard keeping its sign-in', () => {
     const listener = vi.fn();
     const stop = onSignedOut(listener);
 
-    await expect(api.get('/dashboard/editor')).rejects.toMatchObject({ message: 'Unauthenticated.' });
+    await expect(api.get('/dashboard/my-day')).rejects.toMatchObject({ message: 'Unauthenticated.' });
 
     expect(listener).not.toHaveBeenCalled();
     expect(readSession(localStorage).token).toBe('old');

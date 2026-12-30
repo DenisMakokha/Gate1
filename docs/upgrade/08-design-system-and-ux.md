@@ -710,6 +710,30 @@ A screen is not finished until all of these exist for it.
   called quiet or standing still, not overstaffed. Help gains an answer on
   where to see how the day is going.
 
+  *My day* (an editor's Home, section 3): the meeting in progress, and the
+  person's own row of the board as the agent's Today shows it. *Your
+  numbers*: Loaded, Named, Still to name, On server, with a bar of how many
+  brought in are named or set aside. *What asks for you*: the row's alerts,
+  the most serious first, each in words with what to do about it (a card in
+  the computer too long, clips waiting for the server, a clip that could not
+  be copied, the app away with clips to name, a disk not locked, nearly full,
+  or a hard disk); or *Nothing asks for you now*. Beside them: *Your card*
+  and when it may be cleared; *Your shift*, with *I have arrived* and
+  *I have left* (the first page to offer them); *Your computer*, when the app
+  was last heard from and its disk. Below: *Issues on your clips* that are
+  open, and *The close-out* as it stands for the person, with what a sign-off
+  stands for. Without a meeting in progress the page says so. It reads itself
+  again every half minute while on screen and says when its numbers were
+  true; nothing on it compares one person with another, and its one button
+  sits on the left of the footer because the kit's toasts land at the bottom
+  right. The page it replaces was the old Home page's role dashboard, which
+  counted the day's clips as *indexed*, asked a card of every copy, showed
+  the meeting's workflow and a queue of the whole meeting's alerts to the
+  person they were not for; a QA reviewer's Home was its issue workbench, and
+  QA now lands on the Quality control page. With the page came the route
+  `GET /dashboard/my-day`, the board's own row counted once, and the old
+  role dashboards' routes are gone. Help gains two answers.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

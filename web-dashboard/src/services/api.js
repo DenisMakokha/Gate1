@@ -129,12 +129,8 @@ export const authService = {
 };
 
 export const dashboardService = {
-  getAdmin: (eventId) => api.get('/dashboard/admin', { params: { event_id: eventId } }),
-  getGroupLeader: () => api.get('/dashboard/group-leader'),
-  getQA: () => api.get('/dashboard/qa'),
-  getBackup: () => api.get('/dashboard/backup'),
-  getEditor: () => api.get('/dashboard/editor'),
-  getWorkflowProgress: (eventId) => api.get('/dashboard/workflow-progress', { params: { event_id: eventId } }),
+  // An editor's own day, for the Home page (everyone reads their own)
+  getMyDay: () => api.get('/dashboard/my-day'),
   getTimeAnalytics: (eventId) => api.get('/dashboard/time-analytics', { params: { event_id: eventId } }),
   getIncidents: (eventId, days) => api.get('/dashboard/incidents', { params: { event_id: eventId, days } }),
   getSdCardLifecycle: (eventId) => api.get('/dashboard/sd-card-lifecycle', { params: { event_id: eventId } }),

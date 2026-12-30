@@ -33,7 +33,7 @@ function PageAskingTheServer() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (user) void dashboardService.getEditor().catch(() => undefined);
+    if (user) void dashboardService.getMyDay().catch(() => undefined);
   }, [user]);
 
   return null;

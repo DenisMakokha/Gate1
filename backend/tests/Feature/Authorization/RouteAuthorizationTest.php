@@ -44,7 +44,7 @@ class RouteAuthorizationTest extends ApiTestCase
         'api/events/active',
         'api/events/{id}',
         'api/events/{id}/stats',
-        'api/dashboard/editor',
+        'api/dashboard/my-day',
         'api/notifications',
         'api/notifications/{id}/read',
         'api/notifications/read-all',
