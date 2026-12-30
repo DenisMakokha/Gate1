@@ -511,6 +511,10 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
 
         Route::middleware('role:admin,group-leader')->group(function () {
             Route::get('/group-leader', [DashboardController::class, 'groupLeader']);
+        });
+
+        // The Analytics page: whoever looks after the meeting, the coordinator included
+        Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/incidents', [DashboardController::class, 'incidents']);
             Route::get('/comparative', [DashboardController::class, 'comparativeAnalytics']);
             Route::get('/predictive', [DashboardController::class, 'predictiveMetrics']);

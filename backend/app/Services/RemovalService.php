@@ -449,7 +449,8 @@ class RemovalService
         $items = $request->items()->with(['media.editor', 'media.event'])->get();
         $ids = $items->map(fn (RemovalRequestItem $item) => (int) $item->media_id)->all();
         $onComputer = $this->copiesOnComputers($ids);
-        $copies = $ids === [] ? collect() : Backup::query()->whereIn('media_id', $ids)->get();
+        // By the disk and the copy, so that a request's disks always come in the same order
+        $copies = $ids === [] ? collect() : Backup::query()->whereIn('media_id', $ids)->orderBy('backup_drive_id')->orderBy('id')->get();
         $disks = BackupDrive::query()->whereIn('id', $copies->pluck('backup_drive_id')->unique()->all())->get()->keyBy('id');
         $perDisk = [];
 

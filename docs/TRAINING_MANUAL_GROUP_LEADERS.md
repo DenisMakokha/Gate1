@@ -145,6 +145,14 @@ issues of your editors), the meeting in numbers, and the lists to take away
 as files a spreadsheet opens: the issues of your groups, the cases of your
 groups, and how your editors did over the last seven days.
 
+### 3.10 Analytics
+
+**Analytics** shows your own groups over the last days: the clips brought in
+and the second copies made, day by day; your groups' clips and share on
+disks; your editors' clips, listed by name, so that you can see who has much
+on their plate; what went wrong among your editors; and how the day is
+going, with who is at their computer and what is on their plate.
+
 ---
 
 ## 4. What you must not do
@@ -185,6 +193,7 @@ groups, and how your editors did over the last seven days.
 | See what needs a person now in your groups | Operations center → *Attention* |
 | See what happened today in your groups | Activity |
 | See the day in numbers for your groups; take a list away as a file | Reports |
+| See the last seven days for your groups; who has much on their plate | Analytics |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

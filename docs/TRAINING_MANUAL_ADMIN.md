@@ -324,6 +324,20 @@ it: the clips, the issues, the healing cases, how the editors did over the
 last seven days, the second copy copy by copy, and the record. A coordinator
 and a group leader are offered fewer, by the same rule as their pages.
 
+### 4.9 Analytics
+
+**Analytics** shows the meeting over the last days in five parts. *By day*
+is the last seven days: the clips brought in and the second copies made,
+day by day, with today against yesterday. *Groups* is each group's clips and
+its share on disks. *Editors* is each editor's clips, listed by name: the
+numbers say who has much on their plate, so that work can be moved; they are
+not a ranking. *Incidents* is what went wrong over the last seven days:
+clips deleted on a computer, cards taken out early, naming issues.
+*Planning* is how the day is going: the work waiting, the pace, whether
+there are few or many hands, at this pace when the waiting work is done, and
+who is at their computer with what on their plate. The productivity of the
+day and the cards are in **Operations center**.
+
 ---
 
 ## 5. What you must not do
@@ -379,6 +393,7 @@ For what is the server's and not the operator's:
 | See what needs a person now; the cards of the meeting; how much is on disks | Operations center |
 | See what happened today, or on another day of the meeting | Activity |
 | See the day and the meeting in numbers; take a list away as a file | Reports |
+| See the last seven days, the groups, what went wrong, and how the day is going | Analytics |
 
 ---
 

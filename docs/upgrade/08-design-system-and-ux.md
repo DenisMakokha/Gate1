@@ -686,6 +686,29 @@ A screen is not finished until all of these exist for it.
   issues and the cases are whoever reads their pages'; the issues download
   is the meeting's; the files' columns are the columns there are. Help
   gains an answer on taking a list away.
+  *Analytics*: the meeting chosen above (the one in progress by default) and
+  five parts behind tabs. *By day*: the last seven days as two lists of bars,
+  the clips brought in and the second copies made, with today against
+  yesterday in numbers. *Groups*: each group's clips today, yesterday and
+  this week, its editors, and its share on disks as a bar; a group leader
+  sees their own groups. *Editors*: each editor's clips over the same days,
+  listed by name, with a line saying the numbers are there to see who has
+  much on their plate, not to rank people. *Incidents*: over the last seven
+  days, the clips deleted on a computer, the cards taken out early and the
+  naming issues, in numbers and in three lists. *Planning*: the work waiting,
+  the pace of the last four hours, how the day stands in a word and a
+  sentence (*Quiet*, *Standing still*, *Few hands*, *Evenly staffed*,
+  *Many hands*), at this pace when the waiting copies and the waiting disks
+  are done, who is at their computer, and what is on each editor's plate.
+  The page it replaces had six tabs, two of them the Operations center's
+  parts, and ranked people under *Leaderboard* and *Repeat offenders*,
+  against section 7; and the server refused the coordinator three of its
+  routes. With the page came the routes' fixes, each closed with tests: the
+  coordinator reads all three; nothing is ranked, the editors by name and
+  the groups by code; a day's second copies are those made that day; the
+  incidents are the meeting's and name nobody; a day without a pace is
+  called quiet or standing still, not overstaffed. Help gains an answer on
+  where to see how the day is going.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

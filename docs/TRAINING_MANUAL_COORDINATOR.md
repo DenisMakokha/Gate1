@@ -166,6 +166,17 @@ spreadsheet opens: the clips, the issues, the healing cases and how the
 editors did over the last seven days. The record and the second copy's file
 are not yours; they are on **Audit** and **Backup**.
 
+### 3.10 Analytics
+
+**Analytics** is yours since 30 December 2026. *By day* shows the last seven
+days, the clips brought in and the second copies made. *Groups* shows each
+group's clips and its share on disks. *Editors* shows each editor's clips,
+listed by name, so that you can see who has much on their plate and move
+work; it is not a ranking. *Incidents* shows what went wrong over the last
+seven days. *Planning* shows how the day is going: the work waiting, the
+pace, whether there are few or many hands, and who is at their computer with
+what on their plate.
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -230,6 +241,7 @@ and read back, and the editors concerned are given another disk.
 | See what needs a person now | Operations center → *Attention* |
 | See what happened today, or on another day of the meeting | Activity |
 | See the day and the meeting in numbers; take a list away as a file | Reports |
+| See the last seven days and how the day is going; who has much on their plate | Analytics |
 
 ---
 

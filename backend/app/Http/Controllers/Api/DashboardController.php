@@ -947,131 +947,84 @@ class DashboardController extends Controller
     }
 
     /**
-     * Incident Dashboard - Deletions, violations, policy breaches
+     * What went wrong over the last days (the Analytics page, Incidents): clips deleted on a
+     * computer, cards taken out early, naming issues. Since 30 December 2026 whoever looks after the
+     * meeting reads it, the deletions are the meeting's, and nobody is named a repeat offender.
      */
     public function incidents(Request $request): JsonResponse
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin() && !$user->isGroupLeader()) {
+        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $eventId = $request->get('event_id');
-        $days = $request->get('days', 7);
+        $days = min(max((int) $request->get('days', 7), 1), 90);
+        $since = now()->subDays($days);
+        $editorIds = $user->editorsSeen()->all();
+        // What is keyed by a clip is the meeting's by its clip
+        $ofClips = fn ($q) => $q->when($eventId, fn ($m) => $m->where('event_id', $eventId))->whereIn('editor_id', $editorIds);
 
-        // Determine scope
-        if ($user->isAdmin()) {
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
-
-        // File deletions (from audit log)
-        $deletions = AuditLog::where('action', 'like', '%delete%')
-            ->where('created_at', '>=', now()->subDays($days))
+        // Clips deleted on a computer: the record's rows, of the meeting's clips
+        $deletionsAsked = AuditLog::with('user:id,name')
+            ->where('action', 'media.deleted_locally')
+            ->where('created_at', '>=', $since)
             ->whereIn('user_id', $editorIds)
-            ->with('user')
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get()
-            ->map(fn($log) => [
+            ->when($eventId, fn ($q) => $q->where('target_type', 'Media')->whereIn('target_id', Media::where('event_id', $eventId)->select('id')));
+        $deletionsCount = (clone $deletionsAsked)->count();
+        $deletions = $deletionsAsked->orderByDesc('created_at')->limit(100)->get()
+            ->map(fn ($log) => [
                 'id' => $log->id,
                 'user' => $log->user?->name ?? 'Unknown',
-                'user_id' => $log->user_id,
-                'action' => $log->action,
-                'details' => $log->details,
+                'file' => basename((string) ($log->new_values['path'] ?? '')) ?: null,
                 'created_at' => $log->created_at->toIso8601String(),
-                'severity' => 'critical',
-            ]);
+            ])->values();
 
-        // Early SD removals
-        $earlyRemovals = CameraSession::where('removal_decision', 'early_confirmed')
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
+        // Cards taken out early
+        $earlyRemovalsAsked = CameraSession::with(['editor:id,name', 'sdCard:id,sd_label'])
+            ->where('removal_decision', 'early_confirmed')
+            ->when($eventId, fn ($q) => $q->where('event_id', $eventId))
             ->whereIn('editor_id', $editorIds)
-            ->where('ended_at', '>=', now()->subDays($days))
-            ->with(['editor', 'event'])
-            ->orderByDesc('ended_at')
-            ->limit(50)
-            ->get()
-            ->map(fn($s) => [
+            ->where('ended_at', '>=', $since);
+        $earlyRemovalsCount = (clone $earlyRemovalsAsked)->count();
+        $earlyRemovals = $earlyRemovalsAsked->orderByDesc('ended_at')->limit(100)->get()
+            ->map(fn ($s) => [
                 'id' => $s->id,
-                'session_id' => $s->session_id,
-                'user' => $s->editor->name,
-                'user_id' => $s->editor_id,
-                'event' => $s->event?->name,
+                'user' => $s->editor?->name,
+                'card' => $s->sdCard?->sd_label,
                 'camera' => $s->camera_number,
                 'files_pending' => $s->files_pending,
                 'created_at' => $s->ended_at->toIso8601String(),
-                'severity' => $s->files_pending > 10 ? 'critical' : 'warning',
-            ]);
+            ])->values();
 
-        // Filename issues
-        $filenameIssues = Issue::where('type', 'filename_error')
-            ->when($eventId, fn($q) => $q->whereHas('media', fn($m) => $m->where('event_id', $eventId)))
-            ->whereHas('reporter', fn($q) => $q->whereIn('id', $editorIds))
-            ->where('created_at', '>=', now()->subDays($days))
-            ->with(['reporter', 'media'])
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get()
-            ->map(fn($i) => [
+        // Naming issues on the editors' clips (whoever reported them)
+        $filenameIssuesAsked = Issue::with(['reporter:id,name', 'media:id,filename,original_filename'])
+            ->where('type', 'filename_error')
+            ->whereHas('media', $ofClips)
+            ->where('created_at', '>=', $since);
+        $filenameIssuesCount = (clone $filenameIssuesAsked)->count();
+        $filenameIssues = $filenameIssuesAsked->orderByDesc('created_at')->limit(100)->get()
+            ->map(fn ($i) => [
                 'id' => $i->id,
                 'issue_id' => $i->issue_id,
                 'user' => $i->reporter?->name,
-                'user_id' => $i->reported_by,
-                'filename' => $i->media?->filename,
+                'file' => $i->media?->filename ?: $i->media?->original_filename,
                 'description' => $i->description,
                 'status' => $i->status,
                 'created_at' => $i->created_at->toIso8601String(),
-                'severity' => 'low',
-            ]);
-
-        // Repeat offenders (users with multiple incidents)
-        $allIncidentUserIds = collect()
-            ->merge($deletions->pluck('user_id'))
-            ->merge($earlyRemovals->pluck('user_id'))
-            ->countBy()
-            ->filter(fn($count) => $count >= 2)
-            ->keys();
-
-        $repeatOffenders = User::whereIn('id', $allIncidentUserIds)
-            ->get()
-            ->map(function ($user) use ($deletions, $earlyRemovals, $filenameIssues) {
-                $userDeletions = $deletions->where('user_id', $user->id)->count();
-                $userEarlyRemovals = $earlyRemovals->where('user_id', $user->id)->count();
-                $userFilenameIssues = $filenameIssues->where('user_id', $user->id)->count();
-                
-                return [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'deletions' => $userDeletions,
-                    'early_removals' => $userEarlyRemovals,
-                    'filename_issues' => $userFilenameIssues,
-                    'total_incidents' => $userDeletions + $userEarlyRemovals + $userFilenameIssues,
-                ];
-            })
-            ->sortByDesc('total_incidents')
-            ->values();
-
-        // Summary counts
-        $summary = [
-            'total_incidents' => $deletions->count() + $earlyRemovals->count() + $filenameIssues->count(),
-            'deletions' => $deletions->count(),
-            'early_removals' => $earlyRemovals->count(),
-            'filename_issues' => $filenameIssues->count(),
-            'critical_count' => $deletions->count() + $earlyRemovals->where('severity', 'critical')->count(),
-            'repeat_offenders' => $repeatOffenders->count(),
-        ];
+            ])->values();
 
         return response()->json([
-            'summary' => $summary,
+            'summary' => [
+                'deletions' => $deletionsCount,
+                'early_removals' => $earlyRemovalsCount,
+                'filename_issues' => $filenameIssuesCount,
+                'total' => $deletionsCount + $earlyRemovalsCount + $filenameIssuesCount,
+            ],
             'deletions' => $deletions,
             'early_removals' => $earlyRemovals,
             'filename_issues' => $filenameIssues,
-            'repeat_offenders' => $repeatOffenders,
             'period_days' => $days,
             'generated_at' => now()->toIso8601String(),
         ]);
@@ -1172,155 +1125,99 @@ class DashboardController extends Controller
     }
 
     /**
-     * Comparative Analytics - Leaderboard, comparisons
+     * The meeting over the last days: by day, by group and by editor (the Analytics page). Since
+     * 30 December 2026 whoever looks after the meeting reads it, and nothing here is ranked: the
+     * editors are by name and the groups by code; a day's second copies are those made that day,
+     * not those of the clips brought in that day, as this counted them until then.
      */
     public function comparativeAnalytics(Request $request): JsonResponse
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin() && !$user->isGroupLeader()) {
+        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $eventId = $request->get('event_id');
+        $editorIds = $user->editorsSeen()->all();
+        $today = today();
+        // The clips of some people, of the meeting when one is named
+        $clipsOf = fn (array $ids) => Media::whereIn('editor_id', $ids)->when($eventId, fn ($q) => $q->where('event_id', $eventId));
+        $onDay = fn ($ids, $day) => $clipsOf($ids)->whereDate('created_at', $day)->count();
 
-        // Determine scope
-        if ($user->isAdmin()) {
-            $groupIds = Group::pluck('id')->toArray();
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
+        $editors = User::whereIn('id', $editorIds)->orderBy('name')->get()
+            ->map(fn ($editor) => [
+                'id' => $editor->id,
+                'name' => $editor->name,
+                'files_today' => $onDay([$editor->id], $today),
+                'files_yesterday' => $onDay([$editor->id], $today->copy()->subDay()),
+                'files_this_week' => $clipsOf([$editor->id])->where('created_at', '>=', $today->copy()->startOfWeek())->count(),
+            ])->values();
 
-        // Editor Leaderboard (by files processed today)
-        $editorLeaderboard = User::whereIn('id', $editorIds)
+        $groups = Group::query()
+            ->when($eventId, fn ($q) => $q->where('event_id', $eventId))
+            ->when(!$user->hasOperationalAccess(), fn ($q) => $q->whereIn('id', $user->ledGroups()->pluck('id')))
+            ->with('members:id')
+            ->orderBy('group_code')
             ->get()
-            ->map(function ($editor) use ($eventId) {
-                $filesToday = Media::where('editor_id', $editor->id)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDate('created_at', today())
-                    ->count();
-                $filesYesterday = Media::where('editor_id', $editor->id)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDate('created_at', today()->subDay())
-                    ->count();
-                $filesThisWeek = Media::where('editor_id', $editor->id)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('created_at', '>=', now()->startOfWeek())
-                    ->count();
-
-                return [
-                    'id' => $editor->id,
-                    'name' => $editor->name,
-                    'files_today' => $filesToday,
-                    'files_yesterday' => $filesYesterday,
-                    'files_this_week' => $filesThisWeek,
-                    'trend' => $filesToday > $filesYesterday ? 'up' : ($filesToday < $filesYesterday ? 'down' : 'same'),
-                    'change_percent' => $filesYesterday > 0 
-                        ? round((($filesToday - $filesYesterday) / $filesYesterday) * 100, 1) 
-                        : 0,
-                ];
-            })
-            ->sortByDesc('files_today')
-            ->values()
-            ->take(20);
-
-        // Group Comparison
-        $groupComparison = Group::whereIn('id', $groupIds)
-            ->with('members')
-            ->get()
-            ->map(function ($group) use ($eventId) {
-                $memberIds = $group->members->pluck('id')->toArray();
-                
-                $filesToday = Media::whereIn('editor_id', $memberIds)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDate('created_at', today())
-                    ->count();
-                $filesYesterday = Media::whereIn('editor_id', $memberIds)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereDate('created_at', today()->subDay())
-                    ->count();
-                $filesThisWeek = Media::whereIn('editor_id', $memberIds)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->where('created_at', '>=', now()->startOfWeek())
-                    ->count();
-
-                $backupsComplete = Media::whereIn('editor_id', $memberIds)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->whereHas('backups', fn($q) => $q->where('is_verified', true))
-                    ->count();
-                $totalMedia = Media::whereIn('editor_id', $memberIds)
-                    ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-                    ->count();
+            ->map(function ($group) use ($clipsOf, $onDay, $today) {
+                $members = $group->members->pluck('id')->all();
+                $total = $members ? $clipsOf($members)->count() : 0;
+                $onDisks = $members ? $clipsOf($members)->whereHas('backups', fn ($q) => $q->where('is_verified', true))->count() : 0;
 
                 return [
                     'id' => $group->id,
                     'group_code' => $group->group_code,
                     'name' => $group->name,
-                    'member_count' => count($memberIds),
-                    'files_today' => $filesToday,
-                    'files_yesterday' => $filesYesterday,
-                    'files_this_week' => $filesThisWeek,
-                    'backup_percentage' => $totalMedia > 0 ? round(($backupsComplete / $totalMedia) * 100, 1) : 0,
-                    'trend' => $filesToday > $filesYesterday ? 'up' : ($filesToday < $filesYesterday ? 'down' : 'same'),
+                    'member_count' => count($members),
+                    'files_today' => $members ? $onDay($members, $today) : 0,
+                    'files_yesterday' => $members ? $onDay($members, $today->copy()->subDay()) : 0,
+                    'files_this_week' => $members ? $clipsOf($members)->where('created_at', '>=', $today->copy()->startOfWeek())->count() : 0,
+                    'on_disks' => $onDisks,
+                    'backup_percentage' => $total > 0 ? round(($onDisks / $total) * 100, 1) : 0,
                 ];
-            })
-            ->sortByDesc('files_today')
-            ->values();
+            })->values();
 
-        // Day-over-day comparison
-        $dayComparison = [];
+        // By day: the clips brought in, and the second copies made
+        $byDay = [];
         for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i);
-            $filesCount = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
-                ->whereIn('editor_id', $editorIds)
-                ->whereDate('created_at', $date)
+            $date = $today->copy()->subDays($i);
+            $backups = Backup::whereDate('created_at', $date)
+                ->whereHas('media', fn ($q) => $q->when($eventId, fn ($e) => $e->where('event_id', $eventId))->whereIn('editor_id', $editorIds))
                 ->count();
-            $backupsCount = Backup::whereHas('media', function ($q) use ($eventId, $editorIds, $date) {
-                $q->when($eventId, fn($q2) => $q2->where('event_id', $eventId))
-                    ->whereIn('editor_id', $editorIds)
-                    ->whereDate('created_at', $date);
-            })->count();
 
-            $dayComparison[] = [
-                'date' => $date->format('Y-m-d'),
-                'day' => $date->format('D'),
-                'files' => $filesCount,
-                'backups' => $backupsCount,
+            $byDay[] = [
+                'date' => $date->toDateString(),
+                'files' => $onDay($editorIds, $date),
+                'backups' => $backups,
             ];
         }
 
         return response()->json([
-            'editor_leaderboard' => $editorLeaderboard,
-            'group_comparison' => $groupComparison,
-            'day_comparison' => $dayComparison,
+            'editors' => $editors,
+            'groups' => $groups,
+            'by_day' => $byDay,
             'generated_at' => now()->toIso8601String(),
         ]);
     }
 
     /**
-     * Predictive/Planning Metrics - ETA, workload distribution
+     * Planning: the work waiting, the pace and the editors at their computers (the Analytics page).
+     * Since 30 December 2026 whoever looks after the meeting reads it, and a day without a pace is
+     * called quiet or stalled, not overstaffed, as it was when nothing had come in for four hours.
      */
     public function predictiveMetrics(Request $request): JsonResponse
     {
         $user = auth('api')->user();
 
-        if (!$user->isAdmin() && !$user->isGroupLeader()) {
+        if (!$user->hasOperationalAccess() && !$user->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $eventId = $request->get('event_id');
+        $editorIds = $user->editorsSeen()->all();
 
-        // Determine scope
-        if ($user->isAdmin()) {
-            $editorIds = User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        } else {
-            $groupIds = $user->ledGroups()->pluck('id')->toArray();
-            $editorIds = User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $groupIds))->pluck('id')->toArray();
-        }
-
-        // Current pending work
+        // The work waiting
         $pendingCopies = CameraSession::where('status', 'active')
             ->when($eventId, fn($q) => $q->where('event_id', $eventId))
             ->whereIn('editor_id', $editorIds)
@@ -1336,56 +1233,58 @@ class DashboardController extends Controller
             ->whereHas('backups', fn($q) => $q->where('is_verified', false))
             ->count();
 
-        // Processing rate (files per hour, last 4 hours)
+        // The pace: clips an hour over the last four hours
         $filesLast4Hours = Media::when($eventId, fn($q) => $q->where('event_id', $eventId))
             ->whereIn('editor_id', $editorIds)
             ->where('created_at', '>=', now()->subHours(4))
             ->count();
         $processingRate = $filesLast4Hours / 4;
 
-        // ETA calculations
+        // How long the waiting work takes at that pace
         $etaCopiesMinutes = $processingRate > 0 ? round(($pendingCopies / $processingRate) * 60) : null;
         $etaBackupsMinutes = $processingRate > 0 ? round(($pendingBackups / $processingRate) * 60) : null;
 
-        // Workload distribution
+        // Who is at their computer
         $onlineEditors = User::whereIn('id', $editorIds)
             ->where('is_online', true)
             ->where('last_seen_at', '>=', now()->subMinutes(5))
             ->count();
 
-        $workloadPerEditor = $onlineEditors > 0 
-            ? round(($pendingCopies + $pendingBackups) / $onlineEditors, 1) 
+        $workloadPerEditor = $onlineEditors > 0
+            ? round(($pendingCopies + $pendingBackups) / $onlineEditors, 1)
             : null;
 
-        // Resource recommendation
-        $recommendedEditors = $processingRate > 0 
-            ? ceil(($pendingCopies + $pendingBackups) / ($processingRate * 2)) // Target 2 hours completion
+        // The editors who would finish the waiting work in two hours at this pace
+        $recommendedEditors = $processingRate > 0
+            ? ceil(($pendingCopies + $pendingBackups) / ($processingRate * 2))
             : null;
 
         $resourceStatus = 'optimal';
-        if ($onlineEditors < $recommendedEditors) {
+        if ($processingRate <= 0) {
+            $resourceStatus = ($pendingCopies + $pendingBackups) > 0 ? 'stalled' : 'quiet';
+        } elseif ($onlineEditors < $recommendedEditors) {
             $resourceStatus = 'understaffed';
         } elseif ($onlineEditors > $recommendedEditors * 1.5) {
             $resourceStatus = 'overstaffed';
         }
 
-        // Workload by editor
+        // The waiting copies per editor, the most loaded first, so that work can be moved
         $editorWorkload = User::whereIn('id', $editorIds)
             ->get()
             ->map(function ($editor) use ($eventId) {
-                $activeSessions = CameraSession::where('editor_id', $editor->id)
+                $pending = CameraSession::where('editor_id', $editor->id)
                     ->where('status', 'active')
                     ->when($eventId, fn($q) => $q->where('event_id', $eventId))
                     ->sum('files_pending');
-                
+
                 $isOnline = $editor->is_online && $editor->last_seen_at?->gte(now()->subMinutes(5));
 
                 return [
                     'id' => $editor->id,
                     'name' => $editor->name,
                     'is_online' => $isOnline,
-                    'pending_files' => $activeSessions,
-                    'status' => !$isOnline ? 'offline' : ($activeSessions > 50 ? 'overloaded' : ($activeSessions > 0 ? 'busy' : 'available')),
+                    'pending_files' => $pending,
+                    'status' => !$isOnline ? 'offline' : ($pending > 50 ? 'overloaded' : ($pending > 0 ? 'busy' : 'available')),
                 ];
             })
             ->sortByDesc('pending_files')
@@ -1404,9 +1303,9 @@ class DashboardController extends Controller
             ],
             'eta' => [
                 'copies_minutes' => $etaCopiesMinutes,
-                'copies_formatted' => $etaCopiesMinutes ? $this->formatMinutes($etaCopiesMinutes) : 'N/A',
+                'copies_formatted' => $etaCopiesMinutes ? $this->formatMinutes($etaCopiesMinutes) : null,
                 'backups_minutes' => $etaBackupsMinutes,
-                'backups_formatted' => $etaBackupsMinutes ? $this->formatMinutes($etaBackupsMinutes) : 'N/A',
+                'backups_formatted' => $etaBackupsMinutes ? $this->formatMinutes($etaBackupsMinutes) : null,
             ],
             'resources' => [
                 'online_editors' => $onlineEditors,
