@@ -561,12 +561,17 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     // The `/analytics/*` routes are gone since 30 December 2026: the Analytics page reads
     // `/dashboard/comparative`, `/incidents` and `/predictive`, and nothing else read these.
 
-    // Healing cases: personal testimony. Leaders see them; QA verifies; an administrator publishes.
-    Route::prefix('healing-cases')->group(function () use ($leaders) {
+    // Healing cases (the Healing cases page, 08 section 11): a person's testimony, the clips that show
+    // it, and the steps from recording to publication. Leaders read and record (testimony is personal
+    // data, read by leaders alone); an administrator confirms and publishes. The list counts each
+    // standing whole since 30 December 2026, and the statistics route is gone.
+    Route::prefix('healing-cases')->where(['healingCase' => '[0-9]+'])->group(function () use ($leaders) {
         Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/', [HealingCaseController::class, 'index']);
-            Route::get('/stats', [HealingCaseController::class, 'getStats']);
             Route::get('/{healingCase}', [HealingCaseController::class, 'show']);
+        });
+
+        Route::middleware("role:{$leaders}")->group(function () {
             Route::post('/', [HealingCaseController::class, 'store']);
             Route::put('/{healingCase}', [HealingCaseController::class, 'update']);
         });

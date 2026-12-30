@@ -188,6 +188,12 @@ out. Choose **Open** on a clip to watch it, report an issue on it, flag it for B
 the link to its preview or take it out, as in Search and playback. The page reads itself again
 every half minute while it is open.
 
+### 3.12 The Healing cases
+
+You record and edit cases as a group leader does (3.11 of their manual), under
+any group. You do not take a case out, confirm one or publish one: those are an
+administrator's.
+
 ## 4. What you see on Data protection and change nothing of
 
 | Part | What it says | Who changes it |

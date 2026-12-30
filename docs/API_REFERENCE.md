@@ -366,6 +366,9 @@ Verify backup.
 }
 ```
 
+### GET /healing-cases
+One meeting's healing cases by standing (`event_id`, `status`, `q`, `group_id`, `per_page`, `page`), with the counts of each standing whole, each case said as the page needs it (admin, team-lead, group-leader; a leader reads their own groups' cases and those of no group). `GET /healing-cases/{id}` is one case; `POST` and `PUT /healing-cases/{id}` record and edit one with `before_clip` and `after_clip` by their codes; `POST /healing-cases/{id}/verify` records a finding with notes (admin, qa, qa-lead); `POST /healing-cases/{id}/publish` (admin); `DELETE /healing-cases/{id}` (admin, group-leader). The shape is in `docs/upgrade/03-api.md`, section 7.
+
 ### GET /storage
 The storage forecast of the meeting named (`event_id`), else the one in progress: what was brought in and by what day, the pace of the last day's copies, the server's room and how long it lasts, each disk's room and how long it lasts at its own pace, the room on the disks in service against what is still to copy, and the footage by group and by editor (admin, team-lead, backup, backup-lead). The shape is in `docs/upgrade/03-api.md`, section 7.
 

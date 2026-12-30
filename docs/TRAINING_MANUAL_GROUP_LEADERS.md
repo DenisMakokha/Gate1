@@ -153,6 +153,15 @@ disks; your editors' clips, listed by name, so that you can see who has much
 on their plate; what went wrong among your editors; and how the day is
 going, with who is at their computer and what is on their plate.
 
+### 3.11 The Healing cases
+
+**Healing cases** holds the testimonies of your groups' people. **Record a case…** files one
+under the meeting and under your group: the person, what happened, when, and the clips before and
+after by their codes. Open a case to read it and to watch its clips; **Edit…** corrects it, and
+**Take out** removes one recorded by mistake (its record stays on the Audit page). Confirming and
+publishing are an administrator's. Testimony is personal data: share a case with no one who does
+not work in this page, and copy nothing of it elsewhere.
+
 ---
 
 ## 4. What you must not do

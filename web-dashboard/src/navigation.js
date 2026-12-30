@@ -15,7 +15,7 @@ import SearchPage from './pages/search/Search';
 import Library from './pages/library/Library';
 import QualityControl from './pages/quality/QualityControl';
 import Issues from './pages/issues/Issues';
-import HealingCases from './pages/HealingCases';
+import HealingCases from './pages/healing/HealingCases';
 import Backup from './pages/backup/Backup';
 import StorageForecast from './pages/storage/StorageForecast';
 import DataProtection from './pages/protection/Protection';

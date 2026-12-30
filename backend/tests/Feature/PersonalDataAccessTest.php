@@ -31,15 +31,13 @@ class PersonalDataAccessTest extends ApiTestCase
             $this->actingAsRole($role);
 
             $this->getJson('/api/healing-cases')->assertOk("{$role} works with healing cases.");
-            $this->getJson('/api/healing-cases/stats')->assertOk();
-            $this->getJson("/api/healing-cases/{$case->id}")->assertOk()->assertJsonPath('person_name', 'Mary Wanjiku');
+            $this->getJson("/api/healing-cases/{$case->id}")->assertOk()->assertJsonPath('case.person.name', 'Mary Wanjiku');
         }
 
         foreach (['editor', 'qa', 'qa-lead', 'backup', 'backup-lead'] as $role) {
             $this->actingAsRole($role);
 
             $this->getJson('/api/healing-cases')->assertStatus(403, "{$role} has no business reading testimony.");
-            $this->getJson('/api/healing-cases/stats')->assertStatus(403);
             $this->getJson("/api/healing-cases/{$case->id}")->assertStatus(403);
         }
     }

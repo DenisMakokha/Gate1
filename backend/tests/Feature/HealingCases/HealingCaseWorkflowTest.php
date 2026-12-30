@@ -46,7 +46,7 @@ class HealingCaseWorkflowTest extends ApiTestCase
 
         $response->assertStatus(201);
 
-        $case = HealingCase::findOrFail($response->json('healing_case.id'));
+        $case = HealingCase::findOrFail($response->json('case.id'));
 
         $this->assertSame('Mary Wanjiku', $case->person_name);
         $this->assertSame('Healed of asthma', $case->description);
@@ -55,9 +55,9 @@ class HealingCaseWorkflowTest extends ApiTestCase
         $this->assertSame('pending', $case->status);
         $this->assertStringStartsWith('HC-', $case->case_id);
 
-        $response->assertJsonPath('healing_case.event.event_code', $this->event->code)
-            ->assertJsonPath('healing_case.group.group_code', 'GRP-A')
-            ->assertJsonPath('healing_case.status', 'pending');
+        $response->assertJsonPath('case.event.code', $this->event->code)
+            ->assertJsonPath('case.group.group_code', 'GRP-A')
+            ->assertJsonPath('case.status', 'pending');
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'healing_case_created', 'user_id' => $leader->id, 'target_type' => 'HealingCase']);
     }
@@ -71,24 +71,21 @@ class HealingCaseWorkflowTest extends ApiTestCase
 
         $list = $this->getJson("/api/healing-cases?event_id={$this->event->id}")->assertOk();
 
-        $this->assertCount(3, $list->json('data'));
+        $this->assertCount(3, $list->json('cases'));
         $this->assertSame(
             [$mary->id, $john->id, $ada->id],
-            array_column($list->json('data'), 'id'),
+            array_column($list->json('cases'), 'id'),
             'The most recently dated case comes first; a case without a date comes last.'
         );
 
-        $this->getJson("/api/healing-cases?event_id={$this->event->id}&status=published")->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson("/api/healing-cases?event_id={$this->event->id}&status=verified")->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson("/api/healing-cases?event_id={$this->event->id}&search=Ada")->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson("/api/healing-cases?event_id={$this->event->id}&status=published")->assertOk()->assertJsonCount(1, 'cases');
+        $this->getJson("/api/healing-cases?event_id={$this->event->id}&status=verified")->assertOk()->assertJsonCount(1, 'cases');
+        $this->getJson("/api/healing-cases?event_id={$this->event->id}&q=Ada")->assertOk()->assertJsonCount(1, 'cases');
 
-        $this->getJson("/api/healing-cases/stats?event_id={$this->event->id}")
+        // The counts are whole whatever the standing asked for
+        $this->getJson("/api/healing-cases?event_id={$this->event->id}&status=published")
             ->assertOk()
-            ->assertJsonPath('total', 3)
-            ->assertJsonPath('pending', 1)
-            ->assertJsonPath('verified', 1)
-            ->assertJsonPath('published', 1)
-            ->assertJsonPath('this_month', 3);
+            ->assertJsonPath('counts', ['all' => 3, 'pending' => 1, 'verified' => 1, 'published' => 1]);
     }
 
     public function test_a_case_must_be_verified_before_it_is_published(): void
@@ -179,7 +176,7 @@ class HealingCaseWorkflowTest extends ApiTestCase
 
         $list = $this->getJson('/api/healing-cases')->assertOk();
 
-        $this->assertEqualsCanonicalizing([$own->id, $loose->id], array_column($list->json('data'), 'id'));
+        $this->assertEqualsCanonicalizing([$own->id, $loose->id], array_column($list->json('cases'), 'id'));
 
         $this->getJson("/api/healing-cases/{$foreign->id}")->assertNotFound();
         $this->putJson("/api/healing-cases/{$foreign->id}", ['person_name' => 'Changed'])->assertNotFound();
@@ -218,14 +215,14 @@ class HealingCaseWorkflowTest extends ApiTestCase
             'age' => 34,
             'condition' => 'asthma',
             'region' => 'nairobi',
-            'before_media_id' => $before->id,
-            'after_media_id' => $after->id,
+            'before_clip' => $before->media_id,
+            'after_clip' => $after->media_id,
         ])->assertStatus(201);
 
-        $response->assertJsonPath('healing_case.before_media.media_id', $before->media_id)
-            ->assertJsonPath('healing_case.after_media.media_id', $after->media_id);
+        $response->assertJsonPath('case.before.media_id', $before->media_id)
+            ->assertJsonPath('case.after.media_id', $after->media_id);
 
-        $case = HealingCase::findOrFail($response->json('healing_case.id'));
+        $case = HealingCase::findOrFail($response->json('case.id'));
         $this->assertTrue($case->isLinked());
     }
 

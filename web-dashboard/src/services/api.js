@@ -250,14 +250,14 @@ export const cameraService = {
   unbindSdCard: (id) => api.post(`/cameras/${id}/unbind-sd`),
 };
 
+/** The healing cases (GET /healing-cases): one meeting's cases by standing with the counts whole; a leader records, an administrator confirms (a finding and what was seen) and publishes */
 export const healingCaseService = {
-  getAll: (params) => api.get('/healing-cases', { params }),
+  list: (params) => api.get('/healing-cases', { params }),
   getOne: (id) => api.get(`/healing-cases/${id}`),
   create: (data) => api.post('/healing-cases', data),
   update: (id, data) => api.put(`/healing-cases/${id}`, data),
-  delete: (id) => api.delete(`/healing-cases/${id}`),
-  getStats: (params) => api.get('/healing-cases/stats', { params }),
-  verify: (id) => api.post(`/healing-cases/${id}/verify`),
+  remove: (id) => api.delete(`/healing-cases/${id}`),
+  review: (id, data) => api.post(`/healing-cases/${id}/verify`, data),
   publish: (id) => api.post(`/healing-cases/${id}/publish`),
 };
 

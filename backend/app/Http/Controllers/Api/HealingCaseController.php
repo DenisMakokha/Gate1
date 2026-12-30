@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\HealingCase;
+use App\Models\Media;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,40 +13,61 @@ use Illuminate\Support\Str;
 
 /**
  * Healing cases: a person's testimony, the clips that show it, and the steps
- * from recording to publication (record, verify, publish).
+ * from recording to publication (record, confirm, publish).
+ *
+ * Since 30 December 2026 the list is one meeting's cases by standing with the counts whole, each
+ * case said as the page needs it (a clip's code and file, never a path), and the clips are given by
+ * their codes. The separate statistics route is gone, read by the old page alone. Testimony is
+ * personal data: leaders alone read it (PersonalDataAccessTest).
  */
 class HealingCaseController extends Controller
 {
-    /** What a case looks like to the screens. */
-    private const WITH_DETAILS = ['event', 'group', 'beforeMedia', 'afterMedia', 'verifier'];
+    private const WITH = ['event', 'group', 'beforeMedia', 'afterMedia', 'verifier'];
 
     public function index(Request $request): JsonResponse
     {
         $request->validate([
-            'event_id' => 'nullable|integer',
-            'group_id' => 'nullable|integer',
+            'event_id' => 'nullable|integer|exists:events,id',
+            'group_id' => 'nullable|integer|exists:groups,id',
             'status' => 'nullable|in:pending,verified,published',
+            'q' => 'nullable|string|max:255',
+            'per_page' => 'nullable|integer|min:1|max:100',
+            'page' => 'nullable|integer|min:1',
         ]);
 
-        $query = HealingCase::with(self::WITH_DETAILS)
-            ->visibleTo(auth('api')->user())
-            ->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->event_id))
-            ->when($request->filled('group_id'), fn ($q) => $q->where('group_id', $request->group_id))
-            ->when($request->filled('status'), fn ($q) => $q->withStatus($request->status))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $search = $request->search;
+        $scope = HealingCase::visibleTo(auth('api')->user())
+            ->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->integer('event_id')))
+            ->when($request->filled('group_id'), fn ($q) => $q->where('group_id', $request->integer('group_id')));
 
-                $q->where(fn ($inner) => $inner
-                    ->where('case_id', 'like', "%{$search}%")
-                    ->orWhere('person_name', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%"));
-            });
+        // Whole, in the reader's scope, before the standing and the search narrow the list
+        $counts = [
+            'all' => (clone $scope)->count(),
+            'pending' => (clone $scope)->whereNull('published_at')->where('verification_status', '!=', 'confirmed')->count(),
+            'verified' => (clone $scope)->whereNull('published_at')->where('verification_status', 'confirmed')->count(),
+            'published' => (clone $scope)->whereNotNull('published_at')->count(),
+        ];
 
-        $cases = $query->orderByRaw('healing_date desc nulls last')
+        $search = trim((string) $request->input('q', ''));
+        $cases = $scope
+            ->when($request->filled('status'), fn ($q) => $q->withStatus($request->input('status')))
+            ->when($search !== '', fn ($q) => $q->where(fn ($inner) => $inner
+                ->where('case_id', 'ilike', "%{$search}%")
+                ->orWhere('person_name', 'ilike', "%{$search}%")))
+            ->with(self::WITH)
+            ->orderByRaw('healing_date desc nulls last')
             ->orderByDesc('created_at')
-            ->paginate($request->get('per_page', 20));
+            ->paginate($request->integer('per_page', 20));
 
-        return response()->json($cases);
+        return response()->json([
+            'event_id' => $request->filled('event_id') ? $request->integer('event_id') : null,
+            'cases' => $cases->getCollection()->map(fn (HealingCase $case) => $this->describe($case))->values()->all(),
+            'counts' => $counts,
+            'page' => $cases->currentPage(),
+            'per_page' => $cases->perPage(),
+            'pages' => $cases->lastPage(),
+            'total' => $cases->total(),
+            'generated_at' => now()->toISOString(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -57,22 +79,34 @@ class HealingCaseController extends Controller
             return response()->json(['error' => 'You may record cases only for your own group'], 403);
         }
 
-        $healingCase = HealingCase::create($validated + [
+        $clips = $this->clipsOf($validated);
+
+        $healingCase = HealingCase::create([
             'case_id' => $this->unusedCaseId(),
             'verification_status' => 'pending',
+            'event_id' => $validated['event_id'],
+            'group_id' => $validated['group_id'] ?? null,
+            'person_name' => $validated['person_name'],
+            'age' => $validated['age'] ?? null,
+            'condition' => $validated['condition'] ?? null,
+            'region' => $validated['region'] ?? null,
+            'description' => $validated['description'] ?? null,
+            'healing_date' => $validated['healing_date'] ?? null,
+            'before_media_id' => $clips['before_media_id'] ?? null,
+            'after_media_id' => $clips['after_media_id'] ?? null,
         ]);
 
         AuditLog::log('healing_case_created', $user, 'HealingCase', $healingCase->id, null, $healingCase->toArray());
 
         return response()->json([
             'message' => 'Healing case created successfully',
-            'healing_case' => $healingCase->load(self::WITH_DETAILS),
+            'case' => $this->describe($healingCase),
         ], 201);
     }
 
     public function show(int $healingCase): JsonResponse
     {
-        return response()->json($this->findCaseFor(auth('api')->user(), $healingCase)->load(self::WITH_DETAILS));
+        return response()->json(['case' => $this->describe($this->findCaseFor(auth('api')->user(), $healingCase))]);
     }
 
     public function update(Request $request, int $healingCase): JsonResponse
@@ -80,7 +114,7 @@ class HealingCaseController extends Controller
         $user = auth('api')->user();
         $healingCase = $this->findCaseFor($user, $healingCase);
 
-        $validated = $request->validate(array_map(fn ($rule) => "sometimes|{$rule}", $this->rules()));
+        $validated = $request->validate(array_map(fn (string $rule) => "sometimes|{$rule}", $this->rules()));
 
         // The stage of a case changes through verify and publish, never through editing,
         // so "status" is simply not one of the fields an edit can set.
@@ -88,15 +122,16 @@ class HealingCaseController extends Controller
             return response()->json(['error' => 'You may record cases only for your own group'], 403);
         }
 
+        $clips = $this->clipsOf($validated);
         $old = $healingCase->toArray();
 
-        $healingCase->update($validated);
+        $healingCase->update(collect($validated)->except(['before_clip', 'after_clip'])->all() + $clips);
 
         AuditLog::log('healing_case_updated', $user, 'HealingCase', $healingCase->id, $old, $healingCase->toArray());
 
         return response()->json([
             'message' => 'Healing case updated successfully',
-            'healing_case' => $healingCase->load(self::WITH_DETAILS),
+            'case' => $this->describe($healingCase),
         ]);
     }
 
@@ -127,7 +162,7 @@ class HealingCaseController extends Controller
         }
 
         $validated = $request->validate([
-            'verification_status' => 'nullable|in:' . implode(',', HealingCase::VERIFICATION_STATUSES),
+            'verification_status' => 'nullable|in:'.implode(',', HealingCase::VERIFICATION_STATUSES),
             'verification_notes' => 'nullable|string|max:2000',
         ]);
 
@@ -149,7 +184,7 @@ class HealingCaseController extends Controller
 
         return response()->json([
             'message' => 'Healing case verified',
-            'healing_case' => $healingCase->load(self::WITH_DETAILS),
+            'case' => $this->describe($healingCase),
         ]);
     }
 
@@ -175,26 +210,8 @@ class HealingCaseController extends Controller
 
         return response()->json([
             'message' => 'Healing case published',
-            'healing_case' => $healingCase->load(self::WITH_DETAILS),
+            'case' => $this->describe($healingCase),
         ]);
-    }
-
-    public function getStats(Request $request): JsonResponse
-    {
-        $request->validate(['event_id' => 'nullable|integer']);
-
-        $base = HealingCase::visibleTo(auth('api')->user())
-            ->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->event_id));
-
-        $stats = [
-            'total' => (clone $base)->count(),
-            'pending' => (clone $base)->withStatus('pending')->count(),
-            'verified' => (clone $base)->withStatus('verified')->count(),
-            'published' => (clone $base)->withStatus('published')->count(),
-            'this_month' => (clone $base)->whereMonth('created_at', now()->month)->count(),
-        ];
-
-        return response()->json($stats);
     }
 
     private function rules(): array
@@ -208,8 +225,8 @@ class HealingCaseController extends Controller
             'region' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'healing_date' => 'nullable|date',
-            'before_media_id' => 'nullable|exists:media,id',
-            'after_media_id' => 'nullable|exists:media,id',
+            'before_clip' => 'nullable|string|max:64',
+            'after_clip' => 'nullable|string|max:64',
         ];
     }
 
@@ -229,10 +246,73 @@ class HealingCaseController extends Controller
         return $user->ledGroups()->whereKey($groupId)->exists();
     }
 
+    /**
+     * The clips before and after, by the codes the page knows them by, only for the codes an edit
+     * names; a code no clip has is refused.
+     *
+     * @return array{before?: ?int, after?: ?int}
+     */
+    private function clipsOf(array $validated): array
+    {
+        $found = [];
+
+        foreach (['before', 'after'] as $which) {
+            if (! array_key_exists("{$which}_clip", $validated)) {
+                continue;
+            }
+
+            $code = $validated["{$which}_clip"];
+
+            if ($code === null) {
+                $found["{$which}_media_id"] = null;
+
+                continue;
+            }
+
+            $clip = Media::where('media_id', $code)->first();
+
+            if ($clip === null) {
+                abort(response()->json(['error' => 'clip_not_found', 'message' => "No clip has the code {$code}."], 422));
+            }
+
+            $found["{$which}_media_id"] = $clip->id;
+        }
+
+        return $found;
+    }
+
+    /** A case as the page says it: who, what happened, when, the clips by code and file, the finding and the publication. */
+    private function describe(HealingCase $case): array
+    {
+        $case->loadMissing(self::WITH);
+
+        return [
+            'id' => $case->id,
+            'case_id' => $case->case_id,
+            'event' => ['id' => $case->event_id, 'code' => $case->event?->code, 'name' => $case->event?->name],
+            'group' => $case->group_id ? ['id' => $case->group_id, 'group_code' => $case->group?->group_code, 'name' => $case->group?->name] : null,
+            'person' => ['name' => $case->person_name, 'age' => $case->age, 'condition' => $case->condition, 'region' => $case->region],
+            'description' => $case->description,
+            'healing_date' => $case->healing_date?->toDateString(),
+            'status' => $case->status,
+            'verification' => $case->verified_at ? ['by' => ['id' => $case->verified_by, 'name' => $case->verifier?->name], 'at' => $case->verified_at->toISOString(), 'notes' => $case->verification_notes, 'finding' => $case->verification_status] : null,
+            'published_at' => $case->published_at?->toISOString(),
+            'before' => $this->clip($case->beforeMedia),
+            'after' => $this->clip($case->afterMedia),
+            'recorded_at' => $case->created_at->toISOString(),
+            'updated_at' => $case->updated_at->toISOString(),
+        ];
+    }
+
+    private function clip(?Media $media): ?array
+    {
+        return $media ? ['media_id' => $media->media_id, 'file' => $media->display_filename ?: $media->filename] : null;
+    }
+
     private function unusedCaseId(): string
     {
         do {
-            $caseId = 'HC-' . Str::upper(Str::random(8));
+            $caseId = 'HC-'.Str::upper(Str::random(8));
         } while (HealingCase::withTrashed()->where('case_id', $caseId)->exists());
 
         return $caseId;

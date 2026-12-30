@@ -93,6 +93,7 @@ php artisan serve
 - `GET /api/dashboard/my-day` - The signed-in person's own day (everyone): their counts as the board counts them, their card, what asks for them, their computer, the close-out as it stands for them and the open issues on their clips, for the meeting in progress
 - `GET /api/dashboard/incidents`, `/comparative`, `/predictive` - The Analytics page (admin, team-lead, group-leader)
 - `GET /api/dashboard/alerts`, `/sd-card-lifecycle`, `/time-analytics` - The Operations center (the same roles)
+- `GET /api/healing-cases` - The healing cases: one meeting's cases by standing (to confirm, confirmed, published) with the counts whole, each said as the page needs it; recorded and edited with the clips by their codes, confirmed with a finding and notes (admin), published (admin) (admin, team-lead, group-leader; testimony is personal data, read by leaders alone)
 - `GET /api/storage` - The storage forecast: what the meeting brought in by day, the pace of the last day's copies, the server's room and hours left as the board counts them, each disk's room and hours at its own pace, room for what is still to copy, and the footage by group and by editor (admin, team-lead, backup, backup-lead)
 - `GET /api/quality-control` - How completely the meeting's named clips fill the form, the clips for QA to look at, the editors by name and the groups by code (admin, team-lead, group-leader, qa, qa-lead; a leader reads their own editors)
 

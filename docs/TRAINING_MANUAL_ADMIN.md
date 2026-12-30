@@ -361,6 +361,17 @@ with its standing and its room, and when it is full at its own pace; **Brought i
 group** and **By editor** say whose footage it is, so that help can be offered where it is needed,
 never to rank anyone. The page reads itself again every half minute while it is open.
 
+### 4.12 The Healing cases
+
+**Healing cases** holds a person's testimony with the clips that show it. A leader of a group or
+the coordinator records a case: the person, what happened, when, the group, and the clips before and
+after by their codes. Open a case to read it and to watch its clips. **Review…** asks for your
+finding (confirmed, partly confirmed, not confirmed) and what you saw; a finding short of confirmed
+keeps the case under *To confirm*; **Publish** shares a confirmed case outside the review. You may
+also edit a case and take one out; the record of a case stays on the Audit page. Testimony is
+personal data: you, the coordinator and group leaders are the only ones who read this page. The page
+reads itself again every half minute while it is open.
+
 ## 5. What you must not do
 
 - Remove footage from the server by hand, or by the file manager. It is a

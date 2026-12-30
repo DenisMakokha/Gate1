@@ -861,6 +861,25 @@ lost disk as still to copy. Found while the page was looked at, and fixed: the h
 bare numbers, and the six numbers wrapped on a screen of 1280 (three by two until the widest
 screens). Help gains an answer on where to see whether there is room.
 
+*Healing cases* (rebuilt 30 December 2026) is a person's testimony with the clips that show it and
+the steps from recording to publication: the cases in numbers (cases, to confirm, confirmed,
+published) counted whole; a tab for each standing; a meeting chosen, a code or a name found, a group
+narrowed, all carried in the address; a six-column table with *Open*; and one dialog per case with
+who, what happened, when, the group, the clips before and after to watch, the finding with who gave
+it and what they saw, and the steps the standing and the role allow: a leader records and edits, a
+group leader takes a case out, the administrator confirms with a finding (confirmed, partly, not
+confirmed) and what was seen, and publishes. Testimony is personal data, read by leaders alone, as
+the server's own rule says; the confirming step is therefore the administrator's, the only one who
+may read a case and confirm it. The page it replaces showed *Verify* and *Publish* to a group leader
+and the coordinator, whom the server refuses; read the active meeting alone; asked a search on every
+keystroke; never turned a page; carried whole clip rows with their paths; and offered no finding, no
+notes and no way to record the clips. With the page `GET /healing-cases` counts each standing whole
+and says a case as the page needs it, the clips are given by their codes, and the statistics route is
+gone (03, section 7). Found while the page was looked at, and fixed: the person's name and their line
+ran together in the dialog, and so did the finding and who gave it; the page's test found that an
+edited case could not be saved (the age came back a number and the form read it as text). Help gains
+an answer on recording a testimony.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |
@@ -892,6 +911,7 @@ screens). Help gains an answer on where to see whether there is room.
 | D-23 | Whether the repository is public (06, S-7). | The plan said private; it is public on 29 December 2026. Its whole history was checked and holds no secret, no key and no database copy. **Waiting for the owner:** make it private, or keep it public knowing that the architecture and the security controls are readable by anyone. |
 | D-27 | A person refused. | The address stays taken, so the person cannot ask again with it; the server's way back is an administrator's `reactivate`, which no page offers. **Waiting for the owner:** whether a refusal may be taken back in *Users* (the account becomes an approved editor again), and whether a refused address is set free after so many days. |
 | D-26 | Correcting a card's camera. | A card is given its camera's number when a computer first reports it (what the app sent, else the digits at the end of the card's name), and nobody can change it after: an editor whose card shows the wrong camera cannot fix it. The coordinator's manual said it was done in *Cameras*, by a binding that nothing on the server reads; the manual and Help now say what is true, to name each card for its camera. **Waiting for the owner:** whether an administrator may correct a card's number in *Cameras* before its clips are named, the clips already named keeping the number they were given. |
+| D-28 | Who confirms a testimony. | The server's reading rule says testimony is personal data and leaders alone read it (`PersonalDataAccessTest`); its verify route lets QA and the QA lead confirm a case by its id all the same, though they may read none. No page ever offered QA that step. Since 30 December 2026 the Healing cases page gives confirming to the administrator, the only one who may both read and confirm, as the old page did in practice. **Waiting for the owner:** whether confirming is QA's (then QA must be allowed to read a case, which the reading rule forbids today) or the administrator's alone (then the verify route should refuse QA, and the two rules agree). |
 
 ## 13. Acceptance criteria
 
