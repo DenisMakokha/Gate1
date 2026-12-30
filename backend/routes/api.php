@@ -651,6 +651,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/handoff', [ShiftController::class, 'createHandoff']);
             Route::get('/handoff/{handoffId}', [ShiftController::class, 'getHandoff']);
             Route::post('/handoff/{handoffId}/acknowledge', [ShiftController::class, 'acknowledgeHandoff']);
+            Route::put('/{shiftId}', [ShiftController::class, 'update']);
+            Route::delete('/{shiftId}', [ShiftController::class, 'destroy']);
         });
 
         // Everyone sees their own shift and checks in and out of it

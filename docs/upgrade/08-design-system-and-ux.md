@@ -610,6 +610,22 @@ A screen is not finished until all of these exist for it.
   could refuse, by the id, a person of another group whom the list hid from
   them; and the list answered every column of an account. Help gains an answer
   on what becomes of an account someone asked for.
+  *Shifts*: who is on when, a day of the meeting at a time, the meeting chosen above
+  and the day stepped or picked, the day in progress by default; first who is on
+  now, with their group, their hours and whether they are at their computer, and
+  who comes next; then the day in numbers and every shift by the hour it begins,
+  each with who, their group, what is noted, the hours with how the shift stands
+  under them, and presence. A shift is made or changed in a dialog (who, the
+  group, the day, the hours, a note) that says what is wrong before the server
+  is asked and names, as the server does, the person already on at those hours;
+  removed after being asked; an administrator and the coordinator mark a person
+  arrived, and left after being asked. A group leader sees and gives the shifts
+  of their own groups, to their own editors. The page it replaces was a grid of
+  hours in which a shift could be made but never changed or removed; with the
+  page came three rules of the server, each closed with tests, the first these
+  routes have had: a person is never in two places at once, a shift still to come
+  can be changed and removed, and a leader gives shifts within their own people
+  only. Help gains an answer on how a shift is made.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

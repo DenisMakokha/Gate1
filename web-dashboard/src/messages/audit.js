@@ -58,6 +58,7 @@ export default {
     backup_drive: 'A backup drive',
     agent: 'The app on a computer',
     camera: 'Cameras',
+    shift: 'Shifts',
     healing_case: 'Healing cases',
     cleanup: 'Local cleanup',
     retention: 'Retention',

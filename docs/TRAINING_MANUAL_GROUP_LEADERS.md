@@ -104,6 +104,16 @@ mails them either way, and the decision is recorded. A person of another group
 is yours neither to see nor to decide for. To bring someone in without waiting
 for them to ask, make an invitation in **Users**.
 
+### 3.6 Who is on when, in Shifts
+
+**Shifts** shows the shifts of a day for the groups you lead, the day in
+progress first, with who is on now and who comes next. **Add a shift** names
+who, the group (one of yours), the day and the hours; a person is never put in
+two places at once, and the page says who is already on when the hours would
+overlap. A shift still to come can be **changed** or **removed**; one that has
+begun stays. You cannot mark anyone arrived or left: the editors do that
+themselves, or the coordinator and an administrator do.
+
 ---
 
 ## 4. What you must not do
@@ -140,6 +150,7 @@ for them to ask, make an invitation in **Users**.
 | Bring an editor in | Users → *Invitations* or *Many at once* |
 | Add or remove a member | Ask an administrator (Groups) |
 | Approve someone who asked for an account | Approvals (your groups) |
+| Say who is on when | Shifts |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

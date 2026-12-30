@@ -271,6 +271,17 @@ with a reason. The server mails them either way, and the decision is in the
 record. A refused address stays taken, so the person cannot ask again with it
 (D-27). To bring someone in without waiting, make an invitation in **Users**.
 
+### 4.5 Who is on when, in Shifts
+
+**Shifts** shows who is on when, a day of the meeting at a time: the day in
+progress first, with who is on now, whether they are at their computer, and who
+comes next. **Add a shift** names who, the group, the day and the hours; a
+person is never put in two places at once, and the page says who is already on
+when the hours would overlap. A shift still to come can be changed or removed;
+one that has begun stays on record. On the day, **Mark arrived** and **Mark
+left…** stand in for the editors' own checking in and out. A group leader does
+all of this for their own groups only.
+
 ---
 
 ## 5. What you must not do
@@ -322,6 +333,7 @@ For what is the server's and not the operator's:
 | Check that the record is whole | Audit → *Check it now* |
 | Close the meeting | Close-out |
 | Approve or refuse someone who asked for an account | Approvals |
+| Say who is on when; mark someone arrived or left | Shifts |
 
 ---
 

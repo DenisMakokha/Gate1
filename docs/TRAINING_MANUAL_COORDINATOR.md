@@ -124,6 +124,15 @@ with a reason. The server mails them either way, and the decision is recorded.
 To bring someone in without waiting for them to ask, make an invitation in
 **Users**.
 
+### 3.6 Who is on when, in Shifts
+
+**Shifts** shows who is on when, a day at a time: the day in progress first,
+with who is on now and who comes next. **Add a shift** names who, the group,
+the day and the hours; a person is never put in two places at once, and the
+page says who is already on when the hours would overlap. A shift still to come
+can be changed or removed. On the day, **Mark arrived** when someone starts and
+**Mark left…** when they finish (they can do both themselves).
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -184,6 +193,7 @@ and read back, and the editors concerned are given another disk.
 | A lost disk | Backup → mark lost |
 | What needs an administrator | Data protection |
 | Approve someone who asked for an account | Approvals |
+| Say who is on when; mark someone arrived or left | Shifts |
 
 ---
 
