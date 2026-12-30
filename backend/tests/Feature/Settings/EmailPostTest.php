@@ -77,7 +77,7 @@ class EmailPostTest extends ApiTestCase
         $service = new EmailService;
 
         $this->assertFalse($service->send('jane@example.com', 'A letter', '<p>Hi.</p>'));
-        $this->assertSame(['success' => false, 'message' => 'The post did not encrypt the connection (no STARTTLS), and the setting says tls.'], $service->testConnection());
+        $this->assertSame(['success' => false, 'message' => 'The mail server did not encrypt the connection (no STARTTLS), and the security is set to TLS. Ask the provider which security the server offers; None sends everything unencrypted.'], $service->testConnection());
         $this->assertSame([], glob("{$this->office}/*.eml"), 'nothing was handed to the post');
 
         // Named none, the same post is spoken to
@@ -142,7 +142,11 @@ class EmailPostTest extends ApiTestCase
             ->assertOk()
             ->assertExactJson(['success' => true, 'message' => 'Test email sent successfully to admin@gate1.test']);
 
-        $this->assertMatchesRegularExpression('/^Subject: Test Email - Gate 1 System/m', $this->theLetter());
+        $letter = quoted_printable_decode($this->theLetter());
+
+        $this->assertMatchesRegularExpression('/^Subject: Test Email - Gate 1 System/m', $letter);
+        $this->assertStringContainsString("<td class='mark'>G1</td>", $letter, 'a letter as the others, in the design\'s look');
+        $this->assertStringContainsString('the mail settings are configured correctly!', $letter);
         $this->assertSame(1, AuditLog::where('action', 'settings.smtp_test')->count());
     }
 

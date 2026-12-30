@@ -32,7 +32,7 @@ export default {
 
   mail: {
     heading: 'Mail',
-    lead: 'The server writes when someone forgets a password, asks for an account, is approved or refused, or is invited by mail. It sends through this account. Until the server is named, nothing is sent and the server’s log says so.',
+    lead: 'The server writes when someone forgets a password, asks for an account, is approved or refused. It sends through this account. Until the server is named, nothing is sent and the server’s log says so.',
 
     server: 'Mail server',
     serverHelp: 'As the provider names it, for example smtp.example.com.',

@@ -99,7 +99,7 @@ describe('Settings, for an administrator', () => {
 
   it('the general settings are saved together with the switches as the server reads them; what it refuses is said at the field', async () => {
     let tries = 0;
-    const { asked } = settingsServer({ onRequest: (call) => (call.url === '/settings/general' && call.method === 'put' && ++tries === 1 ? { status: 422, data: { message: 'The app url field must be a valid URL.', errors: { app_url: ['The app url field must be a valid URL.'] } } } : null) });
+    const { asked } = settingsServer({ onRequest: (call) => (call.url === '/settings/general' && call.method === 'put' && ++tries === 1 ? { status: 422, data: { message: "The dashboard's address is not an address.", errors: { app_url: ["The dashboard's address is not an address."] } } } : null) });
     renderAt();
 
     const general = await screen.findByRole('region', { name: say('general.heading') });
@@ -111,7 +111,7 @@ describe('Settings, for an administrator', () => {
     fireEvent.click(within(general).getByRole('checkbox', { name: say('general.approval') }));
     fireEvent.click(within(general).getByRole('button', { name: say('general.save') }));
 
-    expect(await within(general).findByText('The app url field must be a valid URL.')).toBeInTheDocument();
+    expect(await within(general).findByText("The dashboard's address is not an address.")).toBeInTheDocument();
     expect(asked.filter((call) => call.url === '/settings/general' && call.method === 'put').at(-1).body).toEqual({ app_name: 'Gate 1', app_url: 'not an address', require_approval: false, allow_self_registration: true });
 
     fireEvent.change(within(general).getByLabelText(say('general.appUrl')), { target: { value: 'https://dashboard.gate1.local' } });
@@ -119,6 +119,35 @@ describe('Settings, for an administrator', () => {
 
     await waitFor(() => expect(asked.filter((call) => call.url === '/settings/general' && call.method === 'put').at(-1).body).toEqual({ app_name: 'Gate 1', app_url: 'https://dashboard.gate1.local', require_approval: false, allow_self_registration: true }));
     expect(await screen.findByText(say('general.saved'))).toBeInTheDocument();
+  });
+
+  it('what the server refuses of the mail settings is said at its field, and nothing else; the lead no longer promises a mail for an invitation', async () => {
+    let tries = 0;
+    const { asked } = settingsServer({ smtp: { ...SMTP, smtp_from_address: '' }, onRequest: (call) => (call.url === '/settings/smtp' && call.method === 'put' && ++tries === 1 ? { status: 422, data: { message: 'Say the from address.', errors: { smtp_from_address: ['Say the from address.'] } } } : null) });
+    renderAt();
+
+    fireEvent.click(await screen.findByRole('tab', { name: say('tabs.mail') }));
+    const mail = await screen.findByRole('region', { name: say('mail.heading') });
+    await waitFor(() => expect(within(mail).getByLabelText(say('mail.server'))).toHaveValue('smtp.example.com'));
+
+    // Until 31 December 2026 the lead said the server writes when someone is invited by mail, which it no longer does
+    expect(within(mail).getByText(say('mail.lead'))).toBeInTheDocument();
+    expect(say('mail.lead')).not.toMatch(/invited/);
+
+    fireEvent.change(within(mail).getByLabelText(say('mail.security')), { target: { value: 'tls' } });
+    fireEvent.click(within(mail).getByRole('button', { name: say('mail.save') }));
+
+    expect(await within(mail).findByText('Say the from address.')).toBeInTheDocument();
+    expect(screen.queryByText(say('mail.refused'))).not.toBeInTheDocument();
+    expect(screen.queryByText(say('mail.saved'))).not.toBeInTheDocument();
+
+    fireEvent.change(within(mail).getByLabelText(say('mail.fromAddress')), { target: { value: 'gate@example.com' } });
+    fireEvent.click(within(mail).getByRole('button', { name: say('mail.save') }));
+
+    expect(await screen.findByText(say('mail.saved'))).toBeInTheDocument();
+    expect(within(mail).queryByText('Say the from address.')).not.toBeInTheDocument();
+    expect(asked.filter((call) => call.url === '/settings/smtp' && call.method === 'put')).toHaveLength(2);
+    noRawWords();
   });
 
   it('the mail settings are saved with a kept password kept, and with a new one when one is typed', async () => {

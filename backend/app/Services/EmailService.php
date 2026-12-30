@@ -76,7 +76,7 @@ class EmailService
         $stream = $post->getStream();
 
         if (($this->config['smtp_encryption'] ?? 'tls') === 'tls' && ! $stream->isTLS()) {
-            throw new TransportException('The post did not encrypt the connection (no STARTTLS), and the setting says tls.');
+            throw new TransportException('The mail server did not encrypt the connection (no STARTTLS), and the security is set to TLS. Ask the provider which security the server offers; None sends everything unencrypted.');
         }
     }
 
@@ -143,6 +143,12 @@ class EmailService
             'name' => $name,
             'reason' => $reason,
         ]);
+    }
+
+    /** The Settings page's test letter: a letter as the others, in the same look, saying that the post is reached */
+    public function sendTestMail(string $email): bool
+    {
+        return $this->deliver($email, 'Test Email - Gate 1 System', 'test_mail', []);
     }
 
     /** The letter built in its two forms and handed to the post; one that cannot be built is said in the log, as one that cannot be sent is */
@@ -230,6 +236,11 @@ class EmailService
                 <p>We regret to inform you that your registration request could not be approved at this time.</p>
                 ".($said['reason'] !== '' ? "<p class='highlight'><strong>Reason:</strong> {$said['reason']}</p>" : '').'
                 <p>If you believe this was a mistake or have questions, please contact the system administrator.</p>
+            ',
+
+            'test_mail' => '
+                <h1>Test Email</h1>
+                <p>This is a test email from Gate 1 System. If you received this, the mail settings are configured correctly!</p>
             ',
 
             default => '<p>Email content not found.</p>',

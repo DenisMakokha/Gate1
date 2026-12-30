@@ -170,6 +170,18 @@ class SettingsController extends Controller
             'smtp_encryption' => 'required|in:tls,ssl,none',
             'smtp_from_address' => 'required|clean_email',
             'smtp_from_name' => 'required|string',
+        ], [
+            // As above: the page's own words, shown under the field they are about
+            'smtp_host.required' => 'Say the mail server.',
+            'smtp_port.required' => 'Say the port.',
+            'smtp_port.integer' => 'The port is a number.',
+            'smtp_port.min' => 'The port is a number from 1 to 65535.',
+            'smtp_port.max' => 'The port is a number from 1 to 65535.',
+            'smtp_encryption.required' => 'Choose the security.',
+            'smtp_encryption.in' => 'Choose TLS, SSL or None.',
+            'smtp_from_address.required' => 'Say the from address.',
+            'smtp_from_address.clean_email' => 'The from address is not an email address.',
+            'smtp_from_name.required' => 'Say the from name.',
         ]);
 
         SystemSetting::set('smtp_host', $request->smtp_host);
@@ -215,11 +227,7 @@ class SettingsController extends Controller
         }
 
         // Send test email
-        $sent = $emailService->send(
-            $request->email,
-            'Test Email - Gate 1 System',
-            '<h1>Test Email</h1><p>This is a test email from Gate 1 System. If you received this, your SMTP settings are configured correctly!</p>'
-        );
+        $sent = $emailService->sendTestMail($request->email);
 
         if ($sent) {
             AuditLog::log('settings.smtp_test', $user, null, null, null, [
@@ -284,6 +292,12 @@ class SettingsController extends Controller
             'app_url' => 'nullable|url|max:255',
             'require_approval' => 'required|boolean',
             'allow_self_registration' => 'required|boolean',
+        ], [
+            // The page shows a refusal under its field as the server says it: in the page's own words, never the framework's with the field's raw name
+            'app_name.required' => 'Say what the server calls itself.',
+            'app_name.max' => 'The name is at most 100 characters.',
+            'app_url.url' => 'The dashboard\'s address is not an address.',
+            'app_url.max' => 'The dashboard\'s address is at most 255 characters.',
         ]);
 
         SystemSetting::set('app_name', $request->app_name);
