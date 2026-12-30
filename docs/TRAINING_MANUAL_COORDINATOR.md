@@ -52,8 +52,12 @@ clips for it. If another is still in progress, the page says which one and how
 its close-out stands before you decide: starting the new one marks that one
 completed, and its sign-offs can still be finished from Close-out. Mark it
 **Complete** once its close-out is done.
-Bind each card to its camera once, in **Cameras**, before the first card comes
-in: an editor whose card shows the wrong camera cannot fix it themselves.
+Name each card for its camera before the first card comes in (`SD-014` for
+camera 14): the app sends the number with the card the first time it sees it,
+and nobody can correct it afterwards. **Cameras** shows every camera of the
+meeting with the group it works with and the cards seen in it; an
+administrator adds and changes them, and the same code and number may be used
+again in the next meeting.
 
 ### 3.2 The board, in Oversight
 

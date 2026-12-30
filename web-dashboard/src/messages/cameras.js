@@ -1,0 +1,91 @@
+// Cameras: who films with what. The cameras of a meeting, the group each works with and the cards
+// seen in each (03, the cameras routes). Reading them is an administrator's and the coordinator's;
+// changing them is an administrator's.
+export default {
+  title: 'Cameras',
+  lead: {
+    admin: 'The cameras of the meeting, the group each works with and the cards seen in each. A number and a code belong to one camera in a meeting; the next meeting may use them again.',
+    reader: 'The cameras of the meeting, the group each works with and the cards seen in each. An administrator adds and changes them.',
+  },
+
+  meeting: { label: 'Meeting' },
+  noMeeting: { title: 'Make a meeting first', text: 'A camera belongs to a meeting. Make the meeting in Events, then its cameras here.', toEvents: 'Go to Events' },
+  newCamera: 'Add a camera',
+  refresh: 'Read again',
+  loadFailed: 'The cameras could not be read.',
+  meetingsFailed: 'The meetings could not be read.',
+  groupsFailed: 'The groups of the meeting could not be read, so none can be chosen.',
+  countOne: '1 camera',
+  countMany: '{n} cameras',
+
+  counts: { label: 'The cameras in numbers', total: 'Cameras', active: 'In use', inactive: 'Set aside', maintenance: 'Under care', withCards: 'With cards seen', withoutCards: 'No card seen yet' },
+
+  filters: {
+    search: { label: 'Find a camera', placeholder: 'A code, a model or a serial number' },
+    group: { label: 'Group', any: 'Every group' },
+    standing: { label: 'Standing', any: 'Every standing' },
+    clear: 'Clear the filters',
+  },
+  none: { title: 'No camera like that', text: 'Try another word, or clear the filters.' },
+  empty: { title: 'No camera yet', text: 'Add the first one.', textReader: 'An administrator adds them.' },
+
+  columns: { camera: 'Camera', group: 'Group', standing: 'Standing', cards: 'Cards seen' },
+  number: 'Number {n}',
+  nothingKnown: 'Nothing is said about it yet.',
+  standing: { active: 'In use', inactive: 'Set aside', maintenance: 'Under care' },
+  cardsOne: '1 card',
+  cardsMany: '{n} cards',
+  noCards: 'No card seen yet',
+  card: {
+    registered: 'Registered',
+    received: 'Received',
+    copying: 'Copying',
+    copied: 'Copied',
+    clear_ready: 'Ready for the camera',
+    cleared: 'Cleared',
+    removed: 'Removed',
+    quarantined: 'Quarantined',
+    lost: 'Lost',
+    relinked: 'Relinked',
+  },
+  actions: { change: 'Change', remove: 'Remove' },
+
+  form: {
+    addTitle: 'Add a camera',
+    editTitle: 'Change {code}',
+    lead: 'A camera has a code with a number in it, and the group that films with it. The rest can be filled in later.',
+    forMeeting: 'For the meeting {name}.',
+    code: 'Code',
+    codeHelp: 'With a number in it, as CAM-003. The number is the camera’s number: a card says which camera it was in by it.',
+    group: 'Group',
+    chooseGroup: 'Choose a group…',
+    groupHelp: 'A camera belongs to the meeting of its group.',
+    model: 'Model',
+    modelHelp: 'Optional.',
+    serial: 'Serial number',
+    standing: 'Standing',
+    standingHelp: 'In use: filming with its group. Set aside: kept for another day. Under care: being repaired or checked.',
+    notes: 'Notes',
+    notesHelp: 'Optional. What the team should know about it.',
+    save: 'Add the camera',
+    saveEdit: 'Save the changes',
+    saving: 'Saving…',
+    saved: '{code} is added.',
+    savedEdit: 'The changes to {code} are saved.',
+    refused: 'The camera could not be saved.',
+    needCode: 'A camera needs a code.',
+    needNumber: 'The code needs a number in it, as CAM-003.',
+    needGroup: 'Choose the group that films with it.',
+    noGroups: 'This meeting has no group yet. Make the group in Groups first.',
+  },
+
+  remove: {
+    title: 'Remove {code}?',
+    text: 'It leaves the list of the meeting. Its clips stay, each with the number of its camera, and the cards seen in it stay on record.',
+    confirm: 'Remove it',
+    done: '{code} is removed.',
+    refused: 'The camera could not be removed.',
+  },
+
+  cancel: 'Cancel',
+};

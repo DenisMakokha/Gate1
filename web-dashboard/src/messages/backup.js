@@ -203,5 +203,6 @@ export default {
   settingsSaving: 'Saving…',
   settingsSaved: 'The team’s numbers are saved.',
 
+  cancel: 'Cancel',
   notYours: 'Only a backup lead or an administrator does that.',
 };

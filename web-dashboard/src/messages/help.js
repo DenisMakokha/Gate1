@@ -34,6 +34,7 @@ export default {
         { q: 'Why is the app refusing to clear a card?', a: 'The app says which reason stands. “Clearing cards is switched off” means an administrator switched it off for everyone; nothing you can do changes that, and you keep the card until it is on again. Other reasons: a copy is under way, a clip is not held here, the server cannot be reached.' },
         { q: 'May I delete files from a card myself?', a: 'No. Clear it only through the app. A card cleared by hand is asked for by name at the close, and the server will not know what became of it.' },
         { q: 'I pulled a card out during the copy.', a: 'Put it back in. The copy goes on from where it was; nothing is copied twice.' },
+        { q: 'How does a card know its camera?', a: 'By its number. The app sends the number with a card the first time it sees it, or reads it from the card’s name: SD-014 is camera 14’s card. The number cannot be corrected afterwards, so name each card for its camera. Cameras shows each camera of the meeting with the cards seen in it.' },
       ],
     },
     {

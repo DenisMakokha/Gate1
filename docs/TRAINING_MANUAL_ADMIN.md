@@ -45,7 +45,7 @@ The menu has six groups. An administrator sees all of them.
 | | **Oversight** | Every group's board: cards overdue, clips to name, syncs stuck |
 | | **Close-out** | The closing of the meeting: sign-offs, exemptions, the share on disks |
 | | **Analytics** | The numbers over the day |
-| | **Cameras** | Cameras and the cards bound to them |
+| | **Cameras** | The cameras of the meeting, and the cards seen in each |
 | Review | **Broadcast library** | The clips a broadcast may see, and their downloads |
 | | **Quality control**, **Issues**, **Search and playback**, **Media library** | Review and search |
 | | **Healing cases** | The cases the team follows, each verified and published when it is ready |
@@ -210,6 +210,20 @@ The backup team runs the disks; you see the same page. A backup lead or an
 administrator sets the team's numbers: the rounds of the day, and how often a
 disk is read back.
 
+### 3.7 The cameras, in Cameras
+
+Choose the meeting above; the one in progress is chosen for you. Add each
+camera with a code that has a number in it (`CAM-003`) and the group that
+films with it: the number is the camera's number, and a card says which camera
+it was in by it, so the code and the number belong to one camera *in this
+meeting*; the next meeting uses the same ones again. The model, the serial
+number, the standing (in use, set aside, under care) and a note can be filled
+in or changed later. Under each camera are the cards seen in it during the
+meeting, as the computers reported them. A card's number is the one it was
+given when first seen and cannot be corrected here, so ask the team to name
+cards for their cameras (`SD-014` for camera 14). Removing a camera takes it
+off the list; its clips keep their camera's number.
+
 ---
 
 ## 4. During the meeting
@@ -288,6 +302,7 @@ For what is the server's and not the operator's:
 | Remove footage from the server | Data protection → *Removal requests* |
 | Say a meeting may be archived | Data protection → *Retention* |
 | Make a group, give it a leader, add or remove a member | Groups |
+| Add or change a camera; see the cards seen in it | Cameras |
 | Set the mail the server sends from; test it | Settings → *Mail* |
 | Change how clips are named | Tag form |
 | Add an account, switch one off, remove one | Users → *Accounts* |
