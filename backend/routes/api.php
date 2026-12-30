@@ -534,7 +534,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     Route::prefix('registrations')->group(function () use ($leaders) {
         Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/pending', [RegistrationController::class, 'getPendingRegistrations']);
-            Route::post('/invite', [RegistrationController::class, 'sendInvitation']);
             Route::post('/{id}/approve', [RegistrationController::class, 'approveRegistration']);
             Route::post('/{id}/reject', [RegistrationController::class, 'rejectRegistration']);
         });

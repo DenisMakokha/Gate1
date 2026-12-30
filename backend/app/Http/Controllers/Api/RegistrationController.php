@@ -9,7 +9,6 @@ use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\EmailService;
-use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -228,59 +227,6 @@ class RegistrationController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Registration completed successfully. You can now login.',
-        ]);
-    }
-
-    public function sendInvitation(Request $request): JsonResponse
-    {
-        $authUser = auth('api')->user();
-        
-        if (!$authUser->hasOperationalAccess() && !$authUser->isGroupLeader()) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        $request->validate([
-            'email' => 'required|clean_email|unique:users,email',
-            'group_id' => 'nullable|exists:groups,id',
-        ]);
-
-        // Group leaders can only invite to their own groups
-        if ($authUser->isGroupLeader() && !$authUser->hasOperationalAccess()) {
-            $ledGroupIds = $authUser->ledGroups->pluck('id')->toArray();
-            if ($request->group_id && !in_array($request->group_id, $ledGroupIds)) {
-                return response()->json(['error' => 'You can only invite users to your own groups'], 403);
-            }
-        }
-
-        $token = Str::random(64);
-        
-        $user = User::create([
-            'name' => 'Pending',
-            'email' => $request->email,
-            'password' => null,
-            'is_active' => false,
-            'approval_status' => 'pending',
-            'invitation_token' => $token,
-            'invitation_expires_at' => now()->addDays(7),
-            'invited_by' => $authUser->id,
-        ]);
-
-        // Pre-assign to group if specified
-        if ($request->group_id) {
-            $user->groups()->attach($request->group_id);
-        }
-
-        $inviteUrl = Frontend::url() . '/register?token=' . $token;
-        $this->emailService->sendInvitation($request->email, $authUser->name, $inviteUrl);
-
-        AuditLog::log('user.send_invitation', $authUser, 'User', $user->id, null, [
-            'invited_email' => $request->email,
-            'group_id' => $request->group_id,
-        ]);
-
-        return response()->json([
-            'message' => 'Invitation sent successfully',
-            'invitation_url' => $inviteUrl, // For testing, remove in production
         ]);
     }
 

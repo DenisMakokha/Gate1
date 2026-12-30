@@ -136,19 +136,6 @@ class EmailService
         return $this->send($email, $subject, $html);
     }
 
-    public function sendInvitation(string $email, string $inviterName, string $inviteUrl): bool
-    {
-        $subject = "You've Been Invited to Join Gate 1 System";
-        
-        $html = $this->getEmailTemplate('invitation', [
-            'inviter_name' => $inviterName,
-            'invite_url' => $inviteUrl,
-            'expires' => '7 days',
-        ]);
-
-        return $this->send($email, $subject, $html);
-    }
-
     public function testConnection(): array
     {
         if (empty($this->config['smtp_host'])) {
@@ -226,16 +213,6 @@ class EmailService
                 <p>We regret to inform you that your registration request could not be approved at this time.</p>
                 " . ($data['reason'] ? "<p class='highlight'><strong>Reason:</strong> {$data['reason']}</p>" : "") . "
                 <p>If you believe this was a mistake or have questions, please contact the system administrator.</p>
-            ",
-            
-            'invitation' => "
-                <h1>You're Invited!</h1>
-                <p>{$data['inviter_name']} has invited you to join Gate 1 System.</p>
-                <p>Click the button below to complete your registration:</p>
-                <p style='text-align: center;'>
-                    <a href='{$data['invite_url']}' class='button'>Accept Invitation</a>
-                </p>
-                <p class='highlight'>This invitation will expire in {$data['expires']}.</p>
             ",
         ];
 

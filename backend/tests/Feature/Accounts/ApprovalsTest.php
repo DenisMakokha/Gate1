@@ -126,6 +126,18 @@ class ApprovalsTest extends ApiTestCase
         $this->assertSame([['refused', 'mary@example.com', 'Ask the coordinator for an invitation instead.']], $this->mailed(), 'the person is mailed, with the reason');
     }
 
+    public function test_an_invitation_cannot_be_sent_by_mail_and_nothing_is_written(): void
+    {
+        $this->actingAsRole('admin');
+
+        // Until 31 December 2026 the route was there and every call ended in an error: the account would have had no password, which the table refuses
+        $this->postJson('/api/registrations/invite', ['email' => 'new@example.com', 'group_id' => 1])->assertNotFound();
+
+        $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
+        $this->assertSame(0, AuditLog::where('action', 'user.send_invitation')->count());
+        $this->assertSame([], $this->mailed());
+    }
+
     public function test_a_group_leader_decides_only_for_the_people_they_can_see_and_approves_only_into_their_own_groups(): void
     {
         $rose = $this->actingAsRole('group-leader');

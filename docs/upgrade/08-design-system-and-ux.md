@@ -603,9 +603,10 @@ A screen is not finished until all of these exist for it.
   coordinator decide for everyone; a group leader for the people of their
   groups and those of no group, into their own groups, which is what the lead
   says to them. The page it replaces offered to send an invitation by mail, a
-  route that cannot succeed (the account would have no password, which the
-  table refuses); invitations are the links made in Users, and the page sends
-  nobody anywhere but there. Two defects of the server were found with the
+  route that could not succeed (the account would have no password, which the
+  table refuses) and that the server no longer has (31 December 2026);
+  invitations are the links made in Users, and the page sends nobody anywhere
+  but there. Two defects of the server were found with the
   page and closed with tests, the first these routes have had: a group leader
   could refuse, by the id, a person of another group whom the list hid from
   them; and the list answered every column of an account. Help gains an answer
