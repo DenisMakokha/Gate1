@@ -1,0 +1,207 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\Event;
+use App\Models\Group;
+use App\Models\User;
+use App\Services\EmailService;
+use App\Support\Frontend;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Tests\ApiTestCase;
+
+/**
+ * The letters the server sends, built by the service itself. Until 31 December 2026 every test stood in for
+ * EmailService, and its letters were built together on every ask, so the first key another letter wanted threw:
+ * on a real server no letter went out, and asking for an account, an approval, a refusal and a forgotten
+ * password each ended in an error after the write it follows (found with the rebuilt pages on a real server
+ * built from the branch). Here the post alone is stood in for: no test sends mail, and the letters are the
+ * server's own.
+ */
+class EmailLettersTest extends ApiTestCase
+{
+    /** @var object{letters: array<int, array{to: string, subject: string, html: string, text: string}>} */
+    private object $mail;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->ensureRolesExist();
+        $this->mail = new class extends EmailService
+        {
+            public array $letters = [];
+
+            public function send(string $to, string $subject, string $htmlBody, string $textBody = ''): bool
+            {
+                $this->letters[] = ['to' => $to, 'subject' => $subject, 'html' => $htmlBody, 'text' => $textBody];
+
+                return true;
+            }
+        };
+
+        $this->app->instance(EmailService::class, $this->mail);
+    }
+
+    public function test_each_letter_is_built_from_what_its_own_caller_passes(): void
+    {
+        $home = Frontend::url();
+
+        $this->mail->sendPasswordReset('jane@example.com', 'Jane Wanjiru', $home.'/reset-password?token=abc');
+        $this->mail->sendRegistrationPending('jane@example.com', 'Jane Wanjiru');
+        $this->mail->sendRegistrationApproved('peter@example.com', 'Peter Kamau', 'Nairobi East');
+        $this->mail->sendRegistrationApproved('mary@example.com', 'Mary Naliaka');
+        $this->mail->sendRegistrationRejected('sam@example.com', 'Sam Otieno', 'The meeting is full');
+        $this->mail->sendRegistrationRejected('ann@example.com', 'Ann Achieng');
+
+        [$reset, $pending, $intoGroup, $noGroup, $withReason, $noReason] = $this->mail->letters;
+
+        // Each is a page of its own, signed with the server's name and where the dashboard lives
+        foreach ($this->mail->letters as $letter) {
+            $this->assertStringContainsString('<!DOCTYPE html>', $letter['html']);
+            $this->assertStringContainsString('Gate 1 System. All rights reserved.', $letter['html']);
+            $this->assertStringContainsString("<a href='{$home}'", $letter['html']);
+        }
+
+        // And each carries its words alone, for a reader that shows no page: no style, each link spelled out
+        $words = <<<'WORDS'
+        Reset Your Password
+
+        Hi Jane Wanjiru,
+
+        We received a request to reset your password. Click the button below to create a new password:
+
+        Reset Password: HOME/reset-password?token=abc
+
+        This link will expire in 1 hour. If you didn't request this, you can safely ignore this email.
+
+        Gate 1 System
+        HOME
+        WORDS;
+
+        $this->assertSame(str_replace('HOME', $home, $words)."\n", $reset['text']);
+        $this->assertStringNotContainsString('{', $pending['text']);
+        $this->assertStringContainsString("Login Now: {$home}/login", $intoGroup['text']);
+        $this->assertStringContainsString('You have been assigned to: Nairobi East', $intoGroup['text']);
+
+        $this->assertSame('Reset Your Password - Gate 1 System', $reset['subject']);
+        $this->assertStringContainsString('<p>Hi Jane Wanjiru,</p>', $reset['html']);
+        $this->assertStringContainsString("<a href='{$home}/reset-password?token=abc' class='button'>Reset Password</a>", $reset['html']);
+        $this->assertStringContainsString('This link will expire in 1 hour.', $reset['html']);
+
+        $this->assertSame('Registration Received - Gate 1 System', $pending['subject']);
+        $this->assertStringContainsString('<p>Hi Jane Wanjiru,</p>', $pending['html']);
+        $this->assertStringContainsString('pending approval', $pending['html']);
+        $this->assertStringNotContainsString('assigned to', $pending['html']);
+
+        $this->assertSame('Your Account Has Been Approved - Gate 1 System', $intoGroup['subject']);
+        $this->assertStringContainsString('<p>Hi Peter Kamau,</p>', $intoGroup['html']);
+        $this->assertStringContainsString('You have been assigned to: <strong>Nairobi East</strong>', $intoGroup['html']);
+        $this->assertStringContainsString("<a href='{$home}/login' class='button'>Login Now</a>", $intoGroup['html']);
+
+        $this->assertSame('peter@example.com', $intoGroup['to']);
+        $this->assertStringContainsString('<p>Hi Mary Naliaka,</p>', $noGroup['html']);
+        $this->assertStringNotContainsString('assigned to', $noGroup['html'], 'a person approved into no group is told nothing about a group');
+
+        $this->assertSame('Registration Update - Gate 1 System', $withReason['subject']);
+        $this->assertStringContainsString('<p>Hi Sam Otieno,</p>', $withReason['html']);
+        $this->assertStringContainsString('<strong>Reason:</strong> The meeting is full', $withReason['html']);
+
+        $this->assertStringContainsString('<p>Hi Ann Achieng,</p>', $noReason['html']);
+        $this->assertStringNotContainsString('Reason:', $noReason['html'], 'a refusal without a reason says nothing about one');
+    }
+
+    public function test_what_a_letter_says_is_as_it_was_typed_whatever_characters_it_holds(): void
+    {
+        $this->mail->sendRegistrationApproved('jane@example.com', "O'Brien & <b>Sons</b>", 'Nairobi <East>');
+        $this->mail->sendRegistrationRejected('jane@example.com', 'Jane', 'Not <this> & that');
+
+        [$approved, $refused] = $this->mail->letters;
+
+        $this->assertStringContainsString('<p>Hi O&#039;Brien &amp; &lt;b&gt;Sons&lt;/b&gt;,</p>', $approved['html']);
+        $this->assertStringContainsString('<strong>Nairobi &lt;East&gt;</strong>', $approved['html']);
+        $this->assertStringNotContainsString('<b>Sons</b>', $approved['html']);
+        $this->assertStringContainsString('<strong>Reason:</strong> Not &lt;this&gt; &amp; that', $refused['html']);
+        $this->assertStringNotContainsString('<this>', $refused['html']);
+    }
+
+    public function test_a_forgotten_password_is_answered_and_the_link_in_the_letter_resets_it(): void
+    {
+        $jane = User::factory()->create(['name' => 'Jane Wanjiru', 'email' => 'jane@example.com', 'password' => Hash::make('old-password')]);
+
+        // Until 31 December 2026 this answered 500
+        $this->postJson('/api/auth/forgot-password', ['email' => 'jane@example.com'])
+            ->assertOk()
+            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.']);
+
+        [$letter] = $this->mail->letters;
+
+        $this->assertSame('jane@example.com', $letter['to']);
+        $this->assertStringContainsString('<p>Hi Jane Wanjiru,</p>', $letter['html']);
+
+        // The link in the letter is one the server takes
+        preg_match("/href='([^']*\/reset-password\?token=[A-Za-z0-9]{64})'/", $letter['html'], $link);
+
+        $this->assertCount(2, $link, 'the letter carries the link');
+        parse_str((string) parse_url($link[1], PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/auth/reset-password', ['token' => $query['token'], 'password' => 'new-password', 'password_confirmation' => 'new-password'])->assertOk();
+
+        $this->assertTrue(Hash::check('new-password', $jane->fresh()->password));
+    }
+
+    public function test_asking_for_an_account_is_answered_and_the_person_is_told_that_it_waits(): void
+    {
+        // Until 31 December 2026 the account was made, and this then answered 500
+        $this->postJson('/api/auth/register', [
+            'name' => 'Mary Wanjiku', 'email' => 'mary@example.com', 'password' => 'a-long-password', 'password_confirmation' => 'a-long-password',
+        ])->assertStatus(201)->assertJsonPath('requires_approval', true);
+
+        [$letter] = $this->mail->letters;
+
+        $this->assertSame('mary@example.com', $letter['to']);
+        $this->assertSame('Registration Received - Gate 1 System', $letter['subject']);
+        $this->assertStringContainsString('<p>Hi Mary Wanjiku,</p>', $letter['html']);
+        $this->assertStringContainsString('pending approval', $letter['html']);
+    }
+
+    public function test_approving_and_refusing_are_answered_and_the_person_is_told(): void
+    {
+        $admin = $this->actingAsRole('admin');
+        $meeting = Event::create(['name' => 'Nairobi 2027', 'code' => 'TEST-'.Str::random(6), 'start_date' => today(), 'created_by' => $admin->id, 'status' => 'active']);
+        $east = Group::create(['group_code' => 'GRP-'.Str::random(6), 'name' => 'Nairobi East', 'event_id' => $meeting->id, 'is_active' => true]);
+        $peter = User::factory()->unapproved()->create(['name' => 'Peter Kamau', 'email' => 'peter@example.com', 'is_active' => false]);
+        $mary = User::factory()->unapproved()->create(['name' => 'Mary Naliaka', 'email' => 'mary@example.com', 'is_active' => false]);
+
+        // Until 31 December 2026 each decision was recorded, and the answer was then 500
+        $this->postJson("/api/registrations/{$peter->id}/approve", ['group_id' => $east->id])->assertOk();
+        $this->postJson("/api/registrations/{$mary->id}/reject", ['reason' => 'The meeting is full.'])->assertOk();
+
+        [$approved, $refused] = $this->mail->letters;
+
+        $this->assertSame('peter@example.com', $approved['to']);
+        $this->assertStringContainsString('<p>Hi Peter Kamau,</p>', $approved['html']);
+        $this->assertStringContainsString('You have been assigned to: <strong>Nairobi East</strong>', $approved['html']);
+        $this->assertSame('mary@example.com', $refused['to']);
+        $this->assertStringContainsString('<strong>Reason:</strong> The meeting is full.', $refused['html']);
+    }
+
+    public function test_where_no_mail_is_configured_the_letters_are_built_and_the_person_is_answered_all_the_same(): void
+    {
+        User::factory()->create(['name' => 'Jane Wanjiru', 'email' => 'jane@example.com']);
+        $this->app->instance(EmailService::class, new EmailService);
+
+        // The service as it is, with nothing stood in for: it says in its log that no mail can leave, and the answer is the same
+        Log::spy();
+
+        $this->postJson('/api/auth/forgot-password', ['email' => 'jane@example.com'])
+            ->assertOk()
+            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.']);
+
+        // The arguments go with the ask: a spy counts the calls made before it against the first expectation it is given
+        Log::shouldHaveReceived('warning', ['SMTP not configured, email not sent to: jane@example.com'])->once();
+        Log::shouldHaveReceived('warning', ['Password reset email could not be sent: email is not configured on this server.'])->once();
+    }
+}

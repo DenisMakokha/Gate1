@@ -907,6 +907,16 @@ the sign-in page three seconds after a password was changed. Found with the page
 an address as typed while sign-in compares without regard to case, so one address could be two
 accounts (fixed in the server, with a test); and, in the kit, a notice with an action squeezed its
 sentence to a word a line in a narrow column (the notice now wraps its action under its words).
+Found later (31 December 2026) with these pages on a real server built from the branch: the
+letters these pages count on had never left a server built from this branch. Every test stood in
+for the mail service; in it the letters were built all together, so the first key another letter
+wanted threw, and under that it was written against a library the project never had, so that with
+a post named every letter was an error too. *Ask for an account* wrote the person's row and then
+showed them an error; an approval or a refusal stood and the administrator saw an error; a
+forgotten password failed. The letters are built one at a time from what each caller passes, they
+go by the mailer Laravel brings, a letter that cannot be built or sent never fails the ask it
+follows, and each carries its words alone beside its page (03, *Settings*). The invitation by
+mail, which the page that *Approvals* replaces offered, is gone from the server.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
