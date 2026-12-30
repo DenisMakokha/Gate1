@@ -143,21 +143,15 @@ const formOf = (one) => ({ group_id: one.group ? String(one.group.id) : '', pers
 
 /** One case open: who, what happened, when, the clips to watch, the finding, and the steps the standing and the role allow */
 function CaseDialog({ one, roles, groups, onClose, onStep, onTakenOut, onRefresh }) {
+  // The dialog is keyed by its case (see the page), so each case starts with its own state: a reset in an effect would
+  // land after the first render and could wipe a step taken in between
   const [form, setForm] = useState(null);
   const [finding, setFinding] = useState('confirmed');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(one?.verification?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
   const [watching, setWatching] = useState(null);
   const toast = useToast();
-
-  useEffect(() => {
-    setForm(null);
-    setFinding('confirmed');
-    setNotes(one?.verification?.notes ?? '');
-    setRefusal(null);
-    setWatching(null);
-  }, [one?.id]);
 
   const take = async (doWhat, payload) => {
     setBusy(true);
@@ -544,7 +538,8 @@ export default function HealingCases() {
         <InlineNotice tone="warning" role="alert" action={<Button variant="quiet" onClick={closeCase}>{say('detail.close')}</Button>}>{say('caseNone')}</InlineNotice>
       )}
 
-      <CaseDialog one={current} roles={roles} groups={groups} onClose={closeCase} onStep={afterStep} onTakenOut={closeCase} onRefresh={refreshOne} />
+      {/* Keyed by the case: another case opens the dialog afresh, its form closed and its notes its own, with nothing to reset after the first render */}
+      <CaseDialog key={current?.id} one={current} roles={roles} groups={groups} onClose={closeCase} onStep={afterStep} onTakenOut={closeCase} onRefresh={refreshOne} />
 
       <Dialog
         open={recording}

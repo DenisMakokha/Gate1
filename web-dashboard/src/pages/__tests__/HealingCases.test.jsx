@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, absoluteTime } from '../../ui';
 import { api, server } from '../../services/api';
+import { dialogAtOnce } from '../../test/auth';
 import healing from '../../messages/healing';
 import search from '../../messages/search';
 import { words } from '../../messages';
@@ -255,6 +256,25 @@ describe('Healing cases', () => {
     await waitFor(() => expect(to('/healing-cases/13/verify')).toHaveLength(1));
     expect(to('/healing-cases/13/verify')[0].body).toEqual({ verification_status: 'partial', verification_notes: 'The after clip shows someone else' });
     expect(screen.getByTestId('address')).toHaveTextContent('?case=13');
+  });
+
+  it('a step taken the moment a case opens from the address is kept: nothing resets the dialog after its first render', async () => {
+    const { to } = healingServer();
+
+    // Found on CI (run 52827095859): the dialog reset its form in an effect keyed on the case, and that effect runs
+    // after the first render; a click in between had its form wiped. The click here comes the moment the dialog is
+    // in the page, before any effect of its first render could have run
+    const opened = dialogAtOnce();
+
+    open('/healing-cases?case=13');
+    await opened;
+
+    const shown = screen.getByRole('dialog');
+
+    fireEvent.click(within(shown).getByRole('button', { name: say('detail.review') }));
+
+    expect(within(shown).getByLabelText(say('detail.reviewFinding'))).toBeInTheDocument();
+    expect(to('/healing-cases/13/verify')).toHaveLength(0);
   });
 
   it('a leader of a group records a case with its clips, edits one and takes one out, and neither confirms nor publishes', async () => {

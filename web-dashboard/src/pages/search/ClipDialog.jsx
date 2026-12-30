@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { clipFileService, issueService } from '../../services/api';
 import { broadcastService } from '../../services/broadcast';
@@ -27,18 +27,13 @@ const Standing = ({ issue }) => <StatusPill tone={standingTone(issue.status)}>{w
 export function ClipDialog({ clip, mayDownload = false, onClip, onClose }) {
   const toast = useToast();
   const navigate = useNavigate();
+  // The dialog is keyed by its clip (see Search and the library), so each clip starts with its own state: a reset in an
+  // effect would land after the first render and could wipe a step taken in between
   const [form, setForm] = useState(null);
   const [report, setReport] = useState({ type: 'no_audio', severity: 'medium', description: '' });
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState(null);
   const [source, setSource] = useState(null);
-
-  useEffect(() => {
-    setForm(null);
-    setRefusal(null);
-    setSource(null);
-    setReport({ type: 'no_audio', severity: 'medium', description: '' });
-  }, [clip?.media_id]);
 
   const sendReport = async () => {
     setBusy(true);

@@ -168,7 +168,8 @@ export default function Search() {
         <InlineNotice tone="warning" role="alert" action={<Button variant="quiet" onClick={closeClip}>{say('clip.close')}</Button>}>{say('clipNone')}</InlineNotice>
       )}
 
-      <ClipDialog clip={clip} mayDownload={runsTheMeeting} onClip={setClip} onClose={closeClip} />
+      {/* Keyed by the clip: another clip opens the dialog afresh, with nothing to reset after the first render */}
+      <ClipDialog key={clip?.media_id} clip={clip} mayDownload={runsTheMeeting} onClip={setClip} onClose={closeClip} />
     </div>
   );
 }

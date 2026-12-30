@@ -204,23 +204,20 @@ export default function Issues() {
         </>
       )}
 
-      <IssueDialog issue={current} refusal={refusal} onStep={stepTaken} onRefused={setRefusal} onRefusedStanding={refetch} onClose={() => setCurrent(null)} />
+      {/* Keyed by the issue: another issue opens the dialog afresh, with nothing to reset after the first render */}
+      <IssueDialog key={current?.issue_id} issue={current} refusal={refusal} onStep={stepTaken} onRefused={setRefusal} onRefusedStanding={refetch} onClose={() => setCurrent(null)} />
     </div>
   );
 }
 
 /** One issue, opened: its facts, its clip to watch, and what to do */
 function IssueDialog({ issue, refusal, onStep, onRefused, onRefusedStanding, onClose }) {
+  // Keyed by its issue on the page, so each issue starts with its own state: a reset in an effect would land after the
+  // first render and could wipe a step taken in between
   const [form, setForm] = useState(null);
   const [text, setText] = useState('');
   const [watching, setWatching] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setForm(null);
-    setText('');
-    setWatching(false);
-  }, [issue?.issue_id]);
 
   const take = async (doWhat) => {
     setBusy(true);

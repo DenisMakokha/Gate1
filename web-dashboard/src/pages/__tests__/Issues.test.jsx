@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, absoluteTime, relativeTime } from '../../ui';
 import { api, server } from '../../services/api';
+import { dialogAtOnce } from '../../test/auth';
 import issuesWords from '../../messages/issues';
 import { t, words } from '../../messages';
 import Issues from '../issues/Issues';
@@ -350,6 +351,24 @@ describe('Issues', () => {
     expect(to('/issues/ISS-C')).toHaveLength(1);
     expect(within(shown).getByRole('button', { name: say('detail.resolve') })).toBeInTheDocument();
     noRawWords();
+  });
+
+  it('a step taken the moment an issue opens from the address is kept: nothing resets the dialog after its first render', async () => {
+    const { to } = issuesServer({ onRequest: (call) => (call.url === '/issues/ISS-C' ? (config) => answer(config, 200, { issue: issueOf({ issue_id: 'ISS-C', type: 'filename_error', status: 'acknowledged', acknowledged_at: new Date().toISOString(), in_hand_with: { id: 8, name: 'Leader East' } }) }) : null) });
+
+    // As the healing cases' dialog did (run 52827095859): the dialog reset its form in an effect, which runs after the
+    // first render, and a click in between had its form wiped. The click here comes the moment the dialog is in the page
+    const opened = dialogAtOnce();
+
+    open('/?issue=ISS-C');
+    await opened;
+
+    const shown = screen.getByRole('dialog');
+
+    fireEvent.click(within(shown).getByRole('button', { name: say('detail.escalate') }));
+
+    expect(shown).toHaveTextContent(say('detail.escalateText'));
+    expect(to('/issues/ISS-C/escalate')).toHaveLength(0);
   });
 
   it('reads itself again every half minute while on screen, and again when asked', async () => {

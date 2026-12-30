@@ -49,3 +49,23 @@ export function signedInAs(user, { answered } = {}) {
 
   return mine;
 }
+
+/**
+ * Resolves the moment a dialog is put in the page, before the effects of its
+ * first render have run. A dialog opened from the address appears when a read
+ * comes back, outside any event, so this is the moment a test's next click can
+ * land in: what the click started must still be there after those effects.
+ */
+export function dialogAtOnce() {
+  return new Promise((resolve) => {
+    const isDialog = (node) => node.nodeType === 1 && (node.getAttribute('role') === 'dialog' || node.querySelector('[role="dialog"]') !== null);
+    const observer = new MutationObserver((mutations) => {
+      if (!mutations.some((mutation) => [...mutation.addedNodes].some(isDialog))) return;
+
+      observer.disconnect();
+      resolve();
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+}

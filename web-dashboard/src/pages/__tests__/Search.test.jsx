@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, formatBytes, relativeTime } from '../../ui';
 import { api, server } from '../../services/api';
+import { dialogAtOnce } from '../../test/auth';
 import searchWords from '../../messages/search';
 import { words } from '../../messages';
 import Search from '../search/Search';
@@ -274,6 +275,24 @@ describe('Search and playback', () => {
     open('/search?clip=MED-NOPE');
     expect(await screen.findByRole('alert')).toHaveTextContent(say('clipNone'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a step taken the moment a clip opens from the address is kept: nothing resets the dialog after its first render', async () => {
+    const { to } = searchServer();
+
+    // As the healing cases' dialog did (run 52827095859): the dialog reset its form in an effect, which runs after the
+    // first render, and a click in between had its form wiped. The click here comes the moment the dialog is in the page
+    const opened = dialogAtOnce();
+
+    open('/search?clip=MED-1');
+    await opened;
+
+    const shown = screen.getByRole('dialog');
+
+    fireEvent.click(within(shown).getByRole('button', { name: say('clip.report') }));
+
+    expect(shown).toHaveTextContent(say('clip.reportTitle'));
+    expect(to('/issues/report')).toHaveLength(0);
   });
 
   it('an issue is reported from the clip, and the clip then lists it', async () => {
