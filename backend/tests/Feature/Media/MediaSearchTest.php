@@ -3,6 +3,7 @@
 namespace Tests\Feature\Media;
 
 use App\Models\AuditLog;
+use App\Models\BackupDrive;
 use App\Models\Event;
 use App\Models\Group;
 use App\Models\Issue;
@@ -140,7 +141,7 @@ class MediaSearchTest extends ApiTestCase
         $row = $answer->json('clips.0');
 
         $this->assertSame([
-            'media_id', 'clip_tag', 'file', 'camera_number', 'card', 'editor', 'group', 'person', 'named', 'on_server', 'removed', 'backed_up', 'flagged', 'consent_no', 'watching', 'issues', 'brought_in', 'size_bytes',
+            'media_id', 'clip_tag', 'file', 'camera_number', 'card', 'editor', 'group', 'person', 'named', 'naming', 'on_server', 'removed', 'backed_up', 'flagged', 'consent_no', 'watching', 'issues', 'brought_in', 'size_bytes',
         ], array_keys($row));
         $this->assertSame('Mary Wanjiku · 34 · Asthma · Nairobi.MP4', $row['file'], 'the name the server shows, else the file');
         $this->assertSame('14A', $row['card']);
@@ -244,6 +245,47 @@ class MediaSearchTest extends ApiTestCase
 
         // Whoever runs the meeting, without a meeting named: every clip's standing
         $this->assertSame($counts, $this->getJson('/api/media/search')->json('counts'));
+    }
+
+    public function test_a_clip_is_on_a_disk_only_when_a_disk_in_service_holds_a_copy_and_only_what_nobody_decided_is_still_to_name(): void
+    {
+        $this->actingAsRole('admin');
+
+        $inService = BackupDrive::where('label', 'USB-1')->first();
+        $lost = $this->backupDisk('USB-LOST');
+        $lost->forceFill(['lost_at' => now()->subHour()])->save();
+        $retired = $this->backupDisk('USB-OLD');
+        $retired->forceFill(['status' => BackupDrive::RETIRED])->save();
+        $never = $this->backupDisk('USB-NEW');
+        $never->forceFill(['marker_token' => null, 'marked_at' => null])->save();
+        $old = Media::where('media_id', 'MED-OLD')->first();
+
+        // Verified copies on disks that are not in service, and one whose hash did not match on the disk that is
+        $this->backupOnDisk($this->mary2, $lost, $this->jane);
+        $this->backupOnDisk($old, $retired, $this->jane);
+        $this->backupOnDisk($old, $never, $this->jane);
+        $this->backupOnDisk($this->mary2, $inService, $this->jane, false);
+        // A clip an administrator kept without a name, and one set aside: both decided
+        $this->clip($this->event, $this->jane, ['media_id' => 'MED-KEPT', 'full_name' => 'Mary Naliaka', 'tag_status' => Media::TAG_UNTAGGED]);
+        $this->clip($this->event, $this->jane, ['media_id' => 'MED-ASIDE', 'full_name' => 'Mary Naliaka', 'tag_status' => Media::TAG_DISCARDED]);
+
+        $answer = $this->getJson('/api/media/search?' . http_build_query(['event_id' => $this->event->id, 'per_page' => 100]))->assertOk();
+
+        $this->assertSame(7, $answer->json('counts.all'));
+        $this->assertSame(3, $answer->json('counts.named'));
+        $this->assertSame(2, $answer->json('counts.to_name'), 'the two clips nobody has decided on; a clip kept without a name and one set aside are not still to name');
+        $this->assertSame(1, $answer->json('counts.backed_up'), 'as the Backup page counts it: a copy on a lost, a retired or a never-marked disk, or one whose hash did not match, is no copy');
+
+        $this->assertSame(['MED-MARYS'], $this->found(['backed_up' => '1']));
+        $this->assertSame(['MED-OFFLINE', 'MED-JOHNS'], $this->found(['named' => '0']), 'still to name, and no more');
+
+        $rows = collect($answer->json('clips'))->keyBy('media_id');
+
+        $this->assertSame(['named' => true, 'naming' => 'named', 'backed_up' => true], array_intersect_key($rows['MED-MARYS'], ['named' => 1, 'naming' => 1, 'backed_up' => 1]));
+        $this->assertSame(['named' => true, 'naming' => 'named', 'backed_up' => false], array_intersect_key($rows['MED-MARY2'], ['named' => 1, 'naming' => 1, 'backed_up' => 1]));
+        $this->assertSame(['named' => false, 'naming' => 'to_name'], array_intersect_key($rows['MED-JOHNS'], ['named' => 1, 'naming' => 1]));
+        $this->assertSame(['named' => false, 'naming' => 'kept_unnamed'], array_intersect_key($rows['MED-KEPT'], ['named' => 1, 'naming' => 1]));
+        $this->assertSame(['named' => false, 'naming' => 'set_aside'], array_intersect_key($rows['MED-ASIDE'], ['named' => 1, 'naming' => 1]));
     }
 
     /** @return string[] */

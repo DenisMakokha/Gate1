@@ -65,6 +65,8 @@ export default {
     issuesOne: '1 open issue',
     flagged: 'Flagged',
     toName: 'Still to name',
+    keptUnnamed: 'Kept without a name',
+    setAside: 'Set aside',
   },
 
   clip: {
@@ -77,8 +79,8 @@ export default {
     person: 'Who',
     age: '{count} years',
     consentNo: 'The person asked not to be filmed. This clip is never shown to Broadcast.',
-    named: 'Named',
-    toName: 'Still to name',
+    // How a clip stands in naming: the two last are decided, and not still to name
+    naming: { named: 'Named', to_name: 'Still to name', kept_unnamed: 'Kept without a name', set_aside: 'Set aside' },
     onServer: 'On the server',
     notOnServer: 'Not on the server yet',
     onDisk: 'A copy is on a backup disk',

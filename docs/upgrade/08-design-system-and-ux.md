@@ -849,7 +849,12 @@ whole — so, once the search was rebuilt the same day, it showed nothing. With 
 `GET /media/search` learned where a clip stands as a filter, and counts each standing. Found
 while the page was looked at, and fixed: the numbers sat in a card within a card, and the eight
 tabs ran past their row on a screen of 1280 (the words are shorter now). Help gains an answer on
-where to see how the clips stand.
+where to see how the clips stand. Later the same day, with the rebuilt pages on a real server built
+from the branch, the library's two standings were put on the rule the rest of the dashboard counts
+by: *On a disk* is a copy on a disk in service (it had said 7 where the Backup page said 5, a
+copy on a lost and on a retired disk included), and *Still to name* is a clip nobody has decided
+on (it had counted a clip kept without a name and one set aside); a row now says its naming in
+the design's four words, so that neither of those two is said to be still to name.
 
 *The Storage forecast* (rebuilt 30 December 2026) is for whoever runs the meeting with the
 storage team: the meeting's storage in numbers (brought in, copied at, the server's room, still to
@@ -935,6 +940,7 @@ sentence to a word a line in a narrow column (the notice now wraps its action un
 | D-26 | Correcting a card's camera. | A card is given its camera's number when a computer first reports it (what the app sent, else the digits at the end of the card's name), and nobody can change it after: an editor whose card shows the wrong camera cannot fix it. The coordinator's manual said it was done in *Cameras*, by a binding that nothing on the server reads; the manual and Help now say what is true, to name each card for its camera. **Waiting for the owner:** whether an administrator may correct a card's number in *Cameras* before its clips are named, the clips already named keeping the number they were given. |
 | D-28 | Who confirms a testimony. | The server's reading rule says testimony is personal data and leaders alone read it (`PersonalDataAccessTest`); its verify route lets QA and the QA lead confirm a case by its id all the same, though they may read none. No page ever offered QA that step. Since 30 December 2026 the Healing cases page gives confirming to the administrator, the only one who may both read and confirm, as the old page did in practice. **Waiting for the owner:** whether confirming is QA's (then QA must be allowed to read a case, which the reading rule forbids today) or the administrator's alone (then the verify route should refuse QA, and the two rules agree). |
 | D-29 | Sample sets. | The navigation's Review group names a screen *Sample sets*, and nothing else in the design, the server, the API or a manual says what a sample set is: there is no table, no route and no rule to build on, so no page was made for it. **Waiting for the owner:** what a sample set is for (a set of clips drawn for QA to look at? a set offered to Broadcast?), and then it is built as its own slice with the server first. |
+| D-30 | Addresses in upper case. | An address asked for before 30 December 2026 is kept in the table as it was typed, some with capital letters; since then the server keeps an address in lower case, and one address is one account whatever its case. Nothing is broken: the sign-in and the check for a taken address compare without regard to case, so an address kept in upper case is found and cannot be asked for twice. **Waiting for the owner:** whether the addresses already in the table are put in lower case once, by a migration that changes rows of the owners' data as the release is brought (it would stop if two rows differed only in case, rather than merge them). Until then they stay as typed. |
 
 ## 13. Acceptance criteria
 

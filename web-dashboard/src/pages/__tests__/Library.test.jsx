@@ -23,13 +23,13 @@ const OLDER = { id: 6, code: 'NAIROBI-2026', name: 'Nairobi 2026', status: 'comp
 /** Clips as the server describes them (backend/tests/Feature/Media/MediaSearchTest.php makes the same meeting) */
 const clipOf = (over = {}) => ({
   media_id: 'MED-1', clip_tag: 'JANE-4', file: 'MARY_WANJIKU_34_ASTHMA_NAIROBI__5C4B3A21.MP4', camera_number: 4, card: '14A', editor: { id: 1, name: 'Jane W.' }, group: { id: 1, group_code: 'GRP-EAST', name: 'Nairobi East' },
-  person: { full_name: 'Mary Wanjiku', age: 34, condition: 'Asthma', region: 'Nairobi', consent: 'yes' }, named: true, on_server: true, removed: false, backed_up: true, flagged: false, consent_no: false, watching: 'ready',
+  person: { full_name: 'Mary Wanjiku', age: 34, condition: 'Asthma', region: 'Nairobi', consent: 'yes' }, named: true, naming: 'named', on_server: true, removed: false, backed_up: true, flagged: false, consent_no: false, watching: 'ready',
   issues: { open: 0, list: [] }, brought_in: ago(12), size_bytes: 1_048_576, ...over,
 });
 const CLIPS = [
   clipOf({ media_id: 'MED-OFFLINE', clip_tag: 'MARY-2', file: 'MARY_NALIAKA_41_PNEUMONIA_MOMBASA__C0002.MP4', editor: { id: 3, name: 'Mary N.' }, group: { id: 2, group_code: 'GRP-WEST', name: 'Coast' }, person: { full_name: 'Mary Naliaka', age: 41, condition: 'Pneumonia', region: 'Mombasa', consent: 'unknown' }, on_server: false, backed_up: false, watching: 'offline', flagged: true, brought_in: ago(5) }),
   clipOf({ issues: { open: 1, list: [{ issue_id: 'ISS-9RT5', type: 'no_audio', severity: 'high', status: 'open', description: null, reported_by: { id: 5, name: 'Sam QA' }, reported_at: ago(4) }] } }),
-  clipOf({ media_id: 'MED-REMOVED', file: 'GONE.MP4', named: false, on_server: false, removed: true, backed_up: false, watching: 'removed', brought_in: ago(50) }),
+  clipOf({ media_id: 'MED-REMOVED', file: 'GONE.MP4', named: false, naming: 'to_name', on_server: false, removed: true, backed_up: false, watching: 'removed', brought_in: ago(50) }),
 ];
 const COUNTS = { all: 2, named: 2, to_name: 0, on_server: 1, backed_up: 1, open_issue: 1, flagged: 1, removed: 1 };
 

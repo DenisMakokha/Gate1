@@ -30,14 +30,14 @@ const ISSUE = { issue_id: 'ISS-9RT5', type: 'no_audio', severity: 'high', status
 const clipOf = (over = {}) => ({
   media_id: 'MED-2', clip_tag: 'PETER-1', file: 'MARY_WANJIKU_34_ASTHMA_NAIROBI__C0001.MP4', camera_number: 4, card: '14A',
   editor: PETER, group: EAST, person: { full_name: 'Mary Wanjiku', age: 34, condition: 'Asthma', region: 'Nairobi', consent: 'yes' },
-  named: true, on_server: true, removed: false, backed_up: false, flagged: false, consent_no: false, watching: 'ready',
+  named: true, naming: 'named', on_server: true, removed: false, backed_up: false, flagged: false, consent_no: false, watching: 'ready',
   issues: { open: 0, list: [] }, brought_in: ago(20), size_bytes: 1_048_576, ...over,
 });
 
 const CLIPS = [
   clipOf({ media_id: 'MED-OFFLINE', clip_tag: 'MARY-2', file: 'MARY_NALIAKA_41_PNEUMONIA_MOMBASA__C0002.MP4', camera_number: 2, card: '07B', editor: { id: 3, name: 'Mary N.' }, group: { id: 2, group_code: 'GRP-WEST', name: 'Coast' }, person: { full_name: 'Mary Naliaka', age: 41, condition: 'Pneumonia', region: 'Mombasa', consent: 'unknown' }, on_server: false, watching: 'offline', flagged: true, brought_in: ago(5) }),
   clipOf({ media_id: 'MED-1', clip_tag: 'JANE-4', file: 'MARY_WANJIKU_34_ASTHMA_NAIROBI__5C4B3A21.MP4', editor: JANE, issues: { open: 1, list: [ISSUE] }, brought_in: ago(12) }),
-  clipOf({ media_id: 'MED-3', clip_tag: 'PETER-3', file: 'PETER-3.MP4', named: false, brought_in: ago(30) }),
+  clipOf({ media_id: 'MED-3', clip_tag: 'PETER-3', file: 'PETER-3.MP4', named: false, naming: 'to_name', brought_in: ago(30) }),
 ];
 
 const answerOf = (over = {}) => ({ event_id: MEETING.id, clips: CLIPS, person: true, page: 1, per_page: 50, pages: 1, total: 3, generated_at: NOW, ...over });
@@ -140,6 +140,19 @@ describe('Search and playback', () => {
     expect(second[4]).toHaveTextContent(say('standingPill.issuesOne'));
     expect(second[4]).not.toHaveTextContent(say('watching.offline'));
     expect(within(rows[2]).getAllByRole('cell')[4]).toHaveTextContent(say('standingPill.toName'));
+    noRawWords();
+  });
+
+  it('a clip kept without a name and one set aside are said so: both are decided, and not still to name', async () => {
+    searchServer({ onRequest: (call) => (call.url === '/media/search' ? (config) => answer(config, 200, answerOf({
+      clips: [clipOf({ media_id: 'MED-K', named: false, naming: 'kept_unnamed' }), clipOf({ media_id: 'MED-S', named: false, naming: 'set_aside' }), clipOf({ media_id: 'MED-P', named: false, naming: 'to_name' })], total: 3,
+    })) : null) });
+    open();
+
+    const table = await screen.findByRole('table');
+    const pills = within(table).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[4].textContent);
+
+    expect(pills).toEqual([say('standingPill.keptUnnamed'), say('standingPill.setAside'), say('standingPill.toName')]);
     noRawWords();
   });
 
@@ -248,7 +261,7 @@ describe('Search and playback', () => {
     expect(shown).toHaveTextContent('1.0 MB');
     expect(shown).toHaveTextContent('Mary Wanjiku');
     expect(shown).toHaveTextContent('34 years · Asthma · Nairobi');
-    expect(within(shown).getByText(say('clip.named'))).toBeInTheDocument();
+    expect(within(shown).getByText(say('clip.naming.named'))).toBeInTheDocument();
     expect(within(shown).getByText(say('clip.onServer'))).toBeInTheDocument();
     expect(within(shown).getByText(say('clip.notOnDisk'))).toBeInTheDocument();
     expect(within(shown).getByText('No sound')).toBeInTheDocument();

@@ -25,15 +25,23 @@ export const whereCell = (row) => <span className="whitespace-nowrap text-ink">{
 
 export const broughtInCell = (row) => <span className="whitespace-nowrap text-ink" title={absoluteTime(row.brought_in)}>{relativeTime(row.brought_in)}</span>;
 
-/** Where a clip stands, as pills: what may be watched, what is open on it, what is flagged, what waits for a name */
-export const standingPills = (row) => (
-  <span className="flex flex-wrap gap-1.5">
-    {row.watching !== 'ready' && <StatusPill tone={row.watching === 'removed' ? 'danger' : 'neutral'}>{say(`watching.${row.watching}`)}</StatusPill>}
-    {row.issues.open > 0 && <StatusPill tone="warning">{say(row.issues.open === 1 ? 'standingPill.issuesOne' : 'standingPill.issues', { count: row.issues.open })}</StatusPill>}
-    {row.flagged && <StatusPill tone="warning">{say('standingPill.flagged')}</StatusPill>}
-    {!row.named && <StatusPill tone="neutral">{say('standingPill.toName')}</StatusPill>}
-  </span>
-);
+/** How a clip stands in naming, in the design's four words (08, section 11): named; still to name, which is nobody having decided; kept without a name; set aside. The last two are decided, and not still to name */
+export const namingOf = (row) => row.naming ?? (row.named ? 'named' : 'to_name');
+const PILL_OF = { to_name: 'toName', kept_unnamed: 'keptUnnamed', set_aside: 'setAside' };
+
+/** Where a clip stands, as pills: what may be watched, what is open on it, what is flagged, and its naming when it is not named */
+export const standingPills = (row) => {
+  const pill = PILL_OF[namingOf(row)];
+
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {row.watching !== 'ready' && <StatusPill tone={row.watching === 'removed' ? 'danger' : 'neutral'}>{say(`watching.${row.watching}`)}</StatusPill>}
+      {row.issues.open > 0 && <StatusPill tone="warning">{say(row.issues.open === 1 ? 'standingPill.issuesOne' : 'standingPill.issues', { count: row.issues.open })}</StatusPill>}
+      {row.flagged && <StatusPill tone="warning">{say('standingPill.flagged')}</StatusPill>}
+      {pill && <StatusPill tone="neutral">{say(`standingPill.${pill}`)}</StatusPill>}
+    </span>
+  );
+};
 
 /** The columns of a list of clips, as Search and playback and the Media library show them: six, so that the list fits a screen of 1440 with its Open in view */
 export const clipColumns = ({ headers, open }) => [

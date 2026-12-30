@@ -7,6 +7,7 @@ import { Fact } from '../Fact';
 import { severityTone, standingTone } from '../issues/shared';
 import search from '../../messages/search';
 import { ClipPlayer } from '../players/ClipPlayer';
+import { namingOf } from './cells';
 import { flagRefusal, refusalOf, say, wordOf } from './shared';
 
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
@@ -141,7 +142,7 @@ export function ClipDialog({ clip, mayDownload = false, onClip, onClose }) {
 
                 <Fact label={say('columns.standing')}>
                   <span className="flex flex-wrap gap-2">
-                    <StatusPill tone={clip.named ? 'success' : 'warning'}>{say(clip.named ? 'clip.named' : 'clip.toName')}</StatusPill>
+                    <StatusPill tone={namingOf(clip) === 'named' ? 'success' : 'neutral'}>{say(`clip.naming.${namingOf(clip)}`)}</StatusPill>
                     {clip.removed
                       ? <StatusPill tone="danger">{say('clip.removed')}</StatusPill>
                       : <StatusPill tone={clip.on_server ? 'success' : 'neutral'}>{say(clip.on_server ? 'clip.onServer' : 'clip.notOnServer')}</StatusPill>}

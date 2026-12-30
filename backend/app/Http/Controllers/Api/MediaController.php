@@ -9,6 +9,7 @@ use App\Models\Media;
 use App\Models\SdCard;
 use App\Models\User;
 use App\Support\ClipName;
+use App\Services\BackupService;
 use App\Services\ClipFileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -308,17 +309,21 @@ class MediaController extends Controller
         }
 
         $word = fn (string $field) => '%' . $request->input($field) . '%';
-        $verified = fn ($b) => $b->where('is_verified', true);
+        // A clip is on a disk as the Backup page counts it: a copy whose hash matched, on a disk in service (6.3). A copy on a disk that is lost or retired covers nothing
+        $inService = app(BackupService::class)->inServiceDiskIds();
+        $onDisk = fn ($b) => $b->where('is_verified', true)->whereIn('backup_drive_id', $inService);
+        $named = [Media::TAG_TAGGED, Media::LEGACY];
         $standing = $this->findable($user)->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->integer('event_id')));
 
-        // What there is of each standing in the meeting, whole, before anything is narrowed: the library's numbers and tabs
+        // What there is of each standing in the meeting, whole, before anything is narrowed: the library's numbers and tabs.
+        // Still to name is a clip nobody has decided on; one kept without a name and one set aside are decided (08, section 11)
         $kept = fn ($q) => $q->where('storage_state', '!=', Media::STORAGE_REMOVED);
         $counts = [
             'all' => $kept(clone $standing)->count(),
-            'named' => $kept(clone $standing)->whereIn('tag_status', [Media::TAG_TAGGED, Media::LEGACY])->count(),
-            'to_name' => $kept(clone $standing)->whereNotIn('tag_status', [Media::TAG_TAGGED, Media::LEGACY])->count(),
+            'named' => $kept(clone $standing)->whereIn('tag_status', $named)->count(),
+            'to_name' => $kept(clone $standing)->where('tag_status', Media::TAG_PENDING)->count(),
             'on_server' => $kept(clone $standing)->where('storage_state', Media::STORAGE_STORED)->count(),
-            'backed_up' => $kept(clone $standing)->whereHas('backups', $verified)->count(),
+            'backed_up' => $kept(clone $standing)->whereHas('backups', $onDisk)->count(),
             'open_issue' => $kept(clone $standing)->whereHas('issues', fn ($i) => $i->whereIn('status', self::STANDING))->count(),
             'flagged' => $kept(clone $standing)->where('broadcast_flagged', true)->count(),
             'removed' => (clone $standing)->where('storage_state', Media::STORAGE_REMOVED)->count(),
@@ -327,9 +332,9 @@ class MediaController extends Controller
         $page = $standing
             // A removed clip is in no list unless the removed are asked for
             ->when($request->boolean('removed'), fn ($q) => $q->where('storage_state', Media::STORAGE_REMOVED), $kept)
-            ->when($request->has('named'), fn ($q) => $q->{$request->boolean('named') ? 'whereIn' : 'whereNotIn'}('tag_status', [Media::TAG_TAGGED, Media::LEGACY]))
+            ->when($request->has('named'), fn ($q) => $request->boolean('named') ? $q->whereIn('tag_status', $named) : $q->where('tag_status', Media::TAG_PENDING))
             ->when($request->has('on_server'), fn ($q) => $q->where('storage_state', $request->boolean('on_server') ? '=' : '!=', Media::STORAGE_STORED))
-            ->when($request->has('backed_up'), fn ($q) => $q->{$request->boolean('backed_up') ? 'whereHas' : 'whereDoesntHave'}('backups', $verified))
+            ->when($request->has('backed_up'), fn ($q) => $q->{$request->boolean('backed_up') ? 'whereHas' : 'whereDoesntHave'}('backups', $onDisk))
             ->when($request->has('flagged'), fn ($q) => $q->where('broadcast_flagged', $request->boolean('flagged')))
             ->when($request->filled('q'), fn ($q) => $q->where(function ($part) use ($word, $request): void {
                 $part->where('media_id', 'ilike', $word('q'))->orWhere('clip_tag', 'ilike', $word('q'))->orWhere('filename', 'ilike', $word('q'))->orWhere('display_filename', 'ilike', $word('q'))->orWhere('full_name', 'ilike', $word('q'));
@@ -408,7 +413,7 @@ class MediaController extends Controller
             ? fn ($i) => $i->orderByRaw("case status when 'escalated' then 0 when 'open' then 1 when 'acknowledged' then 2 when 'in_progress' then 3 else 4 end, created_at desc, id desc")
             : fn ($i) => $i->whereIn('status', self::STANDING)->orderByDesc('created_at')->orderByDesc('id');
 
-        return ['editor:id,name', 'sdCard:id,sd_label', 'issues' => $issues, 'issues.reporter:id,name', 'backups' => fn ($b) => $b->where('is_verified', true)->select('id', 'media_id')];
+        return ['editor:id,name', 'sdCard:id,sd_label', 'issues' => $issues, 'issues.reporter:id,name', 'backups' => fn ($b) => $b->where('is_verified', true)->select('id', 'media_id', 'backup_drive_id')];
     }
 
     /**
@@ -422,6 +427,7 @@ class MediaController extends Controller
     {
         $shown = ! $this->ownClipsOnly($user);
         $editorIds = $clips->map(fn (Media $clip) => $clip->editor_id)->filter()->unique()->values();
+        $inService = app(BackupService::class)->inServiceDiskIds();
 
         // Each editor's group, in one question of the records
         $groups = $editorIds->isEmpty() ? collect() : DB::table('group_members as gm')->join('groups as g', 'g.id', '=', 'gm.group_id')
@@ -430,7 +436,7 @@ class MediaController extends Controller
 
         $said = fn ($issue) => ['issue_id' => $issue->issue_id, 'type' => $issue->type, 'severity' => $issue->severity, 'status' => $issue->status, 'description' => $issue->description, 'reported_by' => $issue->reporter ? ['id' => $issue->reporter->id, 'name' => $issue->reporter->name] : null, 'reported_at' => $issue->created_at?->toIso8601String()];
 
-        return $clips->map(function (Media $clip) use ($shown, $groups, $said): array {
+        return $clips->map(function (Media $clip) use ($shown, $groups, $said, $inService): array {
             $editor = $clip->editor;
             $group = $groups->get($clip->editor_id);
             $standing = $clip->issues->filter(fn ($issue) => in_array($issue->status, self::STANDING, true))->values();
@@ -445,9 +451,17 @@ class MediaController extends Controller
                 'group' => $group ? ['id' => $group->id, 'group_code' => $group->group_code, 'name' => $group->name] : null,
                 'person' => $shown ? ['full_name' => $clip->full_name, 'age' => $clip->age, 'condition' => $clip->condition, 'region' => $clip->region, 'consent' => $clip->consent_status] : null,
                 'named' => in_array($clip->tag_status, [Media::TAG_TAGGED, Media::LEGACY], true),
+                // How the clip stands in naming, in the design's four words: named, still to name (nobody has decided), kept without a name, set aside (08, section 11)
+                'naming' => match ($clip->tag_status) {
+                    Media::TAG_PENDING => 'to_name',
+                    Media::TAG_DISCARDED => 'set_aside',
+                    Media::TAG_UNTAGGED => 'kept_unnamed',
+                    default => 'named',
+                },
                 'on_server' => $clip->storage_state === Media::STORAGE_STORED,
                 'removed' => $clip->storage_state === Media::STORAGE_REMOVED,
-                'backed_up' => $clip->backups->isNotEmpty(),
+                // A copy whose hash matched, on a disk in service, as the Backup page counts a clip on a disk
+                'backed_up' => $clip->backups->contains(fn ($copy) => in_array((int) $copy->backup_drive_id, $inService, true)),
                 'flagged' => (bool) $clip->broadcast_flagged,
                 'consent_no' => $clip->consent_status === Media::CONSENT_NO,
                 'watching' => match (true) {
