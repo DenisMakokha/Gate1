@@ -71,7 +71,7 @@ describe('Settings, for an administrator', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
     expect(screen.getByRole('tab', { name: say('tabs.general') })).toHaveAttribute('aria-selected', 'true');
-    expect(within(general).getByLabelText(say('general.appName'))).toHaveValue('Gate 1 System');
+    await waitFor(() => expect(within(general).getByLabelText(say('general.appName'))).toHaveValue('Gate 1 System'));
 
     // No real address is kept: the field is empty and the one in use is said, never shown as a setting
     const url = within(general).getByLabelText(say('general.appUrl'));
@@ -90,7 +90,7 @@ describe('Settings, for an administrator', () => {
     fireEvent.click(screen.getByRole('tab', { name: say('tabs.mail') }));
     const mail = await screen.findByRole('region', { name: say('mail.heading') });
 
-    expect(within(mail).getByLabelText(say('mail.server'))).toHaveValue('smtp.example.com');
+    await waitFor(() => expect(within(mail).getByLabelText(say('mail.server'))).toHaveValue('smtp.example.com'));
     expect(within(mail).getByLabelText(say('mail.port'))).toHaveValue(587);
     expect(within(mail).getByLabelText(say('mail.password'))).toHaveValue('');
     expect(within(mail).getByText(say('mail.passwordKept'))).toBeInTheDocument();
@@ -103,6 +103,8 @@ describe('Settings, for an administrator', () => {
     renderAt();
 
     const general = await screen.findByRole('region', { name: say('general.heading') });
+    // The answer is in before anything is typed: arriving later, it would overwrite what was typed
+    await waitFor(() => expect(within(general).getByLabelText(say('general.appName'))).toHaveValue('Gate 1 System'));
 
     fireEvent.change(within(general).getByLabelText(say('general.appName')), { target: { value: 'Gate 1' } });
     fireEvent.change(within(general).getByLabelText(say('general.appUrl')), { target: { value: 'not an address' } });
@@ -125,6 +127,7 @@ describe('Settings, for an administrator', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: say('tabs.mail') }));
     const mail = await screen.findByRole('region', { name: say('mail.heading') });
+    await waitFor(() => expect(within(mail).getByLabelText(say('mail.server'))).toHaveValue('smtp.example.com'));
 
     fireEvent.click(within(mail).getByRole('button', { name: say('mail.save') }));
 
