@@ -609,15 +609,22 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Export routes
-    Route::prefix('export')->group(function () use ($leaders, $backupRoles) {
-        Route::middleware('role:admin')->group(function () {
+    // Downloads in CSV (the Reports page, 03 the reports): whoever reads a page may take its list
+    Route::prefix('export')->group(function () use ($operational, $leaders, $backupRoles) {
+        Route::middleware("role:{$operational}")->group(function () {
             Route::get('/media', [ExportController::class, 'exportMedia']);
-            Route::get('/audit-logs', [ExportController::class, 'exportAuditLogs']);
+        });
+
+        Route::middleware("role:{$leaders}")->group(function () {
             Route::get('/healing-cases', [ExportController::class, 'exportHealingCases']);
         });
 
-        Route::middleware('role:admin,qa,qa-lead')->group(function () {
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/audit-logs', [ExportController::class, 'exportAuditLogs']);
+        });
+
+        // QA reads every issue, and whoever looks after the meeting does too (a group leader their own groups')
+        Route::middleware('role:admin,team-lead,group-leader,qa,qa-lead')->group(function () {
             Route::get('/issues', [ExportController::class, 'exportIssues']);
         });
 
@@ -630,14 +637,11 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Reports routes (JSON)
-    Route::prefix('reports')->group(function () use ($operational, $leaders) {
+    // Reports routes (JSON): the day in numbers and the meeting in numbers
+    Route::prefix('reports')->group(function () use ($leaders) {
         Route::middleware("role:{$leaders}")->group(function () {
+            Route::get('/', [ExportController::class, 'index']);
             Route::get('/daily-summary', [ExportController::class, 'dailySummary']);
-            Route::get('/quick-stats', [ExportController::class, 'quickStats']);
-        });
-
-        Route::middleware("role:{$operational}")->group(function () {
             Route::get('/event/{eventId}', [ExportController::class, 'eventReport']);
         });
     });

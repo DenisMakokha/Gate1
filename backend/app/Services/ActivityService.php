@@ -91,8 +91,7 @@ class ActivityService
             return null;
         }
 
-        return User::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $reader->ledGroups()->pluck('id')))
-            ->pluck('id')->push($reader->id)->unique()->values()->all();
+        return $reader->editorsSeen()->push($reader->id)->unique()->values()->all();
     }
 
     // The cards

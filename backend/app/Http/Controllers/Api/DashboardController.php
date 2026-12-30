@@ -1425,11 +1425,7 @@ class DashboardController extends Controller
      */
     private function editorsSeenBy(User $user): array
     {
-        if ($user->hasOperationalAccess()) {
-            return User::whereHas('roles', fn($q) => $q->where('slug', 'editor'))->pluck('id')->toArray();
-        }
-
-        return User::whereHas('groups', fn($q) => $q->whereIn('groups.id', $user->ledGroups()->pluck('id')))->pluck('id')->toArray();
+        return $user->editorsSeen()->all();
     }
 
     /**

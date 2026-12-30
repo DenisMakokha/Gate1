@@ -1,61 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Bell, HardDrive, TrendingUp } from 'lucide-react';
 import { backupService, dashboardService } from '../../services/api';
-import { absoluteTime, Count, DataTable, EmptyState, InlineNotice, Loading, Progress, Skeleton, StatusPill } from '../../ui';
+import { absoluteTime, DataTable, EmptyState, InlineNotice, Loading, Progress, Skeleton, StatusPill } from '../../ui';
 import { say } from './shared';
-
-/**
- * One read of the server, kept while the part is shown: the answer, whether it is under way,
- * whether it failed, and the way to read again.
- */
-export function useAnswer(load) {
-  const [answer, setAnswer] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const alive = useRef(true);
-
-  const read = useCallback(async ({ quiet = false } = {}) => {
-    try {
-      const found = await load();
-
-      if (alive.current) {
-        setAnswer(found);
-        setFailed(false);
-      }
-    } catch {
-      if (alive.current && !quiet) setFailed(true);
-    } finally {
-      if (alive.current) setLoading(false);
-    }
-  }, [load]);
-
-  useEffect(() => {
-    alive.current = true;
-    setLoading(true);
-    setAnswer(null);
-    void read();
-
-    return () => { alive.current = false; };
-  }, [read]);
-
-  return { answer, loading, failed, read };
-}
-
-/** A number that is not zero is said in a colour, as the other pages say theirs */
-const TONE = { warning: '[&>span:first-of-type]:text-warning', danger: '[&>span:first-of-type]:text-danger' };
-
-/** Each number as [label, value, decimals an average keeps, the colour of one that is not zero] */
-const numbers = (items) => items.map(([label, value, decimals, tone]) => ({ label, value, decimals, tone }));
-
-const Numbers = ({ label, items }) => (
-  <section aria-label={label} className="rounded-card border border-line bg-surface p-5 lg:p-6">
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-      {items.map((item) => (
-        <Count key={item.label} label={item.label} value={item.value ?? 0} decimals={item.decimals ?? 0} className={item.tone && item.value > 0 ? TONE[item.tone] : undefined} />
-      ))}
-    </div>
-  </section>
-);
+import { Numbers, numbers } from '../Numbers';
+import { useAnswer } from '../useAnswer';
 
 const Heading = ({ icon: Icon, children, lead }) => (
   <div className="flex flex-col gap-1">

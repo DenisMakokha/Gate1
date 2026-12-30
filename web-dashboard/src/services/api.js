@@ -279,9 +279,9 @@ export const exportService = {
 };
 
 export const reportsService = {
+  index: () => api.get('/reports'),
   dailySummary: (params) => api.get('/reports/daily-summary', { params }),
-  eventReport: (eventId, params) => api.get(`/reports/event/${eventId}`, { params }),
-  getQuickStats: (params) => api.get('/reports/quick-stats', { params }),
+  eventReport: (eventId) => api.get(`/reports/event/${eventId}`),
 };
 
 export const activityFeedService = {

@@ -312,6 +312,18 @@ minute while it is on screen. Nothing is written for the page: it is read
 from the server's own records, so it cannot disagree with them. **Audit** has
 every change, for administrators; this is the day in words.
 
+### 4.8 Reports
+
+**Reports** shows one meeting and one day (today by default). *The day in
+numbers* says what the day brought: the copies, the clips and their size, the
+second copy made, the issues, and each editor who brought in a clip. *The
+meeting in numbers* says how the whole meeting stands: clips, the share on
+disks, copies, issues, and clips by group and by editor. Under them, *Take a
+list away* offers the files a spreadsheet opens, each made when you ask for
+it: the clips, the issues, the healing cases, how the editors did over the
+last seven days, the second copy copy by copy, and the record. A coordinator
+and a group leader are offered fewer, by the same rule as their pages.
+
 ---
 
 ## 5. What you must not do
@@ -366,6 +378,7 @@ For what is the server's and not the operator's:
 | Say who is on when; mark someone arrived or left | Shifts |
 | See what needs a person now; the cards of the meeting; how much is on disks | Operations center |
 | See what happened today, or on another day of the meeting | Activity |
+| See the day and the meeting in numbers; take a list away as a file | Reports |
 
 ---
 

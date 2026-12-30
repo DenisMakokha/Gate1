@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Support\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -121,6 +122,20 @@ class User extends Authenticatable implements JWTSubject
     public function hasOperationalAccess(): bool
     {
         return $this->isAdmin() || $this->isTeamLead();
+    }
+
+    /**
+     * The editors whose rows this account reads on the meeting's pages: every editor for whoever
+     * looks after the meeting, and for a group leader the editors of the groups they lead, never
+     * another group's (their ids).
+     */
+    public function editorsSeen(): Collection
+    {
+        if ($this->hasOperationalAccess()) {
+            return User::whereHas('roles', fn ($q) => $q->where('slug', 'editor'))->pluck('id');
+        }
+
+        return User::whereHas('groups', fn ($q) => $q->whereIn('groups.id', $this->ledGroups()->pluck('id')))->pluck('id');
     }
 
     /**

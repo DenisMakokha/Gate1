@@ -137,6 +137,14 @@ their clips, the sign-offs of your editors, and the meeting's own steps. Choose 
 day, and **What to show** with the day's count beside each kind; **Show
 more** brings what came before. Another group's rows are never shown to you.
 
+### 3.9 Reports
+
+**Reports** shows one meeting and one day (today by default) for your own
+groups: the day in numbers (the copies, the clips, the second copy and the
+issues of your editors), the meeting in numbers, and the lists to take away
+as files a spreadsheet opens: the issues of your groups, the cases of your
+groups, and how your editors did over the last seven days.
+
 ---
 
 ## 4. What you must not do
@@ -176,6 +184,7 @@ more** brings what came before. Another group's rows are never shown to you.
 | Say who is on when | Shifts |
 | See what needs a person now in your groups | Operations center → *Attention* |
 | See what happened today in your groups | Activity |
+| See the day in numbers for your groups; take a list away as a file | Reports |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

@@ -670,6 +670,22 @@ A screen is not finished until all of these exist for it.
   is about. One addition to the kit came with it: `timeOfDay` in
   `format.js`, the time of day of a server timestamp. Help gains an answer
   on where to see what happened.
+  *Reports*: the meeting chosen above (the one in progress by default) and
+  the day (today by default); the day in numbers (copies, copies finished,
+  clips brought in, clips with an error, what was brought in, the second
+  copy made, the issues), each editor who brought in a clip with their
+  numbers; the meeting in numbers (clips, on a disk and read back, copies,
+  issues) with the share on disks as a bar and the quality line, and clips
+  by group and by editor; then the lists to take away, each made when asked
+  for as a file a spreadsheet opens, and only those the server says this
+  person may take. The page it replaces offered every download to everyone
+  and was refused at the click; its two numbers answered a server error on
+  PostgreSQL, and three of its downloads had never been made. With the page
+  came the routes' fixes, each closed with tests: the day and the meeting
+  answer on this database and scope a leader to their own; the clips, the
+  issues and the cases are whoever reads their pages'; the issues download
+  is the meeting's; the files' columns are the columns there are. Help
+  gains an answer on taking a list away.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

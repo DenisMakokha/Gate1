@@ -156,6 +156,16 @@ the day's count beside each kind; **Show more** brings what came before. When
 a leader asks what became of a card or when a shift was changed, this is the
 page to read. **Audit** is an administrator's; this is yours.
 
+### 3.9 Reports
+
+**Reports** shows one meeting and one day (today by default): the day in
+numbers (the copies, the clips, the second copy, the issues, each editor who
+brought in a clip), the meeting in numbers (clips, the share on disks,
+issues, clips by group and by editor), and the lists to take away as files a
+spreadsheet opens: the clips, the issues, the healing cases and how the
+editors did over the last seven days. The record and the second copy's file
+are not yours; they are on **Audit** and **Backup**.
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -219,6 +229,7 @@ and read back, and the editors concerned are given another disk.
 | Say who is on when; mark someone arrived or left | Shifts |
 | See what needs a person now | Operations center → *Attention* |
 | See what happened today, or on another day of the meeting | Activity |
+| See the day and the meeting in numbers; take a list away as a file | Reports |
 
 ---
 
