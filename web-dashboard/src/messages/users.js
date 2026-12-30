@@ -9,6 +9,8 @@ export default {
   },
 
   tabs: { label: 'Parts of Users', accounts: 'Accounts', invitations: 'Invitations', many: 'Many at once' },
+  loadFailed: 'What is needed to bring people in could not be read.',
+  readAgain: 'Read again',
   cancel: 'Cancel',
 
   roles: { label: 'All roles', any: 'Every role' },
@@ -89,6 +91,7 @@ export default {
   invitations: {
     heading: 'An invitation link',
     lead: 'A link a person follows to make their own account, with the role and the group chosen here. It works a set number of times, until a set day.',
+    leadNoGroup: 'A link a person follows to make their own account, with the role chosen here. It works a set number of times, until a set day.',
     role: 'Role',
     group: 'Group',
     groupNone: 'No group in particular',
@@ -122,6 +125,7 @@ export default {
   many: {
     heading: 'Many at once',
     lead: 'One line a person: name, email, phone, with the phone left out if there is none. A first line naming the columns is fine. Each gets the role and the group chosen here.',
+    leadNoGroup: 'One line a person: name, email, phone, with the phone left out if there is none. A first line naming the columns is fine. Each gets the role chosen here.',
     template: 'Put the template in',
     templateText: 'name,email,phone\nRose Awiti,rose@example.com,+254 700 000 000',
     file: 'Or choose a file',

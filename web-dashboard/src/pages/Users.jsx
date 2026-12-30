@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { groupService, userService } from '../services/api';
 import users from '../messages/users';
 import { words } from '../messages';
-import { InlineNotice, Skeleton, Tabs } from '../ui';
+import { Button, InlineNotice, Skeleton, Tabs } from '../ui';
+import { statusOf } from './refusal';
 import Accounts from './users/Accounts';
 import Invitations from './users/Invitations';
 import Many from './users/Many';
@@ -32,6 +33,12 @@ const groupsOf = (answer) => (Array.isArray(answer) ? answer : answer?.data ?? [
  * manager, invitations and adding many at once for the roles the server lets them give. The
  * page it replaces asked every manager for the list of accounts, which the server keeps to
  * administrators: a group leader opened it to an empty page and refusals in the console.
+ *
+ * The groups too are not every manager's to read: the server keeps them to administrators, the
+ * coordinator and group leaders, and refuses the others. A refusal is not a failure of the page: it
+ * says there is no group to choose, and the invitation and the many go for no group in particular.
+ * Until 31 December 2026 the page read the groups for every manager, so on a real server a QA lead
+ * and a backup lead opened Users to "The accounts could not be read." and no tab that worked.
  */
 export default function Users() {
   const { user } = useAuth();
@@ -55,7 +62,14 @@ export default function Users() {
 
   const read = useCallback(async () => {
     try {
-      const [rolesAnswer, groupsAnswer] = await Promise.all([userService.getRoles(), groupService.getAll()]);
+      const [rolesAnswer, groupsAnswer] = await Promise.all([
+        userService.getRoles(),
+        groupService.getAll().catch((error) => {
+          if (Number(statusOf(error)) === 403) return [];
+
+          throw error;
+        }),
+      ]);
 
       setRoles(Array.isArray(rolesAnswer) ? rolesAnswer : []);
       setGroups(groupsOf(groupsAnswer));
@@ -84,7 +98,11 @@ export default function Users() {
 
       {(!ready || failed) && (
         <div className="flex flex-col gap-4">
-          {failed && <InlineNotice tone="danger">{say('accounts.loadFailed')}</InlineNotice>}
+          {failed && (
+            <InlineNotice role="alert" tone="danger" action={<Button size="sm" variant="quiet" onClick={() => { setReady(false); void read(); }}>{say('readAgain')}</Button>}>
+              {say('loadFailed')}
+            </InlineNotice>
+          )}
           {!ready && <Skeleton kind="card" />}
         </div>
       )}

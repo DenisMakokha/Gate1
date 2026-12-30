@@ -100,7 +100,7 @@ export default function Many({ roles, groups, mayGive }) {
       <section aria-labelledby="many-heading" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 lg:p-6">
         <div className="flex flex-col gap-0.5">
           <h2 id="many-heading" className="text-title text-ink">{say('many.heading')}</h2>
-          <p className="max-w-3xl text-caption text-ink-secondary">{say('many.lead')}</p>
+          <p className="max-w-3xl text-caption text-ink-secondary">{say((groups ?? []).length > 0 ? 'many.lead' : 'many.leadNoGroup')}</p>
         </div>
 
         <Field id="many-csv" label={say('many.csv.label')} help={say(people.length === 1 ? 'many.peopleOne' : 'many.peopleMany', { n: people.length })} error={own} forceError={own != null}>
@@ -117,9 +117,12 @@ export default function Many({ roles, groups, mayGive }) {
           <Field id="many-role" label={say('many.role')}>
             {(input) => <Select {...input} value={role} options={give.map((one) => ({ value: one.slug, label: one.name ?? t(`role.${one.slug}`) }))} onChange={(e) => setRole(e.target.value)} />}
           </Field>
-          <Field id="many-group" label={say('many.group')}>
-            {(input) => <Select {...input} value={group} options={groupOptions} onChange={(e) => setGroup(e.target.value)} />}
-          </Field>
+          {/* As in an invitation: no groups to choose from means no group in particular */}
+          {(groups ?? []).length > 0 && (
+            <Field id="many-group" label={say('many.group')}>
+              {(input) => <Select {...input} value={group} options={groupOptions} onChange={(e) => setGroup(e.target.value)} />}
+            </Field>
+          )}
         </div>
 
         <span className="flex items-center gap-3">

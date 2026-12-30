@@ -125,6 +125,9 @@ const settled = async () => {
   await screen.findByRole('tab', { name: 'Invitations' });
 };
 
+/** No word is shown as the name it is kept under ("accounts.loadFailed"): a path left in the page is a word missing */
+const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w.])[a-z]+\.[a-z][A-Za-z]*\b(?!\.[a-z])/);
+
 const renderAt = () => render(<AuthProvider><ToastProvider><Users /></ToastProvider></AuthProvider>);
 
 afterEach(cleanup);
@@ -403,5 +406,49 @@ describe('Users, for a manager who is not an administrator', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Many at once' }));
 
     expect(within(screen.getByLabelText(say('many.role'))).getAllByRole('option').map((one) => one.textContent)).toEqual(['Editor']);
+  });
+
+  // Found on a real server on 31 December 2026: the server refuses the groups to a QA lead and a backup lead, and the page had read them for every manager
+  it('a QA lead and a backup lead, refused the groups, still make an invitation and add many at once, for no group in particular', async () => {
+    const { asked } = usersServer({ who: { ...ADMIN, id: 61, name: 'Sam QA', roles: ['qa-lead'] }, onRequest: (call) => (call.url === '/groups' ? { status: 403, data: { error: 'Unauthorized. Required roles: admin, team-lead, group-leader' } } : null) });
+    renderAt();
+    await settled();
+
+    expect(screen.queryByText(say('loadFailed'))).not.toBeInTheDocument();
+    expect(screen.getByText(say('lead.manager'))).toBeInTheDocument();
+    expect(asked.filter((call) => call.url === '/groups')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Invitations' }));
+    expect(within(screen.getByLabelText(say('invitations.role'))).getAllByRole('option').map((one) => one.textContent)).toEqual(['QA']);
+    expect(screen.queryByLabelText(say('invitations.group'))).not.toBeInTheDocument();
+    // The lead does not speak of a group that cannot be chosen
+    expect(screen.getByText(say('invitations.leadNoGroup'))).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(say('invitations.role')), { target: { value: 'qa' } });
+    fireEvent.click(screen.getByRole('button', { name: say('invitations.make') }));
+
+    await waitFor(() => expect(asked.find((call) => call.url === '/users/invitations' && call.method === 'post')?.body).toMatchObject({ role: 'qa', group_id: null }));
+    expect(await screen.findByLabelText(say('invitations.linkLabel'))).toBeInTheDocument();
+    noRawWords();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Many at once' }));
+    expect(screen.queryByLabelText(say('many.group'))).not.toBeInTheDocument();
+    expect(screen.getByText(say('many.leadNoGroup'))).toBeInTheDocument();
+    expect(within(screen.getByLabelText(say('many.role'))).getAllByRole('option').map((one) => one.textContent)).toEqual(['QA']);
+  });
+
+  it('when what is needed cannot be read, it is said in the page’s words with the way to read again, and reading again works', async () => {
+    let tries = 0;
+    usersServer({ onRequest: (call) => (call.url === '/users/roles' && ++tries === 1 ? { status: 500, data: { message: 'Server Error' } } : null) });
+    renderAt();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(say('loadFailed'));
+    expect(screen.queryByText('Server Error')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(say('invitations.role'))).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: say('readAgain') }));
+
+    expect(await screen.findByLabelText(say('invitations.role'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

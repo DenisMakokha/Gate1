@@ -123,16 +123,19 @@ export default function Invitations({ roles, groups, mayGive }) {
       <section aria-labelledby="invitations-make" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 lg:p-6">
         <div className="flex flex-col gap-0.5">
           <h2 id="invitations-make" className="text-title text-ink">{say('invitations.heading')}</h2>
-          <p className="max-w-3xl text-caption text-ink-secondary">{say('invitations.lead')}</p>
+          <p className="max-w-3xl text-caption text-ink-secondary">{say((groups ?? []).length > 0 ? 'invitations.lead' : 'invitations.leadNoGroup')}</p>
         </div>
 
         <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field id="invitation-role" label={say('invitations.role')}>
             {(input) => <Select {...input} value={role} options={give.map((one) => ({ value: one.slug, label: one.name ?? t(`role.${one.slug}`) }))} onChange={(e) => setRole(e.target.value)} />}
           </Field>
-          <Field id="invitation-group" label={say('invitations.group')}>
-            {(input) => <Select {...input} value={group} options={groupOptions} onChange={(e) => setGroup(e.target.value)} />}
-          </Field>
+          {/* No groups to choose from, for a manager the server shows none to: the invitation is for no group in particular */}
+          {(groups ?? []).length > 0 && (
+            <Field id="invitation-group" label={say('invitations.group')}>
+              {(input) => <Select {...input} value={group} options={groupOptions} onChange={(e) => setGroup(e.target.value)} />}
+            </Field>
+          )}
           <Field id="invitation-uses" label={say('invitations.uses')} help="1 to 500">
             {(input) => <TextInput {...input} type="number" min="1" max="500" value={uses} onChange={(e) => setUses(e.target.value)} />}
           </Field>

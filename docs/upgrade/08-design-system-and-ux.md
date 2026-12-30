@@ -529,7 +529,13 @@ A screen is not finished until all of these exist for it.
   before asked every manager for the list of accounts, which the server keeps to
   administrators, so a group leader opened it to an empty page. A link leads to the
   dashboard of the server's own address (03, accounts), never to a developer's machine.
-  An account's groups are changed in *Groups*, by an administrator (D-25).
+  An account's groups are changed in *Groups*, by an administrator (D-25). Found later
+  (31 December 2026) with every role's pages on a real server built from the branch: a QA
+  lead and a backup lead opened *Users* to *The accounts could not be read.*, and no tab
+  worked, because the page read the groups for every manager and the server keeps them to
+  administrators, the coordinator and group leaders. A refusal of the groups now means there
+  is no group to choose: the two parts open without one, and their leads do not speak of a
+  group; a real failure is said in the page's own words, with the way to read again.
   *Events*: the meeting in progress first, as its own headline, with how its
   close-out stands and the way to Close-out; then every meeting in one list, its
   standing as a word with a tone and its close-out under it. A meeting is made
