@@ -642,11 +642,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         });
     });
 
-    // Activity Feed routes
+    // What happened in the meeting: whoever looks after the meeting, the coordinator included
     Route::middleware("role:{$leaders}")->prefix('activity-feed')->group(function () {
         Route::get('/', [ActivityFeedController::class, 'index']);
-        Route::get('/timeline', [ActivityFeedController::class, 'timeline']);
-        Route::get('/stats', [ActivityFeedController::class, 'stats']);
     });
 
     // Shift/Schedule routes

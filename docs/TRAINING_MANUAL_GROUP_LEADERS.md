@@ -129,6 +129,14 @@ backup team's. **Productivity** says how the day goes for your editors: clips
 an hour, clips by the hour, who is bringing them in, and the copies that are
 slow.
 
+### 3.8 What happened, in Activity
+
+**Activity** shows one day of the meeting in words, the newest first, for
+your own groups: your editors' cards and copies, their shifts, the issues on
+their clips, the sign-offs of your editors, and the meeting's own steps. Choose the
+day, and **What to show** with the day's count beside each kind; **Show
+more** brings what came before. Another group's rows are never shown to you.
+
 ---
 
 ## 4. What you must not do
@@ -167,6 +175,7 @@ slow.
 | Approve someone who asked for an account | Approvals (your groups) |
 | Say who is on when | Shifts |
 | See what needs a person now in your groups | Operations center → *Attention* |
+| See what happened today in your groups | Activity |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

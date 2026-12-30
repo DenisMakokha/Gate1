@@ -298,6 +298,20 @@ clips by the hour, who is bringing them in, and the copies that are slow. The
 board of every group is in **Oversight**; **Open Oversight** at the top goes
 there.
 
+### 4.7 What happened, in Activity
+
+**Activity** shows one day of the meeting, today by default, the newest
+first: every card's movements (seen, a copy started, paused or finished,
+cleared, taken out early), every shift (made, changed, someone arrived or
+left), every issue (reported, escalated, resolved) and the meeting's own steps
+(started, the close-out begun, signed off, closed, a nudge, the clearing of
+cards switched on or off). Each line says who did what, in words. Choose the
+meeting and the day, and **What to show** with the day's count beside each
+kind; **Show more** brings what came before. Today is read again every half
+minute while it is on screen. Nothing is written for the page: it is read
+from the server's own records, so it cannot disagree with them. **Audit** has
+every change, for administrators; this is the day in words.
+
 ---
 
 ## 5. What you must not do
@@ -351,6 +365,7 @@ For what is the server's and not the operator's:
 | Approve or refuse someone who asked for an account | Approvals |
 | Say who is on when; mark someone arrived or left | Shifts |
 | See what needs a person now; the cards of the meeting; how much is on disks | Operations center |
+| See what happened today, or on another day of the meeting | Activity |
 
 ---
 

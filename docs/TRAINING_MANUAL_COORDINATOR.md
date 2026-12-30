@@ -147,6 +147,15 @@ are the backup team's, on **Backup**. **Productivity** says how the day goes:
 clips an hour, clips by the hour, who is bringing them in, and the copies that
 are slow.
 
+### 3.8 What happened, in Activity
+
+**Activity** shows one day of the meeting in words, the newest first: every
+card's movements, every shift, every issue and the meeting's own steps, each
+with who did it. Choose the meeting and the day, and **What to show** with
+the day's count beside each kind; **Show more** brings what came before. When
+a leader asks what became of a card or when a shift was changed, this is the
+page to read. **Audit** is an administrator's; this is yours.
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -209,6 +218,7 @@ and read back, and the editors concerned are given another disk.
 | Approve someone who asked for an account | Approvals |
 | Say who is on when; mark someone arrived or left | Shifts |
 | See what needs a person now | Operations center → *Attention* |
+| See what happened today, or on another day of the meeting | Activity |
 
 ---
 

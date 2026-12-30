@@ -286,8 +286,6 @@ export const reportsService = {
 
 export const activityFeedService = {
   get: (params) => api.get('/activity-feed', { params }),
-  timeline: (params) => api.get('/activity-feed/timeline', { params }),
-  stats: (params) => api.get('/activity-feed/stats', { params }),
 };
 
 export const qualityControlService = {

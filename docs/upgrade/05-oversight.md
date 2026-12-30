@@ -180,6 +180,8 @@ The editor sees the same counts for themselves in the agent's home screen: **Loa
 | Time shown | "updated N s ago" and the server time, so nobody argues about a stale screen |
 | Activity feed | The existing feed, now fed by custody events and audit rows: "SD-014 cleared by Jane", "Peter renamed 5 clips" |
 
+The Activity page, as implemented (30 December 2026): read from the server's own records when it is asked, the custody events and the record, a meeting and a day at a time, and nothing is written for it ("SD-014 cleared by Jane" as *Jane Doe cleared SD-014, camera 14: 40 clips*). A clip's own naming is not in the day's list, since a meeting names hundreds of clips a day; it is counted on the boards. The `activity_feed` table, which nothing has ever written to, is no longer read (03, what happened).
+
 The existing `LiveOperations` page (3-second polling) and `EditorStatus` (30-second polling) are replaced by this board, so the server answers one poller per open screen instead of three. As implemented (4.4): both are removed from the dashboard, with the live tab of the Operations page, which now points here; an administrator, the coordinator and a group leader land on this page as Home (08, section 3). The server's old `/dashboard/live-operations` answer is left in place for anything else that reads it.
 
 ## 5. Alerts

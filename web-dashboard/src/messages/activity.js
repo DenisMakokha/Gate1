@@ -1,0 +1,26 @@
+// Activity: what happened in the meeting, one day at a time, read from the server's own records (03,
+// what happened). For the administrators, the coordinator and group leaders; a group leader reads
+// their own rows, their editors' and the meeting's own steps.
+export default {
+  title: 'Activity',
+  lead: 'What happened in the meeting, one day at a time: every card’s movements, every shift, every issue and the meeting’s own steps, the newest first.',
+  refresh: 'Read again',
+  readAt: 'Read {when}',
+  live: 'Read again every half minute while today is shown.',
+  loadFailed: 'The day could not be read.',
+  noMeeting: { title: 'Make a meeting first', text: 'Activity shows one meeting. Make the meeting in Events, or start one.', toEvents: 'Go to Events' },
+  meetingsFailed: 'The meetings could not be read.',
+  meeting: { label: 'Meeting' },
+  day: { label: 'Day', previous: 'The day before', today: 'Today', next: 'The day after' },
+  kind: { label: 'What to show', all: 'Everything', cards: 'Cards and copies', issues: 'Issues', shifts: 'Shifts', meeting: 'The meeting' },
+  kinds: { cards: 'Cards', issues: 'Issues', shifts: 'Shifts', meeting: 'The meeting' },
+  countKind: '{kind} ({n})',
+  heading: 'What happened',
+  countOne: '{n} thing on {day}',
+  count: '{n} things on {day}',
+  columns: { when: 'When', what: 'What', kind: 'Kind' },
+  server: 'The server',
+  more: 'Show more',
+  moreBusy: 'Reading…',
+  empty: { title: 'Nothing happened on this day', noneKind: 'Nothing of this kind on this day', text: 'When a card moves, a shift is made, someone arrives, an issue is reported or the meeting takes a step, it is here.' },
+};

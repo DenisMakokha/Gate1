@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarDay, formatBytes, parseDate, percent, relativeTime } from '../format';
+import { calendarDay, formatBytes, parseDate, percent, relativeTime, timeOfDay } from '../format';
 
 describe('formatBytes', () => {
   it('writes a size as the agent does, so one file reads the same on both surfaces', () => {
@@ -27,6 +27,16 @@ describe('calendarDay', () => {
     expect(calendarDay('2026-12-28T23:30:00.000000Z')).toBe(new Date('2026-12-28T23:30:00.000Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
     expect(calendarDay(null)).toBe('—');
     expect(calendarDay('today')).toBe('—');
+  });
+});
+
+describe('timeOfDay', () => {
+  it('is the time of day of a server timestamp in the viewer\'s clock, or nothing', () => {
+    const at = '2026-12-28T13:31:00.000000Z';
+
+    expect(timeOfDay(at)).toBe(new Date('2026-12-28T13:31:00.000Z').toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
+    expect(timeOfDay(null)).toBe('—');
+    expect(timeOfDay('soon')).toBe('—');
   });
 });
 

@@ -651,6 +651,25 @@ A screen is not finished until all of these exist for it.
   rule says a leader's rows are everywhere. One addition to the kit came with
   it: `Count` keeps the decimal of an average (`decimals`). Help gains an
   answer on where to see what needs a person now.
+  *Activity*: what happened in the meeting, one meeting and one day at a
+  time (the meeting in progress and today by default), the newest first:
+  every card's movements, every shift, every issue and the meeting's own
+  steps, each said in words after the name of who did it (*Jane Doe cleared
+  SD-014, camera 14: 40 clips*; *The server switched the clearing of cards
+  off*), with its kind as a pill; what to show is chosen with the day's
+  counts beside each kind (*Issues (1)*), the day is stepped or picked, and
+  *Show more* brings the next fifty after the last one shown. Today is read
+  again every half minute while it is on screen, as the newest fifty. A
+  group leader reads their own rows, their editors' and the meeting's own
+  steps. The page it replaces was a list of icons that had always said that
+  nothing happened, because the table it read is written by no one, and
+  that asked a second route whose counts answered a server error on
+  PostgreSQL, taking the page down with it; with the page the feed is read
+  from the server's own records, the custody events and the record, as 05
+  section 4 said it would be, and a leader's rows are scoped by what a row
+  is about. One addition to the kit came with it: `timeOfDay` in
+  `format.js`, the time of day of a server timestamp. Help gains an answer
+  on where to see what happened.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

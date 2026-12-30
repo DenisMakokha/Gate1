@@ -84,6 +84,15 @@ export function absoluteTime(value) {
   return at.toLocaleString('en-GB', TIME_FORMAT);
 }
 
+/** The time of day of a server timestamp, as the kit writes times ("13:31"); for a list of one day */
+export function timeOfDay(value) {
+  if (value == null || value === '') return '—';
+
+  const at = parseDate(value);
+
+  return Number.isNaN(at.getTime()) ? '—' : at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 /**
  * A day the server names as "YYYY-MM-DD" in the meeting's own time, written as the kit writes days ("28 Dec 2026").
  * Read from its parts and never moved across midnight by the viewer's clock.
