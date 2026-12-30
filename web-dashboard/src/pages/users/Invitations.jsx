@@ -4,11 +4,10 @@ import { userService } from '../../services/api';
 import users from '../../messages/users';
 import { t, words } from '../../messages';
 import { Button, DataTable, Dialog, EmptyState, Field, InlineNotice, Select, Skeleton, StatusPill, TextInput, calendarDay, timeUntil, useToast } from '../../ui';
+import { refusalOf } from '../refusal';
 
 const say = words(users);
 
-const statusOf = (error) => error?.status;
-const refusalOf = (error, fallback) => (statusOf(error) != null ? error.message || fallback : fallback);
 
 /** Puts text on the clipboard; a browser that refuses says so by leaving the button as it was */
 export async function copyText(text) {

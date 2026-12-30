@@ -4,14 +4,12 @@ import { api, userService } from '../../services/api';
 import users from '../../messages/users';
 import { rolesNamed, t, words } from '../../messages';
 import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Select, Skeleton, StatusPill, TextInput, calendarDay, cx, useToast } from '../../ui';
+import { fieldError, refusalOf } from '../refusal';
 
 const say = words(users);
 
 /** What a page catches is the server's answer itself, its status riding along out of sight */
-const statusOf = (error) => error?.status;
 // The server's own words, whatever the status: a 422 with no field named carries its message in `message`
-const refusalOf = (error, fallback) => (statusOf(error) != null ? error.message || fallback : fallback);
-const fieldError = (error, field) => (statusOf(error) === 422 ? error.errors?.[field]?.[0] ?? null : null);
 
 const roleOptions = (roles, { every = false } = {}) => [
   ...(every ? [{ value: '', label: say('roles.any') }] : []),

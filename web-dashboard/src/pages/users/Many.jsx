@@ -5,11 +5,10 @@ import users from '../../messages/users';
 import { t, words } from '../../messages';
 import { Button, DataTable, Field, InlineNotice, Select, TextArea, useToast } from '../../ui';
 import { copyText } from './Invitations';
+import { refusalOf } from '../refusal';
 
 const say = words(users);
 
-const statusOf = (error) => error?.status;
-const refusalOf = (error, fallback) => (statusOf(error) != null ? error.message || fallback : fallback);
 
 /** The lines of a CSV as people: name, email and an optional phone. A first line naming the columns is skipped; a line without a name and an address is left out. */
 export function peopleOf(text) {

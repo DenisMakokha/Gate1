@@ -5,14 +5,13 @@ import { api, authService, userService } from '../services/api';
 import profile from '../messages/profile';
 import { rolesNamed, words } from '../messages';
 import { Button, Checkbox, Field, InlineNotice, StatusPill, Tabs, TextInput, calendarDay, useToast } from '../ui';
+import { fieldError, refusalOf } from './refusal';
 
 const say = words(profile);
 
 /** The server's word on a request that failed, as the page shows it */
-const refusalOf = (error, fallback) => error?.status != null ? (error.message || fallback) : fallback;
 
 /** What the server said of one field, if it said something */
-const fieldError = (error, field) => error?.status === 422 ? (error.errors?.[field]?.[0] ?? null) : null;
 
 /**
  * Profile: a person's own details and password (03, the profile routes). Saving the details keeps

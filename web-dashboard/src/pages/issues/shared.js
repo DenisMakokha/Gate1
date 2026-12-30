@@ -1,5 +1,7 @@
 import issues from '../../messages/issues';
 import { words } from '../../messages';
+import { refusalOf } from '../refusal';
+export { refusalOf };
 
 const say = words(issues);
 
@@ -14,6 +16,5 @@ export const severityTone = (severity) => SEVERITY_TONE[severity] ?? 'neutral';
 export const standingTone = (status) => STANDING_TONE[status] ?? 'neutral';
 
 /** What a page catches is the server's answer itself, its status riding along out of sight */
-export const refusalOf = (error, fallback) => (error?.status != null ? error.message || error.error || fallback : fallback);
 
 export { say };

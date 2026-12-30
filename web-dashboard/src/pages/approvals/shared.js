@@ -1,12 +1,11 @@
 import approvals from '../../messages/approvals';
 import { words } from '../../messages';
+import { fieldError, refusalOf, statusOf } from '../refusal';
+export { refusalOf, fieldError };
 
 const say = words(approvals);
 
 /** What a page catches is the server's answer itself, its status riding along out of sight */
-const statusOf = (error) => error?.status;
-export const refusalOf = (error, fallback) => (statusOf(error) != null ? error.message || error.error || fallback : fallback);
-export const fieldError = (error, field) => (statusOf(error) === 422 ? error.errors?.[field]?.[0] ?? null : null);
 
 /** Why a decision was refused, in words: the person is gone from the list (404), or the server's own sentence (a leader's reach) */
 export const decisionRefusal = (error, fallback) => (statusOf(error) === 404 ? say('gone') : refusalOf(error, fallback));

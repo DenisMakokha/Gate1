@@ -1,6 +1,8 @@
 import healing from '../../messages/healing';
 import search from '../../messages/search';
 import { words } from '../../messages';
+import { refusalOf } from '../refusal';
+export { refusalOf };
 
 const say = words(healing);
 const saySearch = words(search);
@@ -14,6 +16,5 @@ const TONE = { pending: 'warning', verified: 'primary', published: 'success' };
 export const standingTone = (status) => TONE[status] ?? 'neutral';
 
 /** What a page catches is the server's answer itself, its status riding along out of sight */
-export const refusalOf = (error, fallback) => (error?.status != null ? error.message || error.error || fallback : fallback);
 
 export { say, saySearch };

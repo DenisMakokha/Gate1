@@ -1,11 +1,11 @@
 import audit from '../../messages/audit';
 import { t, words } from '../../messages';
+import { refusalOf } from '../refusal';
+export { refusalOf };
 
 const say = words(audit);
 
 /** What a page catches is the server's answer itself, its status riding along out of sight */
-const statusOf = (error) => error?.status;
-export const refusalOf = (error, fallback) => (statusOf(error) != null ? error.message || error.error || fallback : fallback);
 
 /** A role as a person would say it, or the record's own word for it */
 export const roleWord = (slug) => {
