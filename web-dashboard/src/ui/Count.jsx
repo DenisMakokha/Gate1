@@ -50,7 +50,7 @@ export function useAnimatedNumber(value, durationMs = 250, decimals = 0) {
  * A number with a label and the time it was true: nothing pretends to be current.
  * at: when the count was taken. A count without `at` is shown without a time.
  * decimals: how many an average keeps (6.5); a count has none.
- * @param={{ label?: import('react').ReactNode; value?: number; at?: number | string | Date | null; now?: number | string | Date; live?: boolean; inline?: boolean; decimals?: number; className?: string }} props
+ * @param {{ label?: import('react').ReactNode; value?: number; at?: number | string | Date | null; now?: number | string | Date; live?: boolean; inline?: boolean; decimals?: number; className?: string }} props
  */
 export function Count({ label, value, at, now, live = false, inline = false, decimals = 0, className }) {
   const shown = useAnimatedNumber(value, 250, decimals);
