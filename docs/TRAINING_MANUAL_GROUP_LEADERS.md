@@ -93,6 +93,17 @@ Sign only when it is true. If an editor cannot finish, do not sign for them:
 the coordinator or an administrator exempts them, with a reason, and the
 exemption is recorded.
 
+### 3.5 People who asked to join, in Approvals
+
+While the switch *A new account waits for approval* is on, someone who asks for
+their own account waits until a leader decides. In **Approvals** you see the
+people of your groups and those of no group yet: their name, address and
+phone, when they asked and what they wrote. **Approve…** puts them into one of
+your groups as an editor; **Refuse…** refuses them with a reason. The server
+mails them either way, and the decision is recorded. A person of another group
+is yours neither to see nor to decide for. To bring someone in without waiting
+for them to ask, make an invitation in **Users**.
+
 ---
 
 ## 4. What you must not do
@@ -128,6 +139,7 @@ exemption is recorded.
 | Tell an editor | Oversight → nudge |
 | Bring an editor in | Users → *Invitations* or *Many at once* |
 | Add or remove a member | Ask an administrator (Groups) |
+| Approve someone who asked for an account | Approvals (your groups) |
 | Sign off | Close-out |
 | What the server told you | Notifications |
 

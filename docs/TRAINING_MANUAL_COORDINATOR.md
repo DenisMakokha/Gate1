@@ -114,6 +114,16 @@ Closing is the moment the rest follows: the local cleanup of the editors'
 computers begins by the policy an administrator set, and the retention days
 start to count.
 
+### 3.5 The accounts waiting, in Approvals
+
+When someone asks for their own account while *A new account waits for
+approval* is on, they wait in **Approvals** until you or an administrator
+decides (a group leader decides for the people of their own groups).
+**Approve…** names the group they join as an editor; **Refuse…** refuses them
+with a reason. The server mails them either way, and the decision is recorded.
+To bring someone in without waiting for them to ask, make an invitation in
+**Users**.
+
 ---
 
 ## 4. What you see on Data protection and change nothing of
@@ -173,6 +183,7 @@ and read back, and the editors concerned are given another disk.
 | Sign off, close | Close-out |
 | A lost disk | Backup → mark lost |
 | What needs an administrator | Data protection |
+| Approve someone who asked for an account | Approvals |
 
 ---
 

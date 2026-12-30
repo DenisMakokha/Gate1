@@ -221,7 +221,6 @@ export const registrationService = {
   registerWithInvitation: (data) => api.post('/auth/register/invitation', data),
   checkInvitation: (token) => api.get(`/auth/invitation/${token}`),
   getPending: (params) => api.get('/registrations/pending', { params }),
-  sendInvitation: (data) => api.post('/registrations/invite', data),
   approve: (id, data) => api.post(`/registrations/${id}/approve`, data),
   reject: (id, data) => api.post(`/registrations/${id}/reject`, data),
   suspend: (id, data) => api.post(`/registrations/${id}/suspend`, data),

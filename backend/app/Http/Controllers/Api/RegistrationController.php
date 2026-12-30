@@ -259,25 +259,41 @@ class RegistrationController extends Controller
         ]);
     }
 
+    /**
+     * Whether a group leader may see an account waiting for approval: it is in one of
+     * their groups, or in none yet. An administrator and the coordinator see every one.
+     */
+    private function aLeaderMaySee(User $leader, User $account): bool
+    {
+        if (!$leader->isGroupLeader() || $leader->hasOperationalAccess()) {
+            return true;
+        }
+
+        return $account->groups()->count() === 0
+            || $account->groups()->whereIn('groups.id', $leader->ledGroups()->pluck('id'))->exists();
+    }
+
     public function getPendingRegistrations(Request $request): JsonResponse
     {
         $authUser = auth('api')->user();
-        
+
         if (!$authUser->hasOperationalAccess() && !$authUser->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $query = User::where('approval_status', 'pending')
-            ->whereNotNull('password') // Exclude invitation-only users
-            ->with('groups');
+        // People who asked for their own account; an invitation not yet taken up is not among them
+        $query = User::query()
+            ->where('approval_status', 'pending')
+            ->whereNotNull('password')
+            ->with('groups:id,group_code,name')
+            // Of an account, only what the page shows
+            ->select(['id', 'name', 'email', 'phone', 'registration_notes', 'created_at']);
 
-        // Group leaders only see users in their groups or unassigned
+        // A group leader sees the people of their groups, and those of no group yet
         if ($authUser->isGroupLeader() && !$authUser->hasOperationalAccess()) {
-            $ledGroupIds = $authUser->ledGroups->pluck('id')->toArray();
-            $query->where(function ($q) use ($ledGroupIds) {
-                $q->whereHas('groups', function ($gq) use ($ledGroupIds) {
-                    $gq->whereIn('groups.id', $ledGroupIds);
-                })->orWhereDoesntHave('groups');
+            $query->where(function ($q) use ($authUser) {
+                $q->whereHas('groups', fn ($gq) => $gq->whereIn('groups.id', $authUser->ledGroups()->pluck('id')))
+                    ->orWhereDoesntHave('groups');
             });
         }
 
@@ -286,10 +302,18 @@ class RegistrationController extends Controller
         return response()->json($users);
     }
 
+    /** The account waiting for approval, among those the list shows; 404 when there is none such */
+    private function waitingForApproval(int $id): User
+    {
+        return User::where('approval_status', 'pending')
+            ->whereNotNull('password')
+            ->findOrFail($id);
+    }
+
     public function approveRegistration(Request $request, int $id): JsonResponse
     {
         $authUser = auth('api')->user();
-        
+
         if (!$authUser->hasOperationalAccess() && !$authUser->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
@@ -299,10 +323,11 @@ class RegistrationController extends Controller
             'notes' => 'nullable|string|max:500',
         ]);
 
-        $user = User::findOrFail($id);
+        $user = $this->waitingForApproval($id);
 
-        if ($user->approval_status !== 'pending') {
-            return response()->json(['error' => 'User is not pending approval'], 400);
+        // A group leader decides only for people they can see (03, the accounts waiting)
+        if (!$this->aLeaderMaySee($authUser, $user)) {
+            return response()->json(['error' => 'You can only decide for people in your own groups'], 403);
         }
 
         // Group leaders can only approve for their own groups
@@ -349,7 +374,7 @@ class RegistrationController extends Controller
     public function rejectRegistration(Request $request, int $id): JsonResponse
     {
         $authUser = auth('api')->user();
-        
+
         if (!$authUser->hasOperationalAccess() && !$authUser->isGroupLeader()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
@@ -358,10 +383,12 @@ class RegistrationController extends Controller
             'reason' => 'nullable|string|max:500',
         ]);
 
-        $user = User::findOrFail($id);
+        $user = $this->waitingForApproval($id);
 
-        if ($user->approval_status !== 'pending') {
-            return response()->json(['error' => 'User is not pending approval'], 400);
+        // A group leader decides only for people they can see: until 30 December 2026 the list
+        // hid the people of other groups, and a leader could still refuse one by the id
+        if (!$this->aLeaderMaySee($authUser, $user)) {
+            return response()->json(['error' => 'You can only decide for people in your own groups'], 403);
         }
 
         $user->update([

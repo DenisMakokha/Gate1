@@ -595,6 +595,21 @@ A screen is not finished until all of these exist for it.
   lower case on a button, for a word that named a group of words: the Backup
   page had said the same on four of its buttons since it was built. Help gains
   an answer on how a card knows its camera.
+  *Approvals*: the people who asked for their own account and are waiting, the
+  newest first, each with their name, address and phone, the groups they are
+  in already, when they asked and why; approved into a group, chosen in a
+  dialog with an optional note, or refused with a reason, asked for first,
+  since the server mails the person either way. An administrator and the
+  coordinator decide for everyone; a group leader for the people of their
+  groups and those of no group, into their own groups, which is what the lead
+  says to them. The page it replaces offered to send an invitation by mail, a
+  route that cannot succeed (the account would have no password, which the
+  table refuses); invitations are the links made in Users, and the page sends
+  nobody anywhere but there. Two defects of the server were found with the
+  page and closed with tests, the first these routes have had: a group leader
+  could refuse, by the id, a person of another group whom the list hid from
+  them; and the list answered every column of an account. Help gains an answer
+  on what becomes of an account someone asked for.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
@@ -625,6 +640,7 @@ A screen is not finished until all of these exist for it.
 | D-24 | Who sees the list of accounts. | The server keeps it to administrators (`GET /users`). A group leader, a QA lead and a backup lead make invitations and add many at once for the roles they may give, and see no list; until 29 December 2026 the page asked them for it and failed. **Waiting for the owner:** whether a group leader sees the accounts of their own groups (a route of its own is needed; the list carries every account's standing and roles). |
 | D-25 | Who adds and removes a group's members. | The server lets only an administrator, in *Groups*. The group leaders' manual said it was the leader's, with the *Users* page, which was never so; the manual and Help now say what the server does. **Waiting for the owner:** whether a group leader may add and remove the members of their own groups. The reading side was closed on 29 December 2026: a leader reads their own groups only, and a change of leader gives the leading role. |
 | D-23 | Whether the repository is public (06, S-7). | The plan said private; it is public on 29 December 2026. Its whole history was checked and holds no secret, no key and no database copy. **Waiting for the owner:** make it private, or keep it public knowing that the architecture and the security controls are readable by anyone. |
+| D-27 | A person refused. | The address stays taken, so the person cannot ask again with it; the server's way back is an administrator's `reactivate`, which no page offers. **Waiting for the owner:** whether a refusal may be taken back in *Users* (the account becomes an approved editor again), and whether a refused address is set free after so many days. |
 | D-26 | Correcting a card's camera. | A card is given its camera's number when a computer first reports it (what the app sent, else the digits at the end of the card's name), and nobody can change it after: an editor whose card shows the wrong camera cannot fix it. The coordinator's manual said it was done in *Cameras*, by a binding that nothing on the server reads; the manual and Help now say what is true, to name each card for its camera. **Waiting for the owner:** whether an administrator may correct a card's number in *Cameras* before its clips are named, the clips already named keeping the number they were given. |
 
 ## 13. Acceptance criteria

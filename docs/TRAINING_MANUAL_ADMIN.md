@@ -260,6 +260,17 @@ database refuses any change to a row.
 when something disagrees with what you remember: the record is right, and the
 check says which entry was changed or removed if one was.
 
+### 4.4 The accounts waiting, in Approvals
+
+When someone asks for their own account while *A new account waits for
+approval* is on, they wait in **Approvals** until you, the coordinator or a
+group leader decides (a leader for the people of their own groups, into their
+own groups). **Approve…** names the group they join as an editor, any group,
+with a note kept on their account if you write one; **Refuse…** refuses them
+with a reason. The server mails them either way, and the decision is in the
+record. A refused address stays taken, so the person cannot ask again with it
+(D-27). To bring someone in without waiting, make an invitation in **Users**.
+
 ---
 
 ## 5. What you must not do
@@ -310,6 +321,7 @@ For what is the server's and not the operator's:
 | See who did what | Audit |
 | Check that the record is whole | Audit → *Check it now* |
 | Close the meeting | Close-out |
+| Approve or refuse someone who asked for an account | Approvals |
 
 ---
 
