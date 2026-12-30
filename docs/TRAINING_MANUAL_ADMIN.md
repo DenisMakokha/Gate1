@@ -53,7 +53,7 @@ The menu has six groups. An administrator sees all of them.
 | | **Storage forecast** | Storage and backup as they stand: by disk, by group, by editor |
 | | **Data protection** | The clearing switch, the local cleanup policy, removal requests, the retention report |
 | People | **Users**, **Shifts**, **Approvals** | Accounts, who is on when, registrations to approve |
-| Administration | **Reports**, **Activity**, **Audit**, **Tag form**, **Settings** | Exports, what happened, the record, the naming form, the server's mail and name |
+| Administration | **Reports**, **Activity**, **Audit**, **Devices**, **Tag form**, **Settings** | Exports, what happened, the record, the computers that run the app, the naming form, the server's mail and name |
 | | **Help** | Answers in the app |
 
 ---
@@ -246,6 +246,8 @@ every sign-off stands or is exempted; a close is refused while a reason stands.
 | Set the retention days; archive a meeting | Data protection | 7 to 3650 days; no reason standing |
 | Exempt a clip; close the meeting | Close-out | Every editor accounted for |
 | Manage accounts and roles | Users | Nobody gives themselves a role |
+| Let a computer in, withdraw one, let one back in | Devices | Recorded; a withdrawn computer is refused everywhere until it is let back in |
+| Turn *Let it in at once* off or on | Devices | Recorded; a computer already let in is not withdrawn |
 | Set the naming form, the lists, the template | Tag form | The template names the clip's tag once |
 
 ### 4.3 Audit
@@ -373,6 +375,23 @@ also edit a case and take one out; the record of a case stays on the Audit page.
 personal data: you, the coordinator and group leaders are the only ones who read this page. The page
 reads itself again every half minute while it is open.
 
+### 4.13 The computers that run the app, in Devices
+
+**Devices** holds the computers that run the Gate 1 app, each under the account someone signed
+in with on it, the newest first: whose it is, the system it runs, whether it is online now, and
+how it stands, *Waiting*, *Let in* or *Withdrawn*. The tabs count each standing.
+
+A computer asks to join when someone signs in to the app on it. While *Let it in at once* is
+ticked it is in from that moment. Untick it and **Save** when every computer should wait for
+you: it then waits on this page, touching nothing, and its screen says so. Turning it off does
+not withdraw a computer already let in. A change is not saved until **Save** is pressed.
+
+**Let in…** on a waiting computer lets it work from its next call; **Withdraw…** on a waiting or
+let-in computer refuses it everywhere from its next call: it sends nothing and clears nothing,
+its screen says so, and asking to join again changes nothing. Write why; it is kept with the
+record and is shown on the page. **Let back in…** on a withdrawn computer lets it in again.
+Each decision is on the Audit page.
+
 ## 5. What you must not do
 
 - Remove footage from the server by hand, or by the file manager. It is a
@@ -419,6 +438,8 @@ For what is the server's and not the operator's:
 | Add an account, switch one off, remove one | Users → *Accounts* |
 | Invite a person, or bring many in | Users → *Invitations*, *Many at once* |
 | See who did what | Audit |
+| See the computers that run the app; let one in, withdraw one, let one back in | Devices |
+| Make computers wait to be let in, or let in at once | Devices → *When a computer asks to join* |
 | Check that the record is whole | Audit → *Check it now* |
 | Close the meeting | Close-out |
 | Approve or refuse someone who asked for an account | Approvals |

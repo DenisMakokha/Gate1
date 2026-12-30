@@ -238,6 +238,16 @@ export const settingsService = {
   // The form an editor fills for a clip (docs/upgrade/02-data-model.md, section 3): five settings, saved together
   getTagForm: () => api.get('/settings', { params: { group: 'tag_form' } }),
   saveTagForm: (settings) => api.put('/settings', { settings }),
+  // Whether a computer is let in as it asks to join (03, section 2), one setting of the group "devices"
+  getDevices: () => api.get('/settings', { params: { group: 'devices' } }),
+};
+
+// The computers that run the agent, and which of them may work (03, section 2: devices for the
+// administrator). A computer is named by its public id (EDT-…).
+export const deviceService = {
+  getAll: () => api.get('/agent/devices'),
+  approve: (agentId) => api.post(`/agent/devices/${agentId}/approve`),
+  revoke: (agentId, data) => api.post(`/agent/devices/${agentId}/revoke`, data),
 };
 
 export const cameraService = {

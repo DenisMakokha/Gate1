@@ -87,7 +87,7 @@ Response: `{ "ok": true, "server_time": "…", "config_version": 1743011523, "cl
 What the device reports about its disk and versions is kept with the device. As implemented (2.8): a report that leaves a field out leaves what was kept for it, as everything in the report is optional; the first version wrote null over each field not sent, so a device reporting only its counts lost what its joining had told. The `counts` are accepted and not stored: the server counts from records, never from what devices say.
 
 ### Devices for the administrator
-`GET /agent/devices` lists devices newest first, with `owner`, `enrollment_state`, `online`, `last_seen_at`, `enrolled_at`, `approved_at`, `revoked_at` and `revoke_reason`; `?state=pending|approved|revoked` narrows it. `POST /agent/devices/{agent}/approve` lets a device in again; `POST /agent/devices/{agent}/revoke` with `{ "reason": "…" }` withdraws it. The device is named by its public id.
+`GET /agent/devices` lists devices newest first, with `owner`, `enrollment_state`, `online`, `last_seen_at`, `enrolled_at`, `approved_at`, `revoked_at` and `revoke_reason`; `?state=pending|approved|revoked` narrows it. `POST /agent/devices/{agent}/approve` lets a device in again; `POST /agent/devices/{agent}/revoke` with `{ "reason": "…" }` withdraws it. The device is named by its public id. As built (31 December 2026): the dashboard's *Devices* page (08, section 11) reads the list once, without `state`, and narrows it itself; the switch `devices.auto_approve` is read with `GET /settings?group=devices` and saved with `PUT /settings`, which keep a boolean as `1` or `0` (the installer's row says `true`), both read as the server reads them. Until then nothing on the kit read these three routes.
 
 ## 3. Cards and custody
 

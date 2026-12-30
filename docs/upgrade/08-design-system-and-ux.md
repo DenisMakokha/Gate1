@@ -584,6 +584,32 @@ A screen is not finished until all of these exist for it.
   and its hash. The list of target types the filter is made from had never
   worked on the server (03, the record).
 
+  *Devices*: the computers that run the app, the newest first, each with its
+  name, the account it joined under, its number and whether it is a backup
+  station; the system and the app version it said of itself, and its folder;
+  its standing, *Waiting*, *Let in* or *Withdrawn*, in a pill with the reason
+  under a withdrawal; whether it is online now and when it was last seen; and
+  the moment that brought it to its standing. Tabs count each standing and
+  narrow the list without asking the server again. A waiting computer is let in
+  or kept out, a let-in one withdrawn with an optional reason, a withdrawn one
+  let back in, each in a dialog that says whose computer it is and what
+  follows. The words are the agent's own, which waits "for an administrator to
+  let this computer in" and is told that an administrator withdrew it. Above
+  the list stands the switch that decides whether a computer waits at all
+  (*Let it in at once*, `devices.auto_approve`): a change says what it means
+  before anything is saved, is saved by its own button and read back, and a
+  list read again after a decision never undoes a tick not saved yet. Until 31
+  December 2026 the server served all of this, three routes and the setting,
+  and no page read it: a computer that waited could be let in by a call alone.
+  In the table of section 8.1 Devices stands first among the System pages; in
+  the navigation it stands after Audit, because it is looked at when a computer
+  asks to join or is lost, not day by day. Held by the page's test (13), read
+  on a real server built from the branch: three computers enrolled through the
+  API, the switch turned off and saved, the third kept waiting and refused as
+  `device_pending` until it was let in from the page; one withdrawn from the
+  page with a reason and refused on its next call as `device_revoked`, then
+  let back in. Help gains an answer on how a computer joins.
+
   *Cameras*: the meeting chosen above (the one in progress by default), its
   cameras in numbers (how many, in use, set aside, under care, with cards seen
   and without), then the cameras by their number, each with its code, its

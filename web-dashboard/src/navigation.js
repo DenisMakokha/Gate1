@@ -1,6 +1,6 @@
 import {
   Activity, AlertTriangle, BarChart3, Calendar, Camera, CheckCircle2, Clock, FileText, Film, Gauge, HardDrive, Heart,
-  Clapperboard, ClipboardCheck, Eye, HelpCircle, Home as HomeIcon, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
+  Clapperboard, ClipboardCheck, Eye, HelpCircle, Home as HomeIcon, Laptop, ScrollText, Search, Settings, Shield, Tag, TrendingUp, UserCheck, UserCog, Users,
 } from 'lucide-react';
 import Home from './pages/Home';
 import Events from './pages/Events';
@@ -19,6 +19,7 @@ import HealingCases from './pages/healing/HealingCases';
 import Backup from './pages/backup/Backup';
 import StorageForecast from './pages/storage/StorageForecast';
 import DataProtection from './pages/protection/Protection';
+import Devices from './pages/devices/Devices';
 import UsersPage from './pages/Users';
 import Approvals from './pages/Approvals';
 import AuditLogs from './pages/AuditLogs';
@@ -108,6 +109,8 @@ export const navigation = [
       { name: 'Reports', path: '/reports', icon: FileText, roles: meeting, page: Reports },
       { name: 'Activity', path: '/activity-feed', icon: Activity, roles: meeting, page: ActivityFeed },
       { name: 'Audit', path: '/audit-logs', icon: ScrollText, roles: ['admin'], page: AuditLogs },
+      // The computers that run the app, and which of them may work (03, section 2); the design's table lists it first among these, and it stands after Audit here because it is looked at when a computer asks to join or is lost, not day by day
+      { name: 'Devices', path: '/devices', icon: Laptop, roles: ['admin'], page: Devices },
       { name: 'Tag form', path: '/tag-form', icon: Tag, roles: ['admin'], page: TagFormPage },
       { name: 'Settings', path: '/settings', icon: Settings, roles: ['admin'], page: SettingsPage },
     ],
