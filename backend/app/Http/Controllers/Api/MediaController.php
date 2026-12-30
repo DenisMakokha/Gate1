@@ -254,114 +254,185 @@ class MediaController extends Controller
         ]);
     }
 
+    /** An issue still standing, as the review queue counts one */
+    private const STANDING = ['open', 'acknowledged', 'in_progress', 'escalated'];
+
+    /**
+     * Finding clips (03, section 7; 08, section 11): by whom they are about, by their code, the
+     * camera, the card, the editor or the group, by what is wrong with them and by the day they came
+     * in. Whoever runs the meeting and QA find every clip, of the meeting named or of every
+     * meeting; a group leader finds their own editors' and reads no value of a person. A clip
+     * removed from the server is in no list. Until 30 December 2026 a leader's search was a server
+     * error (the clip was asked for a group it does not have), QA was answered only clips with an
+     * issue, the age asked for was ignored, and every answer carried whole clip and issue rows, a
+     * server's path among them.
+     */
     public function search(Request $request): JsonResponse
     {
+        $request->validate([
+            'event_id' => 'nullable|integer|exists:events,id',
+            'q' => 'nullable|string|max:200',
+            'full_name' => 'nullable|string|max:200',
+            'condition' => 'nullable|string|max:200',
+            'region' => 'nullable|string|max:200',
+            'age' => 'nullable|integer|min:0|max:130',
+            'camera_number' => 'nullable|integer|min:0',
+            'card' => 'nullable|string|max:50',
+            'sd_label' => 'nullable|string|max:50',
+            'editor' => 'nullable|string|max:200',
+            'editor_id' => 'nullable|integer|exists:users,id',
+            'group' => 'nullable|string|max:200',
+            'group_id' => 'nullable|integer|exists:groups,id',
+            'issue' => 'nullable|in:any,open',
+            'issue_type' => 'nullable|in:no_audio,low_audio,blurry,shaky,cut_interview,filename_error,duplicate,other',
+            'issue_status' => 'nullable|in:open,acknowledged,in_progress,escalated,resolved,closed',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
+            'per_page' => 'nullable|integer|min:1|max:100',
+            'page' => 'nullable|integer|min:1',
+        ]);
+
         $user = auth('api')->user();
 
-        $canFullSearch = $user->hasOperationalAccess();
-        $isQaRole = $user->isQA() || $user->isQALead();
-        $isGroupLeader = $user->isGroupLeader();
-
-        if (!$canFullSearch && !$isQaRole && !$isGroupLeader) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
-        // Non-operational roles must be scoped to an event
-        if (!$canFullSearch && !$request->filled('event_id')) {
+        // Whoever does not run the meeting names it: their clips are one meeting's
+        if (! $user->hasOperationalAccess() && ! $request->filled('event_id')) {
             return response()->json(['error' => 'event_id is required'], 422);
         }
 
-        $query = Media::query()->with(['editor', 'issues', 'sdCard']);
+        $word = fn (string $field) => '%' . $request->input($field) . '%';
+        $page = $this->findable($user)
+            ->where('storage_state', '!=', Media::STORAGE_REMOVED)
+            ->when($request->filled('event_id'), fn ($q) => $q->where('event_id', $request->integer('event_id')))
+            ->when($request->filled('q'), fn ($q) => $q->where(function ($part) use ($word, $request): void {
+                $part->where('media_id', 'ilike', $word('q'))->orWhere('clip_tag', 'ilike', $word('q'))->orWhere('filename', 'ilike', $word('q'))->orWhere('display_filename', 'ilike', $word('q'))->orWhere('full_name', 'ilike', $word('q'));
+            }))
+            ->when($request->filled('full_name'), fn ($q) => $q->where('full_name', 'ilike', $word('full_name')))
+            ->when($request->filled('condition'), fn ($q) => $q->where('condition', 'ilike', $word('condition')))
+            ->when($request->filled('region'), fn ($q) => $q->where('region', 'ilike', $word('region')))
+            ->when($request->filled('age'), fn ($q) => $q->where('age', $request->integer('age')))
+            ->when($request->filled('camera_number'), fn ($q) => $q->where('camera_number', $request->integer('camera_number')))
+            ->when($request->filled('card') || $request->filled('sd_label'), fn ($q) => $q->whereHas('sdCard', fn ($card) => $card->where('sd_label', 'ilike', $word($request->filled('card') ? 'card' : 'sd_label'))))
+            ->when($request->filled('editor'), fn ($q) => $q->whereHas('editor', fn ($who) => $who->where('name', 'ilike', $word('editor'))))
+            ->when($request->filled('editor_id'), fn ($q) => $q->where('editor_id', $request->integer('editor_id')))
+            // A clip has no group; a group's clips are its members'
+            ->when($request->filled('group') || $request->filled('group_id'), fn ($q) => $q->whereHas('editor.groups', fn ($g) => $g
+                ->when($request->filled('group'), fn ($g) => $g->where(fn ($w) => $w->where('groups.group_code', 'ilike', $word('group'))->orWhere('groups.name', 'ilike', $word('group'))))
+                ->when($request->filled('group_id'), fn ($g) => $g->where('groups.id', $request->integer('group_id')))))
+            ->when($request->input('issue') === 'any', fn ($q) => $q->has('issues'))
+            ->when($request->input('issue') === 'open', fn ($q) => $q->whereHas('issues', fn ($i) => $i->whereIn('status', self::STANDING)))
+            ->when($request->filled('issue_type'), fn ($q) => $q->whereHas('issues', fn ($i) => $i->where('type', $request->input('issue_type'))))
+            ->when($request->filled('issue_status'), fn ($q) => $q->whereHas('issues', fn ($i) => $i->where('status', $request->input('issue_status'))))
+            ->when($request->filled('date_from'), fn ($q) => $q->whereDate('created_at', '>=', $request->input('date_from')))
+            ->when($request->filled('date_to'), fn ($q) => $q->whereDate('created_at', '<=', $request->input('date_to')))
+            ->with($this->withOf('list'))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate($request->integer('per_page', 50));
 
-        // QA: issue-only search
-        if ($isQaRole && !$canFullSearch) {
-            $query->whereHas('issues');
-        }
+        // Who looked for whom is the record this system exists to keep
+        AuditLog::log('media.search', $user, null, null, null, ['filters' => $request->only(['q', 'full_name', 'condition', 'region', 'event_id'])]);
 
-        // Group leader: restrict to their groups if requested (frontend uses my_groups=true)
-        if ($isGroupLeader && !$canFullSearch && filter_var($request->get('my_groups'), FILTER_VALIDATE_BOOLEAN)) {
-            $groupIds = $user->ledGroups()->pluck('id');
-            $query->whereIn('group_id', $groupIds);
-        }
-
-        if ($request->filled('full_name')) {
-            $query->where('full_name', 'ilike', '%' . $request->full_name . '%');
-        }
-
-        if ($request->filled('condition')) {
-            $query->where('condition', 'ilike', '%' . $request->condition . '%');
-        }
-
-        if ($request->filled('region')) {
-            $query->where('region', 'ilike', '%' . $request->region . '%');
-        }
-
-        if ($request->filled('event_id')) {
-            $query->where('event_id', $request->event_id);
-        }
-
-        if ($request->filled('camera_number')) {
-            $query->where('camera_number', $request->camera_number);
-        }
-
-        if ($request->filled('sd_label')) {
-            $sdLabel = $request->sd_label;
-            $query->whereHas('sdCard', fn($q) => $q->where('sd_label', 'ilike', "%{$sdLabel}%"));
-        }
-
-        if ($request->filled('issue_type')) {
-            $query->whereHas('issues', fn($q) => $q->where('type', $request->issue_type));
-        }
-
-        if ($request->filled('issue_status')) {
-            $query->whereHas('issues', fn($q) => $q->where('status', $request->issue_status));
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('type')) {
-            $query->where('type', $request->type);
-        }
-
-        if ($request->filled('editor_id')) {
-            $query->where('editor_id', $request->editor_id);
-        }
-
-        if ($request->filled('date_from')) {
-            $query->whereDate('created_at', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->whereDate('created_at', '<=', $request->date_to);
-        }
-
-        $media = $query->orderBy('created_at', 'desc')
-            ->paginate($request->get('per_page', 20));
-
-        AuditLog::log('media.search', $user, null, null, null, [
-            'filters' => $request->only(['full_name', 'condition', 'region', 'event_id']),
+        return response()->json([
+            'event_id' => $request->filled('event_id') ? $request->integer('event_id') : null,
+            'clips' => $this->describe($page->getCollection(), $user),
+            'person' => ! $this->ownClipsOnly($user),
+            'page' => $page->currentPage(),
+            'per_page' => $page->perPage(),
+            'pages' => $page->lastPage(),
+            'total' => $page->total(),
+            'generated_at' => now()->toIso8601String(),
         ]);
+    }
 
-        // Mask sensitive fields for restricted roles (QA/group-leader)
-        if (!$canFullSearch) {
-            $media->setCollection(
-                $media->getCollection()->map(fn($m) => [
-                    'media_id' => $m->media_id,
-                    'filename' => $m->filename,
-                    'type' => $m->type,
-                    'status' => $m->status,
-                    'created_at' => $m->created_at,
-                    'camera_number' => $m->camera_number,
-                    'sd_label' => $m->sdCard?->sd_label,
-                    'issues' => $m->issues,
-                    'has_issues' => $m->issues->count() > 0,
-                ])
-            );
-        }
+    /**
+     * One clip by its code, as a page opens it from a list or from a notice: the same row as the
+     * search, under the same scope, so another group's clip is `404`. Every issue of the clip is
+     * said, the standing first; a clip removed from the server is found and says so.
+     */
+    public function show(string $mediaId): JsonResponse
+    {
+        $user = auth('api')->user();
+        $clip = $this->findable($user)->with(array_merge($this->withOf('all'), ['event:id,code,name']))->where('media_id', $mediaId)->firstOrFail();
 
-        return response()->json($media);
+        AuditLog::log('media.view', $user, 'Media', $clip->id);
+
+        $row = $this->describe(collect([$clip]), $user)[0];
+        $row['meeting'] = $clip->event ? ['id' => $clip->event->id, 'code' => $clip->event->code, 'name' => $clip->event->name] : null;
+
+        return response()->json(['clip' => $row]);
+    }
+
+    /** The clips this person may find: every one for whoever runs the meeting and for QA; a group leader's, their own editors' */
+    private function findable(User $user)
+    {
+        return Media::query()->when($this->ownClipsOnly($user), fn ($q) => $q->whereIn('editor_id', $user->editorsSeen()->all()));
+    }
+
+    private function ownClipsOnly(User $user): bool
+    {
+        return $user->isGroupLeader() && ! $user->hasOperationalAccess() && ! $user->isQA() && ! $user->isQALead();
+    }
+
+    /** What is read with each clip: for a list the issues still standing, newest first; for one clip, every issue */
+    private function withOf(string $of): array
+    {
+        $issues = $of === 'all'
+            ? fn ($i) => $i->orderByRaw("case status when 'escalated' then 0 when 'open' then 1 when 'acknowledged' then 2 when 'in_progress' then 3 else 4 end, created_at desc, id desc")
+            : fn ($i) => $i->whereIn('status', self::STANDING)->orderByDesc('created_at')->orderByDesc('id');
+
+        return ['editor:id,name', 'sdCard:id,sd_label', 'issues' => $issues, 'issues.reporter:id,name', 'backups' => fn ($b) => $b->where('is_verified', true)->select('id', 'media_id')];
+    }
+
+    /**
+     * What a page needs of each clip, and no more: its code and its file, never a path; the person's
+     * values for whoever runs the meeting and for QA, and none of them for a group leader.
+     *
+     * @param  \Illuminate\Support\Collection<Media>  $clips
+     * @return array<int, array<string, mixed>>
+     */
+    private function describe($clips, User $user): array
+    {
+        $shown = ! $this->ownClipsOnly($user);
+        $editorIds = $clips->map(fn (Media $clip) => $clip->editor_id)->filter()->unique()->values();
+
+        // Each editor's group, in one question of the records
+        $groups = $editorIds->isEmpty() ? collect() : DB::table('group_members as gm')->join('groups as g', 'g.id', '=', 'gm.group_id')
+            ->whereIn('gm.user_id', $editorIds->all())->orderBy('gm.group_id')->get(['gm.user_id', 'g.id', 'g.group_code', 'g.name'])
+            ->groupBy('user_id')->map(fn ($rows) => $rows->first());
+
+        $said = fn ($issue) => ['issue_id' => $issue->issue_id, 'type' => $issue->type, 'severity' => $issue->severity, 'status' => $issue->status, 'description' => $issue->description, 'reported_by' => $issue->reporter ? ['id' => $issue->reporter->id, 'name' => $issue->reporter->name] : null, 'reported_at' => $issue->created_at?->toIso8601String()];
+
+        return $clips->map(function (Media $clip) use ($shown, $groups, $said): array {
+            $editor = $clip->editor;
+            $group = $groups->get($clip->editor_id);
+            $standing = $clip->issues->filter(fn ($issue) => in_array($issue->status, self::STANDING, true))->values();
+
+            return [
+                'media_id' => $clip->media_id,
+                'clip_tag' => $clip->clip_tag,
+                'file' => $clip->display_filename !== null && $clip->display_filename !== '' ? $clip->display_filename : $clip->filename,
+                'camera_number' => $clip->camera_number,
+                'card' => $clip->sdCard?->sd_label,
+                'editor' => $editor ? ['id' => $editor->id, 'name' => $editor->name] : null,
+                'group' => $group ? ['id' => $group->id, 'group_code' => $group->group_code, 'name' => $group->name] : null,
+                'person' => $shown ? ['full_name' => $clip->full_name, 'age' => $clip->age, 'condition' => $clip->condition, 'region' => $clip->region, 'consent' => $clip->consent_status] : null,
+                'named' => in_array($clip->tag_status, [Media::TAG_TAGGED, Media::LEGACY], true),
+                'on_server' => $clip->storage_state === Media::STORAGE_STORED,
+                'removed' => $clip->storage_state === Media::STORAGE_REMOVED,
+                'backed_up' => $clip->backups->isNotEmpty(),
+                'flagged' => (bool) $clip->broadcast_flagged,
+                'consent_no' => $clip->consent_status === Media::CONSENT_NO,
+                'watching' => match (true) {
+                    $clip->storage_state === Media::STORAGE_REMOVED => 'removed',
+                    $clip->storage_state !== Media::STORAGE_STORED => 'offline',
+                    $clip->proxy_state === Media::PROXY_FAILED => 'failed',
+                    $clip->proxy_state === Media::PROXY_READY => 'ready',
+                    default => 'preparing',
+                },
+                'issues' => ['open' => $standing->count(), 'list' => $clip->issues->map($said)->values()->all()],
+                'brought_in' => $clip->created_at?->toIso8601String(),
+                'size_bytes' => $clip->size_bytes !== null ? (int) $clip->size_bytes : null,
+            ];
+        })->values()->all();
     }
 
     /**
@@ -390,79 +461,6 @@ class MediaController extends Controller
         ]);
 
         return response()->json(['status' => 'logged', 'timestamp' => now()->toIso8601String()]);
-    }
-
-    /**
-     * Log download action - audit trail per blueprint
-     */
-    public function logDownload(Request $request, string $mediaId): JsonResponse
-    {
-        $user = auth('api')->user();
-        $media = Media::where('media_id', $mediaId)->first();
-
-        if (!$media) {
-            return response()->json(['error' => 'Media not found'], 404);
-        }
-
-        // Only Admin and Team Lead can download
-        if (!$user->hasOperationalAccess()) {
-            return response()->json(['error' => 'Download not permitted'], 403);
-        }
-
-        AuditLog::log('media.download', $user, 'Media', $media->id, null, [
-            'media_id' => $media->media_id,
-            'filename' => $media->filename,
-            'source' => $request->input('source', 'unknown'),
-        ]);
-
-        return response()->json(['status' => 'logged', 'timestamp' => now()->toIso8601String()]);
-    }
-
-    /**
-     * Get download URL for media - Admin/Team Lead only
-     */
-    public function getDownloadUrl(string $mediaId): JsonResponse
-    {
-        $user = auth('api')->user();
-        $media = Media::where('media_id', $mediaId)->first();
-
-        if (!$media) {
-            return response()->json(['error' => 'Media not found'], 404);
-        }
-
-        // Only Admin and Team Lead can download
-        if (!$user->hasOperationalAccess()) {
-            return response()->json(['error' => 'Download not permitted'], 403);
-        }
-
-        // Determine best source for download
-        $url = null;
-        $source = 'unavailable';
-
-        // Priority 1: Verified backup
-        $verifiedBackup = $media->backups()->where('is_verified', true)->first();
-        if ($verifiedBackup) {
-            $url = $verifiedBackup->download_url ?? $media->file_path;
-            $source = 'verified_backup';
-        }
-        // Priority 2: Editor stream (if online)
-        elseif ($media->editor && $media->editor->is_online) {
-            $url = $media->file_path; // Would be streamed from editor
-            $source = 'editor_stream';
-        }
-
-        if (!$url) {
-            return response()->json([
-                'error' => 'Source offline',
-                'message' => 'No download source currently available'
-            ], 404);
-        }
-
-        return response()->json([
-            'url' => $url,
-            'source' => $source,
-            'filename' => $media->filename,
-        ]);
     }
 
     /**

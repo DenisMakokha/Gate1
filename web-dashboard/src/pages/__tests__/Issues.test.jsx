@@ -78,8 +78,8 @@ function issuesServer({ onRequest } = {}) {
   return { asked, to: (url) => asked.filter((call) => call.url === url) };
 }
 
-const open = () => render(
-  <MemoryRouter>
+const open = (url = '/') => render(
+  <MemoryRouter initialEntries={[url]}>
     <AuthProvider>
       <ToastProvider>
         <Routes>
@@ -338,6 +338,18 @@ describe('Issues', () => {
 
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(second.to('/issues')).toHaveLength(2);
+  });
+
+  it('an issue named in the address is opened as it stands, as Search and playback opens it from a clip', async () => {
+    const { to } = issuesServer({ onRequest: (call) => (call.url === '/issues/ISS-C' ? (config) => answer(config, 200, { issue: issueOf({ issue_id: 'ISS-C', type: 'filename_error', status: 'acknowledged', acknowledged_at: new Date().toISOString(), in_hand_with: { id: 8, name: 'Leader East' } }) }) : null) });
+    open('/?issue=ISS-C');
+
+    const shown = await screen.findByRole('dialog');
+
+    expect(shown).toHaveTextContent('ISS-C · File name wrong');
+    expect(to('/issues/ISS-C')).toHaveLength(1);
+    expect(within(shown).getByRole('button', { name: say('detail.resolve') })).toBeInTheDocument();
+    noRawWords();
   });
 
   it('reads itself again every half minute while on screen, and again when asked', async () => {

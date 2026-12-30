@@ -100,10 +100,29 @@ the editor's app is where that is put right.
 
 ### 3.3 Search and playback
 
-Search by what you need; the result carries the clip's code, its meeting, its
-date and its editor. **Copy stream URL** gives a link to the preview that
-lasts ten minutes and is signed by the server; it stops working after that, by
-design. Watching is recorded per clip.
+**Search and playback** finds the meeting's clips and opens any of them. The
+card has *Meeting*, *Find* (a code, a file or a name), *Condition*, *Region*
+and *Issue*; *More filters* adds the age, the camera, the card, the editor,
+the group, the type of issue and the days brought in. Press **Search**; the
+clips found are listed the newest first, each with whose it is, who it is
+about and where it stands, and **Next** and **Previous** turn the page. The
+page's address carries what you searched for, so you can keep it or share it.
+
+Choose **Open** on a clip to watch it through the server's preview. Under the
+clip: whose it is, who it is about, whether it is named, on the server, on a
+backup disk and flagged, and the issues open on it, with **Open in Issues**.
+Then:
+
+- **Report an issue…**: say what is wrong, how serious it is and what you saw.
+  The editor whose clip it is is told, and the issue is on the Issues page;
+- **Flag for Broadcast**, or take the flag off. A clip whose person said no to
+  being filmed cannot be flagged;
+- **Copy the link**: a link to the preview that lasts ten minutes and is signed
+  by the server; it stops working after that, by design. Watching is recorded
+  per clip.
+
+Quality control's *To look at* opens each clip here by its code. A group
+leader finds their own editors' clips and reads no value of a person.
 
 A clip whose person said **no** to being filmed is never in the broadcast
 library: the broadcast team cannot find it, whatever they search for.

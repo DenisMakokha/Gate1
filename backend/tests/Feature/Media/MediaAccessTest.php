@@ -17,7 +17,7 @@ class MediaAccessTest extends ApiTestCase
         $this->actingAsRole('editor');
 
         $this->getJson("/api/media/{$media->media_id}/playback-source")->assertStatus(403);
-        $this->getJson("/api/media/{$media->media_id}/download-url")->assertStatus(403);
+        $this->getJson("/api/media/{$media->media_id}")->assertStatus(403);
     }
 
     public function test_staff_who_review_footage_may_fetch_the_playback_source(): void

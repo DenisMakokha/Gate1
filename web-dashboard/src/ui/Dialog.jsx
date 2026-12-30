@@ -93,9 +93,9 @@ export function Dialog({ open, title, children, actions = [], onClose, className
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={cx('w-full rounded-card bg-surface shadow-dialog outline-none', width, className)}
+        className={cx('flex max-h-[calc(100dvh-3rem)] w-full flex-col rounded-card bg-surface shadow-dialog outline-none', width, className)}
       >
-        <div className="flex items-start justify-between gap-4 px-6 pt-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-6">
           <h2 id={titleId} className="text-title text-ink">{title}</h2>
           {onClose && (
             <button
@@ -108,9 +108,10 @@ export function Dialog({ open, title, children, actions = [], onClose, className
             </button>
           )}
         </div>
-        <div className="px-6 py-4 text-body text-ink-secondary">{children}</div>
+        {/* A tall body scrolls here, so that the outcomes below it never leave the screen */}
+        <div className="min-h-0 overflow-y-auto px-6 py-4 text-body text-ink-secondary">{children}</div>
         {actions.length > 0 && (
-          <div className="flex justify-end gap-2 px-6 pb-6">
+          <div className="flex shrink-0 justify-end gap-2 px-6 pb-6">
             {actions.map((action) => (
               <Button
                 key={action.label}

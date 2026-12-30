@@ -37,7 +37,7 @@ export default {
     more: 'The newest {shown} of {total}.',
     empty: 'Nothing to look at.',
     search: 'Open Search and playback',
-    columns: { clip: 'Clip', editor: 'Editor', missing: 'What it lacks', at: 'Named' },
+    columns: { clip: 'Clip', editor: 'Editor', missing: 'What it lacks', at: 'Named', open: 'Open' },
   },
 
   // The fields of the form, as a sentence says them and as a list names them

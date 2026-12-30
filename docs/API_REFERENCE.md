@@ -231,16 +231,30 @@ Sync media metadata.
 Batch sync multiple files.
 
 ### GET /media/search
-Search media (Admin only).
+
+Finding clips by whom they are about (docs/upgrade/03-api.md, section 7, *Finding clips*). Administrators, the coordinator, QA and the QA lead find every clip of the meeting named, or of every meeting; a group leader names a meeting and finds their own editors' clips, with no value of a person.
 
 **Query Parameters:**
-- `full_name` - Search by name
-- `condition` - Filter by condition
-- `region` - Filter by region
-- `event_id` - Filter by event
-- `status` - Filter by status
-- `type` - before/after
-- `per_page` - Results per page
+- `event_id` - the meeting; required of QA and group leaders
+- `q` - a code, a clip tag, a file or a name
+- `full_name`, `condition`, `region` - as typed, whatever the case
+- `age`, `camera_number` - numbers
+- `card` (or `sd_label`) - part of the card's label
+- `editor` - part of an editor's name; `editor_id`
+- `group` - part of a group's code or name; `group_id`
+- `issue` - `any`, or `open` (an issue still standing); `issue_type`, `issue_status`
+- `date_from`, `date_to` - the days the clips came in, from and to
+- `per_page` (1 to 100, default 50), `page`
+
+**Response:** `{ "event_id", "clips": [ { "media_id", "clip_tag", "file", "camera_number", "card", "editor", "group", "person", "named", "on_server", "removed", "backed_up", "flagged", "consent_no", "watching", "issues": { "open", "list" }, "brought_in", "size_bytes" } ], "person", "page", "per_page", "pages", "total", "generated_at" }`. The newest first; a removed clip is never listed.
+
+### GET /media/{mediaId}
+
+One clip by its code, with every issue on it and its meeting: `{ "clip": { …, "meeting" } }`; `404` for another group's. Audited as `media.view`.
+
+### GET /media/{mediaId}/playback-source, POST /media/{mediaId}/log-playback
+
+Where a clip may be watched from, and the record of who watched.
 
 ### GET /media/{mediaId}/status
 Get media status.

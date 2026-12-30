@@ -60,30 +60,16 @@ class MediaAuditTest extends ApiTestCase
         $this->assertSame(0, AuditLog::count());
     }
 
-    public function test_taking_a_clip_out_is_recorded(): void
+    /** Until 30 December 2026 /media/{id}/download-url answered a path on the server's disk as a link, and log-download wrote a row for a taking-out that never happened */
+    public function test_the_old_taking_out_routes_are_gone(): void
     {
         $media = $this->clip();
-        $lead = $this->actingAsRole('team-lead');
+        $this->actingAsRole('team-lead');
 
-        $this->postJson("/api/media/{$media->media_id}/log-download", ['source' => 'backup_disk'])
-            ->assertOk()
-            ->assertJsonPath('status', 'logged');
+        $this->getJson("/api/media/{$media->media_id}/download-url")->assertStatus(404);
+        $this->postJson("/api/media/{$media->media_id}/log-download", ['source' => 'backup_disk'])->assertStatus(404);
 
-        $entry = AuditLog::where('action', 'media.download')->firstOrFail();
-
-        $this->assertSame($lead->id, $entry->user_id);
-        $this->assertSame($media->id, $entry->target_id);
-        $this->assertSame('backup_disk', $entry->new_values['source']);
-    }
-
-    public function test_an_editor_cannot_take_a_clip_out(): void
-    {
-        $media = $this->clip();
-        $this->actingAsRole('editor');
-
-        $this->postJson("/api/media/{$media->media_id}/log-download")->assertStatus(403);
-
-        $this->assertSame(0, AuditLog::count());
+        $this->assertSame(0, AuditLog::where('action', 'media.download')->count());
     }
 
     private function clip(): Media

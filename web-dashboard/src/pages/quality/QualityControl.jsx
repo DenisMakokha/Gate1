@@ -34,6 +34,13 @@ const peopleColumns = (header, renderWho) => [
   },
 ];
 
+/** A clip to look at, opened in Search and playback by its code */
+const OpenClip = ({ mediaId }) => {
+  const navigate = useNavigate();
+
+  return <Button size="sm" variant="quiet" onClick={() => navigate(`/search?clip=${encodeURIComponent(mediaId)}`)}>{say('review.columns.open')}</Button>;
+};
+
 const reviewColumns = [
   {
     key: 'clip', header: say('review.columns.clip'),
@@ -55,6 +62,7 @@ const reviewColumns = [
   },
   { key: 'missing', header: say('review.columns.missing'), render: (row) => <span className="text-ink">{listInWords(fieldsInWords(row.missing))}</span> },
   { key: 'at', header: say('review.columns.at'), render: (row) => <span className="whitespace-nowrap tabular text-ink-secondary" title={absoluteTime(row.at)}>{relativeTime(row.at)}</span> },
+  { key: 'open', header: say('review.columns.open'), align: 'end', render: (row) => <OpenClip mediaId={row.media_id} /> },
 ];
 
 /**

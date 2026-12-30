@@ -63,6 +63,23 @@ describe('Dialog', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('a tall body scrolls inside the dialog, and its outcomes stay in view', () => {
+    render(
+      <Dialog open title="A clip" actions={[{ label: 'Report' }]}>
+        <p>{'A long fact. '.repeat(500)}</p>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('max-h-[calc(100dvh-3rem)]');
+    expect(dialog.className).toContain('flex-col');
+
+    const body = screen.getByText(/A long fact\./).closest('div.overflow-y-auto');
+    expect(body).not.toBeNull();
+    expect(body.className).toContain('min-h-0');
+    expect(screen.getByRole('button', { name: 'Report' }).parentElement.className).toContain('shrink-0');
+  });
+
   it('an action can wait until it may be chosen', () => {
     const onClick = vi.fn();
     render(

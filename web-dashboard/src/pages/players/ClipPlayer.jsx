@@ -28,11 +28,12 @@ const Said = ({ source }) => (
  * whether it may at all. The player asks, says so while it waits and when the server refuses, plays
  * the preview it is given, and records who watched, once, at the first play. Without a clip to ask
  * about it says so at once and asks for nothing. A player closed while the server is still answering
- * changes nothing afterwards.
+ * changes nothing afterwards. `onSource` is told what the server said, so that a page may offer the
+ * link it was given.
  *
- * @param {{ mediaId?: string | null; reason?: string; className?: string }} props
+ * @param {{ mediaId?: string | null; reason?: string; className?: string; onSource?: (source: object | null) => void }} props
  */
-export function ClipPlayer({ mediaId, reason = 'review', className }) {
+export function ClipPlayer({ mediaId, reason = 'review', className, onSource }) {
   const [source, setSource] = useState(null);
   const [logged, setLogged] = useState(false);
 
@@ -44,7 +45,11 @@ export function ClipPlayer({ mediaId, reason = 'review', className }) {
 
     if (!mediaId) return undefined;
 
-    playbackService.source(mediaId).then((said) => { if (!gone) setSource(said); });
+    playbackService.source(mediaId).then((said) => {
+      if (gone) return;
+      setSource(said);
+      onSource?.(said);
+    });
 
     return () => { gone = true; };
   }, [mediaId]);

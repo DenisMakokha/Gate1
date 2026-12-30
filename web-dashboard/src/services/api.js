@@ -162,11 +162,15 @@ export const groupService = {
 
 export const mediaService = {
   search: (params) => api.get('/media/search', { params }),
+  getOne: (mediaId) => api.get(`/media/${encodeURIComponent(mediaId)}`),
   getStatus: (mediaId) => api.get(`/media/${mediaId}/status`),
-  getDownloadUrl: (mediaId) => api.get(`/media/${mediaId}/download-url`),
   logPlayback: (mediaId, data) => api.post(`/media/${mediaId}/log-playback`, data),
-  logDownload: (mediaId, data) => api.post(`/media/${mediaId}/log-download`, data),
   getPlaybackSource: (mediaId) => api.get(`/media/${mediaId}/playback-source`),
+};
+
+// A link to the clip's file, signed by the server and recorded (docs/upgrade/03-api.md, section 7)
+export const clipFileService = {
+  downloadUrl: (mediaId) => api.get(`/clips/${encodeURIComponent(mediaId)}/download-url`),
 };
 
 export const issueService = {
@@ -175,6 +179,7 @@ export const issueService = {
   acknowledge: (issueId) => api.post(`/issues/${issueId}/acknowledge`),
   resolve: (issueId, notes) => api.post(`/issues/${issueId}/resolve`, { resolution_notes: notes }),
   escalate: (issueId, reason) => api.post(`/issues/${issueId}/escalate`, { reason }),
+  report: (mediaId, { type, severity, description }) => api.post('/issues/report', { media_id: mediaId, type, severity, description: description || null }),
 };
 
 export const backupService = {

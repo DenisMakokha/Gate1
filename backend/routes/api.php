@@ -347,6 +347,9 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     });
 
     // Media routes
+    // Finding and watching clips. Taking clips out is /clips/{media}/download-url above, a link the
+    // server signs and records; the two routes that answered a path on the server's disk as a link
+    // are gone since 30 December 2026.
     Route::prefix('media')->group(function () use ($operational, $watchers) {
         // Copying clips in is the editor's job
         Route::middleware("role:{$operational},editor")->group(function () {
@@ -354,9 +357,10 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
             Route::post('/batch-sync', [MediaController::class, 'batchSync']);
         });
 
-        // Finding clips
+        // Finding clips: the search, one clip by its code, and the record of who watched
         Route::middleware("role:admin,team-lead,group-leader,qa,qa-lead")->group(function () {
             Route::get('/search', [MediaController::class, 'search']);
+            Route::get('/{mediaId}', [MediaController::class, 'show']);
             Route::post('/{mediaId}/log-playback', [MediaController::class, 'logPlayback']);
         });
 
@@ -364,12 +368,6 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         // with the "source" the dashboard's players read next to it.
         Route::middleware("role:{$watchers}")->group(function () {
             Route::get('/{mediaId}/playback-source', [MediaController::class, 'getPlaybackSource']);
-        });
-
-        // Taking clips out
-        Route::middleware("role:{$operational}")->group(function () {
-            Route::get('/{mediaId}/download-url', [MediaController::class, 'getDownloadUrl']);
-            Route::post('/{mediaId}/log-download', [MediaController::class, 'logDownload']);
         });
     });
 

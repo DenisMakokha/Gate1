@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { eventService, issueService } from '../../services/api';
 import { Button, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Select, Skeleton, StatusPill, Tabs, TextArea, absoluteTime, calendarDay, relativeTime, useToast } from '../../ui';
 import { ClipPlayer } from '../players/ClipPlayer';
 import { useAnswer } from '../useAnswer';
+import { Fact } from '../Fact';
 import { refusalOf, say, severityTone, standingTone, wordOf } from './shared';
 
 const REFRESH_MS = 30000;
@@ -13,14 +15,6 @@ const TYPES = ['no_audio', 'low_audio', 'blurry', 'shaky', 'cut_interview', 'fil
 const STANDING = ['open', 'acknowledged', 'in_progress', 'escalated'];
 const NOT_ESCALATED = ['open', 'acknowledged', 'in_progress'];
 
-/** A line of the facts: what it is about, and what it says */
-const Fact = ({ label, children }) => (
-  <>
-    <dt className="text-label text-ink-secondary">{label}</dt>
-    <dd className="min-w-0 break-words text-body text-ink">{children}</dd>
-  </>
-);
-
 /**
  * Issues (08, section 11): the review queue. One meeting at a time, its issues by standing, the
  * escalated first and then what is still open, each opened to its facts, its clip to watch and
@@ -30,6 +24,7 @@ const Fact = ({ label, children }) => (
  */
 export default function Issues() {
   const toast = useToast();
+  const [params] = useSearchParams();
   const loadMeetings = useCallback(() => eventService.getAll({ per_page: 50 }), []);
   const { answer: meetingsAnswer, failed: meetingsFailed, read: readMeetings } = useAnswer(loadMeetings);
   const [meetingId, setMeetingId] = useState(null);
@@ -68,11 +63,22 @@ export default function Issues() {
   // The issue opened, kept here so that a step's answer and a quiet re-read both leave it as it is until it is closed
   const [current, setCurrent] = useState(null);
   const [refusal, setRefusal] = useState(null);
+  const askedCode = params.get('issue');
 
   const open = (issue) => {
     setCurrent(issue);
     setRefusal(null);
   };
+
+  // An issue named in the address (?issue=) is opened as it stands, as Search and playback opens a clip
+  useEffect(() => {
+    if (!askedCode) return undefined;
+
+    issueService.getOne(askedCode).then(({ issue }) => { if (issue) open(issue); }).catch(() => undefined);
+
+    return () => {};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedCode]);
 
   const stepTaken = (issue) => {
     setCurrent(issue);

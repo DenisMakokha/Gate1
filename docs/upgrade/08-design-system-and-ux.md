@@ -796,6 +796,38 @@ the kit's is enough. Help gains two answers (where to see the issues and what
 to do about them; what to do when an issue is reported on your clip) and the
 one on escalation says where the reason is kept.
 
+*Search and playback* (rebuilt 30 December 2026) is one card — *Meeting*, *Find* (a
+code, a file or a name), *Condition*, *Region* and *Issue*, with the rest behind
+*More filters* (the age, the camera, the card, the editor, the group, the type
+of issue, the days brought in from and to) — and the clips found as a table,
+the newest first: the clip with its code and whose it is, who it is about, the
+camera and the card, when it came in, and where it stands as pills (only on
+the editor's computer, a preview being made, none could be made, removed;
+open issues; flagged; still to name), with *Open*. The address carries the
+search, so a search can be kept and shared and survives a reload; `?clip=`
+opens one clip, which is how Quality control's rows and a notice come here;
+and *Next* and *Previous* turn the page. *Open* brings the clip in the shared
+player with its facts under it — whose it is, who it is about (for whoever
+runs the meeting and QA; a group leader reads no value of a person), where it
+stands (named, on the server, a copy on a disk, flagged) and the issues on it
+with *Open in Issues*, which opens that issue — and what may be done: *Report
+an issue…* (what is wrong, how serious, what was seen), *Flag for Broadcast*
+(or taken off), *Copy the link* to the preview when the server gave one, and
+*Download* for whoever runs the meeting, through the link the server signs.
+The page it replaces sent a group leader's search into a server error, said
+*No Backup* and showed an offline mark on every row (its answer never carried
+either), never turned a page, ignored the age asked for, offered no way to
+report an issue, and asked for its download a route that answered a path on
+the server's disk as a link. With the page `GET /media/search` was rebuilt
+(every filter honoured, a leader's scope in the query, rows that say what the
+page shows), `GET /media/{id}` came for one clip by its code, and the two old
+download routes went. Found while the page was looked at, and fixed: the
+table was wider than its card at 1440, its *Open* out of view (the editor is
+said under the clip now, six columns); the clip dialog ran past the screen,
+its buttons below the fold — the kit's dialog now scrolls its body and keeps
+its actions in view; and opening a clip asked the search again behind it.
+Help gains an answer on finding a clip, and the one on reporting says where.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

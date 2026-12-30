@@ -11,7 +11,7 @@ import Oversight from './pages/oversight/Oversight';
 import Broadcast from './pages/broadcast/Broadcast';
 import Closeout from './pages/closeout/Closeout';
 import AnalyticsDashboard from './pages/AnalyticsDashboard';
-import SearchPage from './pages/Search';
+import SearchPage from './pages/search/Search';
 import Media from './pages/Media';
 import QualityControl from './pages/quality/QualityControl';
 import Issues from './pages/issues/Issues';

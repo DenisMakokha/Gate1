@@ -1,7 +1,7 @@
 import React from 'react';
 import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, absoluteTime, calendarDay } from '../../ui';
@@ -86,13 +86,16 @@ const open = () => render(
       <ToastProvider>
         <Routes>
           <Route path="/" element={<QualityControl />} />
-          <Route path="/search" element={<h1>Search and playback</h1>} />
+          <Route path="/search" element={<WhereSearch />} />
           <Route path="/issues" element={<h1>Issues</h1>} />
         </Routes>
       </ToastProvider>
     </AuthProvider>
   </MemoryRouter>,
 );
+
+/** The page Search opens, saying where it was opened */
+const WhereSearch = () => <><h1>Search and playback</h1><output data-testid="address">{useLocation().search}</output></>;
 
 const noRawWords = () => expect(document.body.textContent).not.toMatch(/(?<![@\w.])[a-z]+\.[a-z][a-zA-Z]*\b(?!\.[a-z])/);
 
@@ -147,6 +150,17 @@ describe('Quality control', () => {
     fireEvent.click(within(review).getByRole('button', { name: say('review.search') }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Search and playback' })).toBeInTheDocument();
+    cleanup();
+    qualityServer();
+    open();
+
+    const again = await screen.findByRole('region', { name: say('review.heading') });
+
+    // Since 30 December 2026 each clip to look at opens in Search and playback by its code
+    fireEvent.click(within(within(again).getAllByRole('row')[1]).getByRole('button', { name: say('review.columns.open') }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Search and playback' })).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('?clip=MED-1');
   });
 
   it('says when the newest shown are not all, and says so plainly when there is nothing to look at', async () => {
