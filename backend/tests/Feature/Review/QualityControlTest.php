@@ -42,6 +42,10 @@ class QualityControlTest extends ApiTestCase
     {
         parent::setUp();
 
+        // The clips are named so many minutes before now, and the days are counted to today: in the first half hour after
+        // midnight the clock would put most of them on yesterday (a run at 00:04 on 31 December 2026 failed on it)
+        Carbon::setTestNow('2026-12-30 10:00:00');
+
         $this->meeting = $this->meeting(['name' => 'Nairobi 2027', 'code' => 'NAIROBI-2027']);
         $this->leaderEast = $this->person('group-leader', 'Leader East');
         $leaderWest = $this->person('group-leader', 'Leader West');
@@ -50,6 +54,13 @@ class QualityControlTest extends ApiTestCase
         $this->jane = $this->person('editor', 'Jane W.', $this->east);
         $this->peter = $this->person('editor', 'Peter K.', $this->east);
         $this->mary = $this->person('editor', 'Mary N.', $this->west);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
     }
 
     public function test_qa_and_the_coordinator_read_how_completely_the_meeting_s_clips_are_named(): void
