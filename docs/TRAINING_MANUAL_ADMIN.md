@@ -349,6 +349,18 @@ out. Choose **Open** on a clip to watch it, report an issue on it, flag it for B
 the link to its preview or take it out, as in Search and playback. The page reads itself again
 every half minute while it is open.
 
+### 4.11 The Storage forecast
+
+**Storage forecast** says whether the server and the disks have room for the meeting. The numbers
+along the top are brought in, how fast it is being copied, the server's room, what is still to copy,
+the room on the disks and how many disks are in service. **Room for the meeting** shows the server
+and the disks as bars: how long the server lasts at the rate of the last hour, and whether the disks
+in service can hold what is left to copy. When they cannot, the page says about how many more disks
+are needed: register them on the Backup page and bring them to the desks. **The disks** lists each
+with its standing and its room, and when it is full at its own pace; **Brought in by day**, **By
+group** and **By editor** say whose footage it is, so that help can be offered where it is needed,
+never to rank anyone. The page reads itself again every half minute while it is open.
+
 ## 5. What you must not do
 
 - Remove footage from the server by hand, or by the file manager. It is a

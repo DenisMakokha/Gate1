@@ -366,6 +366,9 @@ Verify backup.
 }
 ```
 
+### GET /storage
+The storage forecast of the meeting named (`event_id`), else the one in progress: what was brought in and by what day, the pace of the last day's copies, the server's room and how long it lasts, each disk's room and how long it lasts at its own pace, the room on the disks in service against what is still to copy, and the footage by group and by editor (admin, team-lead, backup, backup-lead). The shape is in `docs/upgrade/03-api.md`, section 7.
+
 ### GET /backup/coverage
 Get backup coverage stats.
 

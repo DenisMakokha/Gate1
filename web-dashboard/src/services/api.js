@@ -186,7 +186,6 @@ export const backupService = {
   getCoverage: (eventId) => api.get('/backup/coverage', { params: { event_id: eventId } }),
   getPending: (params) => api.get('/backup/pending', { params }),
   getDiskStatus: (diskId) => api.get(`/backup/disk/${diskId}`),
-  getAnalytics: (eventId) => api.get('/backup/analytics', { params: { event_id: eventId } }),
 };
 
 export const userService = {
@@ -285,16 +284,9 @@ export const qualityControlService = {
   getOverview: (eventId) => api.get('/quality-control', { params: { event_id: eventId } }),
 };
 
+/** The storage forecast (GET /storage): what the meeting brought in, the room on the server and on each disk, what is left to copy, by group and by editor */
 export const storageForecastService = {
-  getForecast: (params) => api.get('/storage', { params }),
-  getUsage: () => api.get('/storage'),
-  getDisks: () => api.get('/storage'),
-};
-
-export const storageService = {
-  getForecast: (params) => api.get('/storage', { params }),
-  getUsage: () => api.get('/storage'),
-  getDisks: () => api.get('/storage'),
+  report: (eventId) => api.get('/storage', { params: { event_id: eventId } }),
 };
 
 export const shiftService = {

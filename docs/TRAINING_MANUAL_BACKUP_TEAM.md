@@ -84,6 +84,19 @@ A copy of a clip an administrator removed stays on a lost disk until the disk
 is found and plugged in; the Data protection page says so honestly rather
 than pretending otherwise.
 
+### 3.6 The Storage forecast
+
+**Storage forecast** says whether the server and the disks have room for the
+meeting. The numbers along the top are brought in, how fast it is being
+copied, the server's room, what is still to copy, the room on the disks and
+how many disks are in service. **Room for the meeting** shows the server and
+the disks as bars; when the disks in service cannot hold what is left to
+copy, the page says about how many more disks are needed, and that is the
+moment to register them and bring them to the desks. **The disks** lists each
+with its standing, its room and when it is full at its own pace of the last
+day. By group and by editor say whose footage is waiting, so that help can be
+offered where it is needed. The page reads itself again every half minute.
+
 ---
 
 ## 4. The close, and after

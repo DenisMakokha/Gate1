@@ -17,7 +17,7 @@ import QualityControl from './pages/quality/QualityControl';
 import Issues from './pages/issues/Issues';
 import HealingCases from './pages/HealingCases';
 import Backup from './pages/backup/Backup';
-import StorageForecast from './pages/StorageForecast';
+import StorageForecast from './pages/storage/StorageForecast';
 import DataProtection from './pages/protection/Protection';
 import UsersPage from './pages/Users';
 import Approvals from './pages/Approvals';

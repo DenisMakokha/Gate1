@@ -297,6 +297,7 @@ class BackupDisksTest extends ApiTestCase
 
         $this->assertSame(0, $jane()['on_disk'], 'the copies on a lost disk are not copies');
         $this->assertNull($jane()['current_disk'], 'and it is not the disk to bring');
+        $this->assertSame(5000, $this->actingAs($this->lead, 'api')->getJson('/api/backup')->json('team.not_yet_bytes'), 'and they are the team’s to copy again: every clip that counts is still to copy');
         $this->assertContains('no_disk', array_column($this->actingAs($this->lead, 'api')->getJson('/api/backup')->json('problems'), 'kind'));
 
         // Plugged in while lost: said so, and nothing written
@@ -310,6 +311,7 @@ class BackupDisksTest extends ApiTestCase
         $this->ask($this->janesDevice, 'POST', '/api/agent/backup/replicas', ['drive_id' => $second->id, 'run_id' => $secondRun, 'items' => [['media_id' => 'MED-C0003', 'sha256' => self::C]]])->assertStatus(200);
         $this->ask($this->janesDevice, 'POST', "/api/agent/backup/runs/{$secondRun}/end", ['reason' => 'finished', 'copied' => 1])->assertStatus(200);
         $this->assertSame(1, $jane()['on_disk'], 'the copies on a lost disk are not copies; the one on the other disk is');
+        $this->assertSame(4000, $this->actingAs($this->lead, 'api')->getJson('/api/backup')->json('team.not_yet_bytes'), 'the one on the other disk is copied');
         $this->assertSame('ARCHIVE-2', $jane()['current_disk']['label'], 'the disk to bring is the one in service');
 
         // Found: it counts again only after it has been read back

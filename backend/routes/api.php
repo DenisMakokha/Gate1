@@ -646,16 +646,13 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
         Route::post('/{shiftId}/check-out', [ShiftController::class, 'checkOut']);
     });
 
-    // Storage Forecast routes
-    Route::prefix('storage')->group(function () use ($backupRoles) {
-        Route::middleware("role:{$backupRoles}")->group(function () {
-            Route::get('/', [StorageForecastController::class, 'index']);
-            Route::get('/disk/{diskId}', [StorageForecastController::class, 'diskDetail']);
-        });
-
-        Route::middleware('role:admin')->group(function () {
-            Route::post('/check-alerts', [StorageForecastController::class, 'checkAlerts']);
-        });
+    // The storage forecast (08, section 11): what the meeting brought in and at what pace, the room
+    // on the server and on each disk, room for what is still to copy, and whose footage it is. Since
+    // 30 December 2026 the coordinator reads it too (the menu and the manuals send him here, though the
+    // route refused him); the disk detail and the alert check are gone, called by nothing (the server's
+    // room is the clock's own alert, and a disk's room is seen on the Backup page and here).
+    Route::middleware('role:admin,team-lead,backup,backup-lead')->prefix('storage')->group(function () {
+        Route::get('/', [StorageForecastController::class, 'index']);
     });
 
     // Quality control (the review queue, 08 section 11): how completely the meeting's clips are named

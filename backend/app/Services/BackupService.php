@@ -164,7 +164,7 @@ class BackupService
         }
         unset($mine);
 
-        $inService = BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
+        $inService = $this->inServiceDiskIds();
         $copies = $editorOf === [] ? collect() : DB::table('backups')->join('media', 'media.id', '=', 'backups.media_id')->where('media.event_id', $meeting->id)
             ->whereIn('media.tag_status', [Media::TAG_TAGGED, Media::TAG_UNTAGGED])->whereNull('media.removed_from_storage_at')->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService)
             ->get(['backups.media_id', 'backups.backup_drive_id', 'backups.bytes']);
@@ -203,6 +203,12 @@ class BackupService
         }
 
         return ['editors' => $editors, 'disks' => $disks, 'totals' => $totals];
+    }
+
+    /** The disks in service, by id: the only disks whose copies count and to which anything is written. */
+    public function inServiceDiskIds(): array
+    {
+        return BackupDrive::query()->get()->filter(fn (BackupDrive $drive) => $drive->inService())->pluck('id')->all();
     }
 
     /** After a write that changes what counts: the kept count of the meeting is dropped (a disk is no meeting's, so the meeting in progress is meant). */
@@ -1287,7 +1293,7 @@ class BackupService
         ];
     }
 
-    /** The bytes of the clips not on any disk: an estimate of what is left to copy. */
+    /** The bytes of the clips not on any disk in service: an estimate of what is left to copy, as the coverage counts a copy (a copy on a lost disk is the team's to make again). */
     private function notYetBytes(Event $meeting, array $editors): int
     {
         $ids = [];
@@ -1302,7 +1308,9 @@ class BackupService
             return 0;
         }
 
-        return (int) $this->clips($meeting)->whereIn('editor_id', $ids)->whereNotExists(fn ($query) => $query->selectRaw('1')->from('backups')->whereColumn('backups.media_id', 'media.id')->where('backups.is_verified', true))->sum('size_bytes');
+        $inService = $this->inServiceDiskIds();
+
+        return (int) $this->clips($meeting)->whereIn('editor_id', $ids)->whereNotExists(fn ($query) => $query->selectRaw('1')->from('backups')->whereColumn('backups.media_id', 'media.id')->where('backups.is_verified', true)->whereIn('backups.backup_drive_id', $inService))->sum('size_bytes');
     }
 
     private function problems(Event $meeting, array $editors, Collection $disks, Carbon $now): array

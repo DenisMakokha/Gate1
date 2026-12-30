@@ -209,6 +209,15 @@ lead or an administrator sets the team's numbers. When a disk is lost, it is
 marked lost on that page: its copies count for nothing until it is plugged in
 and read back, and the editors concerned are given another disk.
 
+### 4.2 The Storage forecast
+
+You see the same page as the backup team: whether the server and the disks
+have room for the meeting, how long the server lasts at the rate of the last
+hour, each disk with its room and when it is full, and whether the disks in
+service can hold what is left to copy. When the page says they cannot, and
+about how many more disks are needed, that is the moment to speak to the
+backup lead. You change nothing on this page.
+
 ---
 
 ## 5. What you must not do

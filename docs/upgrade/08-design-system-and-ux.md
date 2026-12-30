@@ -844,6 +844,23 @@ while the page was looked at, and fixed: the numbers sat in a card within a card
 tabs ran past their row on a screen of 1280 (the words are shorter now). Help gains an answer on
 where to see how the clips stand.
 
+*The Storage forecast* (rebuilt 30 December 2026) is for whoever runs the meeting with the
+storage team: the meeting's storage in numbers (brought in, copied at, the server's room, still to
+copy, room on the disks, the disks in service), each with a line saying what it means; *Room for the
+meeting*, the server and the disks in service as two bars with their sentences (how long the server
+lasts at the rate of the last hour, by the board's own rule; how much room the disks hold against
+what is left to copy, and whether it is enough or about how many more disks are needed); each disk
+with its standing, what is on it, its room and when it is full at its own pace; the footage brought
+in by day as bars; and by group by code and by editor by name, with the share on a disk, never to
+rank. It reads itself again every half minute. The page it replaces read a route that had been a
+server error since the registry of Phase 6 replaced the columns it counted, so it showed nothing;
+its words ranked editors by a share; and the server refused the coordinator the menu sends there.
+With the page `GET /storage` was rebuilt on the real columns (03, section 7), its disk detail and
+alert check (read by nothing) are gone, and the Backup page's bytes-still-to-copy count a copy on a
+lost disk as still to copy. Found while the page was looked at, and fixed: the hours were said as
+bare numbers, and the six numbers wrapped on a screen of 1280 (three by two until the widest
+screens). Help gains an answer on where to see whether there is room.
+
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 
 | Phase | What becomes visible |

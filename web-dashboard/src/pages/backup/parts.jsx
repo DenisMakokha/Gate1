@@ -9,7 +9,7 @@ const say = words(backupWords);
 
 const number = 'tabular whitespace-nowrap';
 const lineTone = { backing_up: 'primary', pending: 'warning', partial: 'warning', done: 'success', skipped: 'neutral', missed: 'danger' };
-const diskTone = { in_service: 'success', unmarked: 'primary', needs_check: 'warning', lost: 'danger', retired: 'neutral' };
+export const diskTone = { in_service: 'success', unmarked: 'primary', needs_check: 'warning', lost: 'danger', retired: 'neutral' };
 const problemTone = { danger: 'danger', warning: 'warning', info: 'primary' };
 /** A bar in a table: thin, and its label said to assistive technology only (the column says it) */
 const barInTable = '[&>div:first-of-type]:sr-only [&>div:last-of-type]:h-1.5';
