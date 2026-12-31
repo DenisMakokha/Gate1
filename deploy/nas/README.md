@@ -92,7 +92,9 @@ In order, `install.sh`:
    `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. An existing `.env`
    is kept. On a Synology a fresh `.env` is given `GATE1_HTTP_PORT=8080` and
    `GATE1_HTTPS_PORT=8443`; one that names 80 or 443 there is refused, for
-   DSM keeps them.
+   DSM keeps them. There `GATE1_MEDIA_CPUS` is set to 0 (no cap on the preview
+   workers), for its kernel has no CPU quota and Docker refuses one; they run
+   at a lower priority instead.
 3. Checks the server: the processors, the memory, how fast it hashes.
    Fewer than 480 MB per second of hashing is a warning, not a stop.
 4. Checks that the volume of every folder in `.env` is on the server (a path

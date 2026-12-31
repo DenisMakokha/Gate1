@@ -155,6 +155,13 @@ What is different in the installation:
   `install.sh` refuses a path whose volume is not on the server — on any
   server, not only a Synology — for it would otherwise be made on the system
   disk, which is small and where the footage must not go.
+- **The preview workers' cap.** The compose file caps the two preview workers
+  at `GATE1_MEDIA_CPUS` processors so the API keeps its share, but DSM's
+  kernel has no CPU quota and Docker refuses a cap there (the real NAS showed
+  it on 31 December 2026: the stack stopped being made at that service).
+  `install.sh` sets `GATE1_MEDIA_CPUS=0` (no cap) on a Synology, and the
+  workers run at a lower priority instead (`nice`), which every kernel has:
+  they use what is spare and give way to the API.
 - **The rehearsal** (section 9) needs `jq` and `ffmpeg`. DSM brings none of
   its own, and a package may add them: the DS723+ looked at had both in
   `/usr/bin`. Where the host has neither, the rehearsal takes them from the
@@ -185,7 +192,8 @@ name>.local:8443/dashboard/`.
 
 *Proven:* on every push, CI's `install` job runs the installer as on a
 Synology (a file stands in for DSM's own): the settings that name 80 and 443
-are refused, a fresh settings file is given 8080 and 8443, the server answers
+are refused, a fresh settings file is given 8080 and 8443 and no cap on the
+preview workers, the server answers
 on 8443 and its plain-HTTP redirect names the port, the rehearsal runs there
 with the host's `jq` and `ffmpeg` taken out of its way, and a path under a
 volume that is not on the machine is refused before a folder is made.
@@ -435,7 +443,7 @@ cache are reached. Nothing else does.
 | One editor brings clips in end to end (a hundred with `clips = 100`), then every role's journey on what it made | Yes | Not yet (1.7) |
 | The welcome page with its policy, its script as a file, and the seven manuals | Yes | Not yet (1.7) |
 | The server on other ports than 80 and 443, its address, its links and its redirect naming the port | Yes | Not yet (1.7) |
-| As on a Synology: 80 and 443 refused with the reason, a fresh settings file given 8080 and 8443, the rehearsal through the image's `jq` and `ffmpeg`, a path under a volume that is not there refused | Yes, with a file standing in for DSM's | Not yet (1.7); the DS723+ was only looked at, read-only, on 31 December 2026 |
+| As on a Synology: 80 and 443 refused with the reason, a fresh settings file given 8080, 8443 and no cap on the preview workers, the rehearsal through the image's `jq` and `ffmpeg`, a path under a volume that is not there refused | Yes, with a file standing in for DSM's | Not yet (1.7); the DS723+ was only looked at, read-only, on 31 December 2026 |
 | Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7); a Mac on the network found `Menengai9.local` for the DS723+ |
 | The image is scanned for known vulnerabilities | Yes | — |
 | A restore on scratch hardware within the RTO | No | Not yet (AT-17) |

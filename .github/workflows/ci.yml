@@ -574,13 +574,14 @@ jobs:
           cd $STACK
           sudo env "PATH=$PATH" ./rehearse-uploads.sh --count "$CLIPS"
 
-      # A Synology NAS is the venue's own server: its DSM keeps ports 80 and 443, it may have no jq
-      # and no ffmpeg on the host, and an install kit that made a folder under a volume that is not there would
-      # put the footage on the system disk. The installer is tried as on one (a file stands in for
-      # DSM's own): it refuses the settings that name 80 or 443, gives a fresh settings file 8080 and
-      # 8443, refuses a path under a volume that is not on the server before making anything; the
-      # server answers on 8443 and its redirect names the port; and the rehearsal runs there with the
-      # host's jq and ffmpeg taken out of its way, through the image's
+      # A Synology NAS is the venue's own server: its DSM keeps ports 80 and 443, its kernel has no CPU
+      # quota (Docker refuses a cap, which the real NAS showed), it may have no jq and no ffmpeg on the
+      # host, and an install kit that made a folder under a volume that is not there would put the
+      # footage on the system disk. The installer is tried as on one (a file stands in for DSM's own):
+      # it refuses the settings that name 80 or 443, gives a fresh settings file 8080, 8443 and no cap
+      # on the preview workers, refuses a path under a volume that is not on the server before making
+      # anything; the server answers on 8443 and its redirect names the port; and the rehearsal runs
+      # there with the host's jq and ffmpeg taken out of its way, through the image's
       - name: On a Synology the server takes other ports, nothing goes to a volume that is not there, and the rehearsal lends the image's tools
         run: |
           # The installer's and the rehearsal's words are kept in a file through tee: their own exit must count
@@ -622,7 +623,8 @@ jobs:
           grep -q 'so the settings were given 8080 and 8443' "$RUNNER_TEMP/synology.log"
           grep -q 'Dashboard:   https://localhost:8443/dashboard/' "$RUNNER_TEMP/synology.log"
           grep -q 'The port is part of the address' "$RUNNER_TEMP/synology.log"
-          [ "$(sudo grep -cE '^GATE1_HTTP_PORT=8080$|^GATE1_HTTPS_PORT=8443$' .env)" = 2 ]
+          grep -q 'whose kernel has no CPU quota: GATE1_MEDIA_CPUS was 1.5 and is 0' "$RUNNER_TEMP/synology.log"
+          [ "$(sudo grep -cE '^GATE1_HTTP_PORT=8080$|^GATE1_HTTPS_PORT=8443$|^GATE1_MEDIA_CPUS=0$' .env)" = 3 ]
           # A fresh authority was made with the fresh settings: the checks get that one
           sudo cp /volume1/gate1/tls/ca.crt "$CA" && sudo chmod 644 "$CA"
           health https://localhost:8443

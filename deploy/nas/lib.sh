@@ -39,20 +39,28 @@ check_ports() {
 }
 
 # On a Synology, DSM keeps ports 80 and 443 for itself: no other service can have them. The settings
-# are given other ones when they are fresh, and refused when they name these on purpose.
+# are given other ones when they are fresh, and refused when they name these on purpose. And its
+# kernel has no CPU quota: Docker refuses a cap on a container's processors, so the preview workers
+# have none there (GATE1_MEDIA_CPUS=0) and run at a lower priority instead (the compose file).
 # Takes whether the settings file was made just now.
-ports_for_synology() {
-    local fresh=$1 http https
+synology_settings() {
+    local fresh=$1 http https cpus
+    is_synology || return 0
     http=${GATE1_HTTP_PORT:-$(env_get GATE1_HTTP_PORT 80)}
     https=${GATE1_HTTPS_PORT:-$(env_get GATE1_HTTPS_PORT 443)}
-    is_synology || return 0
-    if [ "$http" != 80 ] && [ "$https" != 443 ]; then return 0; fi
-    if [ "$fresh" != 1 ]; then
-        die "This is a Synology, and its DSM keeps ports $http and $https for itself. Set GATE1_HTTP_PORT and GATE1_HTTPS_PORT in $ENV_FILE to other ones (8080 and 8443), or name them on the command line, and run this again."
+    if [ "$http" = 80 ] || [ "$https" = 443 ]; then
+        if [ "$fresh" != 1 ]; then
+            die "This is a Synology, and its DSM keeps ports $http and $https for itself. Set GATE1_HTTP_PORT and GATE1_HTTPS_PORT in $ENV_FILE to other ones (8080 and 8443), or name them on the command line, and run this again."
+        fi
+        [ "$http" = 80 ] && env_set GATE1_HTTP_PORT 8080
+        [ "$https" = 443 ] && env_set GATE1_HTTPS_PORT 8443
+        note "This is a Synology: DSM keeps ports 80 and 443 for itself, so the settings were given $(env_get GATE1_HTTP_PORT) and $(env_get GATE1_HTTPS_PORT)."
     fi
-    [ "$http" = 80 ] && env_set GATE1_HTTP_PORT 8080
-    [ "$https" = 443 ] && env_set GATE1_HTTPS_PORT 8443
-    note "This is a Synology: DSM keeps ports 80 and 443 for itself, so the settings were given $(env_get GATE1_HTTP_PORT) and $(env_get GATE1_HTTPS_PORT)."
+    cpus=$(env_get GATE1_MEDIA_CPUS 1.5)
+    case "$cpus" in ''|0) ;; *)
+        env_set GATE1_MEDIA_CPUS 0
+        note "This is a Synology, whose kernel has no CPU quota: GATE1_MEDIA_CPUS was $cpus and is 0 (no cap). The preview workers run at a lower priority instead, so the API keeps its share." ;;
+    esac
 }
 
 # Every folder is made under a volume that is on this server already: the volume itself is not made

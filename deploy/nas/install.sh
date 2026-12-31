@@ -18,7 +18,8 @@
 # GATE1_HTTP_PORT and GATE1_HTTPS_PORT are the ports people reach the server on
 # (80 and 443 as they are). On a Synology, whose DSM keeps both for itself, a
 # fresh settings file is given 8080 and 8443, and one that names 80 or 443 is
-# refused with the reason.
+# refused with the reason. There too the preview workers get no CPU cap
+# (GATE1_MEDIA_CPUS=0), for its kernel has none to set.
 #
 # docs/upgrade/06-infrastructure-security-testing.md, sections 3.5 and 4.
 
@@ -69,7 +70,7 @@ if [ -n "$GATE1_HTTPS_PORT" ]; then
 fi
 
 check_ports
-ports_for_synology "$FRESH"
+synology_settings "$FRESH"
 note "People will reach the server at $(site_url)."
 
 for name in APP_KEY JWT_SECRET POSTGRES_PASSWORD REDIS_PASSWORD; do

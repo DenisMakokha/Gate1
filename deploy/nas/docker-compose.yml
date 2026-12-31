@@ -108,13 +108,15 @@ services:
     deploy:
       replicas: 2
 
-  # Previews: long, and hard on the processor, so apart from everything else
+  # Previews: long, and hard on the processor, so apart from everything else. Capped by GATE1_MEDIA_CPUS
+  # where the kernel has CPU quotas, and at a lower priority everywhere (nice), so the API keeps its
+  # share: a Synology's kernel has no quota, and there the cap is 0 (install.sh sets it)
   worker-media:
     <<: *gate1
     # The image's health check asks the web server, which this service does not have
     healthcheck:
       disable: true
-    command: php artisan queue:work redis --queue=media --sleep=5 --tries=3 --max-time=7200 --timeout=7200
+    command: nice -n 10 php artisan queue:work redis --queue=media --sleep=5 --tries=3 --max-time=7200 --timeout=7200
     deploy:
       replicas: 2
       resources:
