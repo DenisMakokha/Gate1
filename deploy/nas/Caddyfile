@@ -69,7 +69,8 @@ https://{$GATE1_SITE} {
 	}
 }
 
-# Plain HTTP only sends people on to the secure address
+# Plain HTTP only sends people on to the secure address, on the port the settings name for it
+# (the usual one unless another service keeps 443: GATE1_HTTPS_PORT in .env)
 http://{$GATE1_SITE} {
-	redir https://{$GATE1_SITE}{uri} permanent
+	redir https://{$GATE1_SITE}:{$GATE1_HTTPS_PORT}{uri} permanent
 }

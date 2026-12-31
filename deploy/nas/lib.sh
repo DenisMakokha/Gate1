@@ -14,6 +14,63 @@ env_get() {
     printf '%s' "${value:-${2:-}}"
 }
 
+# Whether this is a Synology NAS: DSM has its facts in a file of its own. A test names another file
+# (SYNOLOGY_MARK) to stand in for it, for the installer's behaviour on a Synology is tried on a server
+# that is not one.
+is_synology() {
+    [ -f "${SYNOLOGY_MARK:-/etc/synoinfo.conf}" ]
+}
+
+# Where people reach the server: its name, and the port when it is not the usual one
+site_url() {
+    local port
+    port=$(env_get GATE1_HTTPS_PORT 443)
+    case "$port" in ''|443) printf 'https://%s' "$(env_get GATE1_SITE)" ;; *) printf 'https://%s:%s' "$(env_get GATE1_SITE)" "$port" ;; esac
+}
+
+# The ports people reach the server on must be numbers, and not one and the same
+check_ports() {
+    local http=${GATE1_HTTP_PORT:-$(env_get GATE1_HTTP_PORT 80)} https=${GATE1_HTTPS_PORT:-$(env_get GATE1_HTTPS_PORT 443)}
+    case "$http$https" in ''|*[!0-9]*) die "GATE1_HTTP_PORT and GATE1_HTTPS_PORT are port numbers (80 and 443 as they are, 8080 and 8443 on a Synology)." ;; esac
+    [ "$http" != "$https" ] || die "GATE1_HTTP_PORT and GATE1_HTTPS_PORT are both $http: the plain and the secure port are two."
+    for port in "$http" "$https"; do
+        [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "$port is not a port number."
+    done
+}
+
+# On a Synology, DSM keeps ports 80 and 443 for itself: no other service can have them. The settings
+# are given other ones when they are fresh, and refused when they name these on purpose.
+# Takes whether the settings file was made just now.
+ports_for_synology() {
+    local fresh=$1 http https
+    http=${GATE1_HTTP_PORT:-$(env_get GATE1_HTTP_PORT 80)}
+    https=${GATE1_HTTPS_PORT:-$(env_get GATE1_HTTPS_PORT 443)}
+    is_synology || return 0
+    if [ "$http" != 80 ] && [ "$https" != 443 ]; then return 0; fi
+    if [ "$fresh" != 1 ]; then
+        die "This is a Synology, and its DSM keeps ports $http and $https for itself. Set GATE1_HTTP_PORT and GATE1_HTTPS_PORT in $ENV_FILE to other ones (8080 and 8443), or name them on the command line, and run this again."
+    fi
+    [ "$http" = 80 ] && env_set GATE1_HTTP_PORT 8080
+    [ "$https" = 443 ] && env_set GATE1_HTTPS_PORT 8443
+    note "This is a Synology: DSM keeps ports 80 and 443 for itself, so the settings were given $(env_get GATE1_HTTP_PORT) and $(env_get GATE1_HTTPS_PORT)."
+}
+
+# Every folder is made under a volume that is on this server already: the volume itself is not made
+# here. A path under one that is not (/volumeNVMe on a NAS without an NVMe volume) would be made on
+# the system's own small disk, where the footage must not go.
+check_paths() {
+    local name path top
+    for name in GATE1_WWW_PATH GATE1_TLS_PATH GATE1_MASTERS_PATH GATE1_LANDING_PATH GATE1_PROXIES_PATH \
+                GATE1_THUMBS_PATH GATE1_DB_BACKUPS_PATH GATE1_POSTGRES_PATH GATE1_REDIS_PATH; do
+        path=$(env_get "$name")
+        [ -n "$path" ] || die "$name is not set in $ENV_FILE."
+        # The first folder of the path, with its slash: /volumeNVMe of /volumeNVMe/gate1/landing
+        top=${path#/}
+        top=/${top%%/*}
+        [ -d "$top" ] || die "$path is not on this server: $top does not exist. The folders are made under a volume that is (df -h shows them). Set $name in $ENV_FILE to a path under one of them."
+    done
+}
+
 # Sets a key in the settings file, or adds it. The file keeps its permissions.
 env_set() {
     if grep -qE "^$1=" "$ENV_FILE" 2>/dev/null; then

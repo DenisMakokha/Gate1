@@ -1,6 +1,6 @@
 # Gate 1 on its own server: the runbook
 
-### Version 2.0, 29 December 2026
+### Version 2.1, 31 December 2026
 
 This is the operator's book: what to run, in which order, and what to look at
 when something is wrong. The scripts it names are in [`deploy/nas/`](../deploy/nas/),
@@ -13,9 +13,11 @@ says that too.
 
 Gate 1 is one Docker image, run as five services (the API, two queue workers,
 the clock, and the web server with PHP), beside PostgreSQL, Redis and the Caddy
-reverse proxy. Only ports 80 and 443 are open, and only by the reverse proxy.
-The server needs no internet. Nothing is installed by hand: a **release bundle**
-carries the four images and the stack's files, and the scripts do the rest.
+reverse proxy. Only ports 80 and 443 are open, and only by the reverse proxy —
+or two others where the NAS's own system keeps those, as a Synology's does
+(section 3, *On a Synology NAS*). The server needs no internet. Nothing is
+installed by hand: a **release bundle** carries the four images and the stack's
+files, and the scripts do the rest.
 
 ---
 
@@ -29,6 +31,7 @@ carries the four images and the stack's files, and the scripts do the rest.
 | Room for the database copies | Tens of gigabytes | The newest thirty copies are kept |
 | An unbroken supply (a UPS) for the server and the main switch | — | The NAS shuts down cleanly at low battery; the stack returns by itself |
 | A name for the server on the network, and its address | e.g. `gate1.local`, `192.168.1.50` | The certificate is made for them |
+| On a Synology: Container Manager, and SSH | Package Center; Control Panel → Terminal & SNMP | They are Docker and the shell the scripts need; DSM does not install them as it comes (section 3) |
 
 The server's clock must be right. The audit log chains entries in the order
 they are written, and every alert rule counts minutes.
@@ -54,6 +57,15 @@ pages of the welcome page from the documents of this commit; Node.js is needed
 on the machine that makes the bundle, and without it the welcome page leaves
 out its Manuals part), `VERSION` and `SHA256SUMS`, which covers every file of
 the bundle. CI builds the image on every push and scans it (section 9 below).
+
+A bundle need not be made by hand. On every push, CI's `install` job makes one
+for a 64-bit x86 server (as the Synology DS723+ is), installs from it, and
+rehearses on it; when all of that passes, the bundle is kept with the run for
+two weeks, under the job's artifacts, as `gate1-release-ci-<run number>`. It
+is the very bundle that was installed and rehearsed, so nothing is built on
+the NAS: download it (`gh run download <run id> -n gate1-release-ci-<number>`
+on a machine with the GitHub command line, or from the run's page), and carry
+it to the server with the `SHA256SUMS` inside it.
 
 Carry the bundle to the server by hand, with its `SHA256SUMS`.
 
@@ -102,6 +114,79 @@ the cutover rehearsal, work package 1.7.
 
 `install.sh` can be run again at any time: it keeps what exists.
 
+### On a Synology NAS
+
+A Synology is the server the venue has (a DS723+ was looked at on 31 December
+2026, read-only, and nothing on it was changed; what follows is what the look
+found). Its DiskStation Manager (DSM) does three things differently from a
+generic Linux machine, and the scripts are written for them:
+
+1. **Docker is not installed as it comes.** Open **Package Center**, find
+   **Container Manager** and install it (free; it is Docker Engine with the
+   compose plugin, and the installer's `need_docker` check is content with it).
+2. **SSH is off.** Open **Control Panel → Terminal & SNMP**, tick **Enable SSH
+   service** (the port stays 22), and Apply. The scripts are run over SSH with
+   `sudo`, by an account of the *administrators* group. Turn SSH off again
+   after the installation if nobody is to use the shell; the stack does not
+   need it.
+3. **DSM keeps ports 80 and 443 for itself**, so no container can have them.
+   The server is reached on other ports, and the port is part of its address.
+
+What is different in the installation:
+
+- **The ports.** `install.sh` finds that it is on a Synology and, with a fresh
+  settings file, writes `GATE1_HTTP_PORT=8080` and `GATE1_HTTPS_PORT=8443` of
+  its own (other numbers may be given: `GATE1_HTTP_PORT=… GATE1_HTTPS_PORT=…`
+  on the command line). With a settings file that names 80 or 443 it stops
+  before anything is made, and says why. People then reach the server at
+  `https://<name>:8443`, and the welcome page shows that address with its
+  port; the agent takes it as it is (a port is allowed in its address), and
+  the invitation links the server sends carry the port too. Should DSM's
+  firewall be on, the two ports are allowed in it (Control Panel → Security →
+  Firewall → Edit Rules).
+- **The folders.** As it came, the NAS has one volume, `/volume1`, and the
+  settings put every folder on it (`/volume1/gate1/…`). With an NVMe volume
+  made in Storage Manager, put landing, proxies and thumbs on it (the work in
+  progress, which is hard on a disk); the comments in `.env.example` say how.
+  `install.sh` refuses a path whose volume is not on the server — on any
+  server, not only a Synology — for it would otherwise be made on the system
+  disk, which is small and where the footage must not go.
+- **The rehearsal** (section 9) needs `jq` and `ffmpeg`, and DSM has neither
+  on the host. The rehearsal takes them from the server's own image when the
+  host has none, each call a container of a moment; it says so when it does.
+- **The name.** DSM announces the NAS on the network by its own name
+  (`<server name>.local`, found from a Mac on the network for the DS723+), and
+  it takes its address from the router by DHCP as it comes: give it a
+  reservation so the address does not change, or a fixed address.
+
+So, on a Synology, the installation is (the bundle is carried to the server
+with File Station, or with `scp` from a computer; the folders of the stack are
+root's, as on any server):
+
+```bash
+ssh <administrator>@<the server>           # the shell DSM opens once SSH is on
+sudo -i
+mkdir -p /volume1/gate1/stack
+tar xzf <where the bundle was carried>/gate1-release-<version>.tar.gz -C /volume1/gate1/stack
+cd /volume1/gate1/stack
+sha256sum -c SHA256SUMS                    # everything arrived whole
+env GATE1_SITE=<server name>.local GATE1_ADDRESS=<its address> \
+  GATE1_ADMIN_NAME="Name" GATE1_ADMIN_EMAIL=who@example.org ./install.sh
+```
+
+and the last lines say the address with its port: `https://<server
+name>.local:8443/dashboard/`.
+
+*Proven:* on every push, CI's `install` job runs the installer as on a
+Synology (a file stands in for DSM's own): the settings that name 80 and 443
+are refused, a fresh settings file is given 8080 and 8443, the server answers
+on 8443 and its plain-HTTP redirect names the port, the rehearsal runs there
+with the host's `jq` and `ffmpeg` taken out of its way, and a path under a
+volume that is not on the machine is refused before a folder is made.
+*Not proven:* the real NAS — Container Manager's Docker, DSM's own hold on 80
+and 443, its folders' owners, its `sudo`. That is the cutover rehearsal, work
+package 1.7.
+
 ---
 
 ## 4. Have people trust the server
@@ -130,9 +215,13 @@ answer for the name.
    ask mDNS first and the network's DNS after, Android phones ask the network's
    DNS. So that every device finds the name, do both, or use the address:
    - **The server announces itself.** Set the server's own name to `gate1`:
-      the NAS systems that run mDNS answer `gate1.local` on their own. To be
-      confirmed on the real NAS at the rehearsal (1.7): it has been tried on
-      no NAS yet.
+      the NAS systems that run mDNS answer `gate1.local` on their own. A
+      Synology does: DSM 7.3.2 answered `Menengai9.local` for the DS723+
+      looked at on 31 December 2026, from a Mac on the network, with
+      nothing switched on by hand (Control Panel → File Services →
+      Advanced has the setting). The server's own name is what it
+      announces, so there it is `<server name>.local`, and the installation
+      names it: `GATE1_SITE=<server name>.local`.
    - **The router's local DNS.** A host entry, `gate1.local` pointing at the
       server's address. Where the network prefers another ending
       (`gate1.lan`), install with `GATE1_SITE=gate1.lan`, so that the
@@ -291,6 +380,12 @@ The server certificate lives two years. `upgrade.sh` and `install.sh` make a
 new one when fewer than 90 days remain; a server that runs two years without
 either needs one before the certificate ends.
 
+The rehearsal needs `curl`, `jq`, `openssl` and `ffmpeg`. Where the host has no
+`jq` or `ffmpeg` (a Synology: DSM has neither), the rehearsal takes them from
+the server's own image, each call a container of a moment, and says so; its
+clips are made on the volume where the footage goes, never in the system's
+temporary folder, and are gone when it ends.
+
 On the day, the backup team's disks are registered and marked at their desks
 (`docs/TRAINING_MANUAL_BACKUP_TEAM.md`), and an administrator has looked at
 Data protection once.
@@ -312,6 +407,9 @@ Data protection once.
 | The audit chain does not verify | `php artisan gate1:audit-verify` | Nothing was changed by hand: the database refuses it. Keep the output, and the database copy before anything else |
 | The clock jumped | `timedatectl` | `php artisan gate1:audit-verify`; the chain is sequence and hash, whatever the clock said |
 | A backup disk was lost | Backup page on the dashboard: mark it lost | Its copies count for nothing until it is read back; the editors concerned are told which clips to bring again |
+| The installer stops and says *This is a Synology, and its DSM keeps ports … for itself* | `.env`: `GATE1_HTTP_PORT`, `GATE1_HTTPS_PORT` | DSM keeps 80 and 443. Set the two to other ports (8080 and 8443) and run it again; people reach the server at `https://<name>:<port>` |
+| The installer stops and says *… is not on this server: /volume… does not exist* | `df -h` | A path in `.env` names a volume that is not on the server (`/volumeNVMe` on a NAS without an NVMe volume). Set the path under a volume that is, or make the volume in Storage Manager first |
+| `docker compose up` fails with *port is already allocated* or *address already in use* | `sudo ss -ltnp` for the port | Another service has the port. Name another in `.env` (`GATE1_HTTP_PORT`, `GATE1_HTTPS_PORT`) and run `install.sh` again |
 
 `/api/health` answers without a sign-in and says whether the database and the
 cache are reached. Nothing else does.
@@ -329,7 +427,9 @@ cache are reached. Nothing else does.
 | The installer runs a second time and keeps what exists | Yes | Not yet (1.7) |
 | One editor brings clips in end to end (a hundred with `clips = 100`), then every role's journey on what it made | Yes | Not yet (1.7) |
 | The welcome page with its policy, its script as a file, and the seven manuals | Yes | Not yet (1.7) |
-| Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7) |
+| The server on other ports than 80 and 443, its address, its links and its redirect naming the port | Yes | Not yet (1.7) |
+| As on a Synology: 80 and 443 refused with the reason, a fresh settings file given 8080 and 8443, the rehearsal through the image's `jq` and `ffmpeg`, a path under a volume that is not there refused | Yes, with a file standing in for DSM's | Not yet (1.7); the DS723+ was only looked at, read-only, on 31 December 2026 |
+| Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7); a Mac on the network found `Menengai9.local` for the DS723+ |
 | The image is scanned for known vulnerabilities | Yes | — |
 | A restore on scratch hardware within the RTO | No | Not yet (AT-17) |
 | A meeting's load | The shape of it, a hundred devices | Not yet (AT-19, `06` section 8.6) |

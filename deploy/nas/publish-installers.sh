@@ -120,4 +120,4 @@ chmod 755 "$WWW/installers"
 say "The installers of Gate 1 Agent $VERSION are on the welcome page"
 note "$WWW/installers"
 while IFS= read -r name; do note "  $name"; done < <(listed_names "$RELEASE/SHA256SUMS" | sed -n 's/^installers\///p')
-note "People get them at https://$(env_get GATE1_SITE)/installers/"
+note "People get them at $(site_url)/installers/"

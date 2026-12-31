@@ -22,9 +22,11 @@ x-gate1: &gate1
     APP_ENV: production
     APP_DEBUG: "false"
     APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
-    APP_URL: https://${GATE1_SITE:?Set GATE1_SITE in .env}
+    # The port is named even when it is the usual one: where another service keeps 443 (a Synology,
+    # whose DSM keeps 80 and 443), the server is reached on GATE1_HTTPS_PORT, and its links must say so
+    APP_URL: https://${GATE1_SITE:?Set GATE1_SITE in .env}:${GATE1_HTTPS_PORT:-443}
     # The dashboard is served by the same server under /dashboard: an invitation link leads there (06, section 3.1)
-    FRONTEND_URL: https://${GATE1_SITE:?Set GATE1_SITE in .env}/dashboard
+    FRONTEND_URL: https://${GATE1_SITE:?Set GATE1_SITE in .env}:${GATE1_HTTPS_PORT:-443}/dashboard
     JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
 
     DB_CONNECTION: pgsql
@@ -67,12 +69,15 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    # On every interface of the server, unless the settings name one (GATE1_BIND_ADDRESS)
+    # On every interface of the server, unless the settings name one (GATE1_BIND_ADDRESS); on ports 80
+    # and 443, unless the settings name others (GATE1_HTTP_PORT, GATE1_HTTPS_PORT: a Synology's DSM
+    # keeps 80 and 443 for itself). Inside the stack the ports stay 80 and 443.
     ports:
-      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:80:80"
-      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:443:443"
+      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:${GATE1_HTTP_PORT:-80}:80"
+      - "${GATE1_BIND_ADDRESS:-0.0.0.0}:${GATE1_HTTPS_PORT:-443}:443"
     environment:
       GATE1_SITE: ${GATE1_SITE:?Set GATE1_SITE in .env}
+      GATE1_HTTPS_PORT: ${GATE1_HTTPS_PORT:-443}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${GATE1_TLS_PATH:?Set GATE1_TLS_PATH in .env}:/srv/gate1/tls:ro

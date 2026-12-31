@@ -570,17 +570,97 @@ jobs:
           cd $STACK
           sudo env "PATH=$PATH" ./rehearse-uploads.sh --count "$CLIPS"
 
+      # A Synology NAS is the venue's own server: its DSM keeps ports 80 and 443, it has no jq and no
+      # ffmpeg on the host, and an install kit that made a folder under a volume that is not there would
+      # put the footage on the system disk. The installer is tried as on one (a file stands in for
+      # DSM's own): it refuses the settings that name 80 or 443, gives a fresh settings file 8080 and
+      # 8443, refuses a path under a volume that is not on the server before making anything; the
+      # server answers on 8443 and its redirect names the port; and the rehearsal runs there with the
+      # host's jq and ffmpeg taken out of its way, through the image's
+      - name: On a Synology the server takes other ports, nothing goes to a volume that is not there, and the rehearsal lends the image's tools
+        run: |
+          cd $STACK
+          CA=$RUNNER_TEMP/gate1-ca.crt
+          MARK=$RUNNER_TEMP/synoinfo.conf
+          touch "$MARK"
+          health() { curl --cacert $CA -fsS "$1/api/health" 2> /dev/null | grep -q '"status":"healthy"'; }
+
+          # The settings name 80 and 443, as they were made: refused with the reason, before a folder is made
+          if sudo env "PATH=$PATH" SYNOLOGY_MARK="$MARK" ./install.sh > "$RUNNER_TEMP/synology.log" 2>&1; then
+            echo "The installer took ports 80 and 443 on a Synology"; exit 1
+          fi
+          grep -q 'DSM keeps ports 80 and 443 for itself' "$RUNNER_TEMP/synology.log"
+          ! grep -q 'Making the folders' "$RUNNER_TEMP/synology.log"
+          health https://localhost
+
+          # A folder under a volume that is not on the server: refused before anything is made
+          sudo cp .env "$RUNNER_TEMP/env-kept"
+          sudo sed -i 's#^GATE1_LANDING_PATH=.*#GATE1_LANDING_PATH=/volumeNVMe/gate1/landing#' .env
+          if sudo env "PATH=$PATH" ./install.sh > "$RUNNER_TEMP/paths.log" 2>&1; then
+            echo "The installer took a path under a volume that is not on the server"; exit 1
+          fi
+          grep -q '/volumeNVMe/gate1/landing is not on this server: /volumeNVMe does not exist' "$RUNNER_TEMP/paths.log"
+          if sudo ls -d /volumeNVMe > /dev/null 2>&1; then echo "The folder was made all the same"; exit 1; fi
+          sudo cp "$RUNNER_TEMP/env-kept" .env
+
+          # A Synology as it came: no stack and no folders of Gate 1, a fresh settings file. It is given 8080 and
+          # 8443, and the server answers there (a settings file cannot be made fresh beside data that was made with
+          # its secrets, so the folders go first, as on a NAS nobody has installed on)
+          sudo docker compose down -v --remove-orphans > /dev/null 2>&1
+          sudo rm -rf /volume1/gate1/{masters,landing,proxies,thumbs,db-backups,postgres,redis,tls,www}
+          sudo mv .env "$RUNNER_TEMP/env-first"
+          sudo env "PATH=$PATH" SYNOLOGY_MARK="$MARK" GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_BIND_ADDRESS=127.0.0.1 \
+            ./install.sh | tee "$RUNNER_TEMP/synology.log"
+          grep -q 'so the settings were given 8080 and 8443' "$RUNNER_TEMP/synology.log"
+          grep -q 'Dashboard:   https://localhost:8443/dashboard/' "$RUNNER_TEMP/synology.log"
+          grep -q 'The port is part of the address' "$RUNNER_TEMP/synology.log"
+          [ "$(sudo grep -cE '^GATE1_HTTP_PORT=8080$|^GATE1_HTTPS_PORT=8443$' .env)" = 2 ]
+          health https://localhost:8443
+          test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost:8443/dashboard/)" = 200
+          curl --cacert $CA -fsS https://localhost:8443/ | grep -q 'Gate 1 is on this server'
+          # Plain HTTP on 8080 sends people on to the secure address, port and all; 443 is no longer the server's
+          curl -s -o /dev/null -w '%{redirect_url}\n' http://localhost:8080/dashboard/ | grep -qx 'https://localhost:8443/dashboard/'
+          if health https://localhost; then echo "The server still answers on 443"; exit 1; fi
+          # An administrator's invitation leads to the port: the server knows its own address with it
+          sudo docker compose exec -T app php artisan tinker --execute='echo \App\Support\Frontend::url();' 2> /dev/null | tail -1 | grep -qx 'https://localhost:8443/dashboard'
+
+          # The rehearsal on 8443, with no jq and no ffmpeg for it on the host: the image's are used
+          mkdir -p "$RUNNER_TEMP/without"
+          for folder in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
+            [ -d "$folder" ] && find "$folder" -maxdepth 1 \( -type f -o -type l \) -exec ln -s -t "$RUNNER_TEMP/without" {} +
+          done
+          rm -f "$RUNNER_TEMP/without/jq" "$RUNNER_TEMP/without/ffmpeg"
+          sudo env "PATH=$RUNNER_TEMP/without" ./rehearse-uploads.sh --count 3 --parallel 1 | tee "$RUNNER_TEMP/rehearsal-synology.log"
+          grep -q "The host has no jq ffmpeg: the image's are used." "$RUNNER_TEMP/rehearsal-synology.log"
+          health https://localhost:8443
+
+          # Back on 80 and 443 for anything that follows, named on the command line
+          sudo env "PATH=$PATH" GATE1_HTTP_PORT=80 GATE1_HTTPS_PORT=443 ./install.sh > "$RUNNER_TEMP/back.log" 2>&1
+          health https://localhost
+          if health https://localhost:8443; then echo "The server still answers on 8443"; exit 1; fi
+
       - name: What is running
         if: always()
         # And what holds the ports of the stack, should Caddy not get them (it happened once on a
         # fresh machine: nothing of ours had started, and the port was taken)
         run: |
-          sudo ss -ltnp | grep -E ':(80|443)[[:space:]]' || echo "Nothing listens on 80 or 443"
+          sudo ss -ltnp | grep -E ':(80|443|8080|8443)[[:space:]]' || echo "Nothing listens on 80, 443, 8080 or 8443"
           cd $STACK && sudo docker compose ps || true
 
       - name: Put the stack away
         if: always()
         run: cd $STACK && sudo docker compose down -v --remove-orphans || true
+
+      # The bundle that was installed from and rehearsed on this machine is kept two weeks: made for
+      # a 64-bit x86 server (as these machines are, and the Synology DS723+), it is carried to the
+      # NAS as it is and nothing is built there (docs/DEPLOYMENT_GUIDE.md, section 3)
+      - name: Keep the release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate1-release-${{ env.VERSION }}
+          path: ${{ runner.temp }}/gate1-release-${{ env.VERSION }}.tar.gz
+          retention-days: 14
+          if-no-files-found: error
 
   # ==========================================
   # Web dashboard: install and build

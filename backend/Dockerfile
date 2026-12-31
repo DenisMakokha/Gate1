@@ -49,7 +49,8 @@ FROM php:8.3-fpm-alpine
 # their own pace, and the scan of the image (CI, 06 S-20) refuses a HIGH or CRITICAL that is fixed
 RUN apk upgrade --no-cache
 
-# System dependencies, with ffmpeg for the previews
+# System dependencies, with ffmpeg for the previews, and jq for a server that has none of its own
+# (a Synology: the rehearsal reads the server's answers through the image's jq)
 RUN apk add --no-cache \
     git \
     curl \
@@ -65,7 +66,8 @@ RUN apk add --no-cache \
     icu-dev \
     supervisor \
     nginx \
-    ffmpeg
+    ffmpeg \
+    jq
 
 # PHP extensions
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \

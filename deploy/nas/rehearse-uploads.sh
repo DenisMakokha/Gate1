@@ -8,8 +8,9 @@
 # CI does this after every installation, with fewer clips; on the NAS it is
 # run once with a hundred before a meeting.
 #
-# Needs curl, jq, openssl, ffmpeg and Docker. What the rehearsal leaves behind
-# has a name of its own, and nothing else is touched: an event
+# Needs curl, jq, openssl, ffmpeg and Docker; where the host has no jq or ffmpeg
+# (a Synology), the server's own image lends them. What the rehearsal leaves
+# behind has a name of its own, and nothing else is touched: an event
 # REHEARSAL-<time>; a group REH-<number> of it; accounts rehearsal-<time>,
 # rehearsal-qa-<time>, rehearsal-leader-<time>, rehearsal-teamlead-<time>,
 # rehearsal-qalead-<time>, rehearsal-backuplead-<time> and
@@ -51,16 +52,43 @@ case "$COUNT$PARALLEL" in *[!0-9]*) die "--count and --parallel are numbers." ;;
 
 need_root
 need_docker
-for tool in curl jq ffmpeg; do
+for tool in curl openssl; do
     command -v "$tool" > /dev/null || die "$tool is not installed."
 done
+IMAGE="gate1-app:$(env_get GATE1_VERSION)"
+# The host's jq and ffmpeg, or the image's: a Synology has neither on the host. Each call through the
+# image is a container of a moment, slower than the host's own tool and the same tool. The folders
+# of the work are given to the container where the host sees them.
+LENT=
+for tool in jq ffmpeg; do
+    if command -v "$tool" > /dev/null; then continue; fi
+    docker image inspect "$IMAGE" > /dev/null 2>&1 || die "Neither is $tool on this host, nor is the image $IMAGE here."
+    case "$tool" in
+        jq)
+            jq() { docker run --rm -i --entrypoint jq "$IMAGE" "$@"; }
+            ;;
+        ffmpeg)
+            ffmpeg() {
+                local args=() a
+                for a in "$@"; do
+                    case "$a" in "$WORK"/*) a="/work${a#"$WORK"}" ;; esac
+                    args+=("$a")
+                done
+                docker run --rm --entrypoint ffmpeg -v "$WORK:/work" -w /work "$IMAGE" "${args[@]}"
+            }
+            ;;
+    esac
+    LENT="$LENT $tool"
+done
+[ -z "$LENT" ] || note "The host has no$LENT: the image's are used."
 
-SITE=$(env_get GATE1_SITE)
 CA=$(env_get GATE1_TLS_PATH)/ca.crt
 [ -s "$CA" ] || die "Gate 1's authority is not at $CA: is Gate 1 installed here?"
-BASE="https://$SITE"
+BASE=$(site_url)
 
-WORK=$(mktemp -d)
+# The clips are made on the volume where the footage goes, not in the system's temporary folder:
+# a hundred of them are more than a NAS keeps there. Gone when the rehearsal ends, however it ends.
+WORK=$(mktemp -d "$(dirname "$(env_get GATE1_LANDING_PATH)")/rehearsal.XXXXXX")
 trap 'rm -rf "$WORK"; unmake_admin' EXIT
 
 # The rehearsal's administrator loses its role when the rehearsal ends, however it ends
@@ -131,12 +159,20 @@ make_clip() {
         -c:v libx264 -preset veryfast -b:v 14M -minrate 12M -maxrate 16M -bufsize 28M -pix_fmt yuv420p -c:a aac \
         -metadata title="Rehearsal clip $1" "$WORK/clip-$1.mp4"
 }
-export -f make_clip
-export WORK
 
 JOBS=$(( $(nproc 2> /dev/null || echo 2) / 2 ))
 [ "$JOBS" -ge 1 ] || JOBS=1
-seq 1 "$COUNT" | xargs -P "$JOBS" -I{} bash -c 'make_clip {}'
+# A few at a time, in this shell: every clip is checked for afterwards, whoever made it
+i=1
+while [ "$i" -le "$COUNT" ]; do
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 1; done
+    make_clip "$i" &
+    i=$((i + 1))
+done
+wait
+for i in $(seq 1 "$COUNT"); do
+    [ -s "$WORK/clip-$i.mp4" ] || die "Clip $i was not made."
+done
 
 MANIFEST=$(
     for i in $(seq 1 "$COUNT"); do
@@ -345,13 +381,23 @@ upload_one() { # number|hash|size|clip|file
         echo "FAIL $i $media_id finish: $(printf '%s' "$reply" | head -c 200 | tr '\n' ' ')"
     fi
 }
-export -f upload_one call ask status body
-export TOKEN AGENT BASE CA VALUES
+
+# Runs a function on every line of a file, a few at a time, as jobs of this shell: the functions, the
+# accounts' tokens and the tools the image lends are all here, and a child started another way would
+# have to be given each of them. What a job prints goes on as it is.
+few_at_a_time() { # at once function file
+    local at=$1 fn=$2 file=$3 line
+    while IFS= read -r line; do
+        while [ "$(jobs -rp | wc -l)" -ge "$at" ]; do sleep 1; done
+        "$fn" "$line" &
+    done < "$file"
+    wait
+}
 
 say "Bringing in $COUNT clips, $PARALLEL at a time"
 START=$SECONDS
 rm -f "$WORK/brought-in"
-xargs -P "$PARALLEL" -I{} bash -c 'upload_one "$1"' _ {} < "$PLAN" > "$WORK/brought-in" || true
+few_at_a_time "$PARALLEL" upload_one "$PLAN" > "$WORK/brought-in"
 BROUGHT=$(grep -c '^ok' "$WORK/brought-in" || true)
 UPLOAD_SECONDS=$((SECONDS - START))
 note "$BROUGHT of $COUNT stored in $UPLOAD_SECONDS seconds ($(awk -v b="$TOTAL_BYTES" -v s="$UPLOAD_SECONDS" 'BEGIN { printf "%.1f", (s > 0 ? b / 1048576 / s : 0) }') MB per second)."
@@ -413,14 +459,12 @@ watch_one() { # number|hash|size|clip|file
     [ "$got" = "$sha" ] || { echo "FAIL $i $media_id footage: what came back does not hash as what was sent"; return; }
     echo "ok $i $media_id"
 }
-export -f watch_one
-export QA_TOKEN
 
 say "Watching them back"
 START=$SECONDS
 WATCHERS=$((PARALLEL * 2))
 rm -f "$WORK/watched"
-xargs -P "$WATCHERS" -I{} bash -c 'watch_one "$1"' _ {} < "$PLAN" > "$WORK/watched" || true
+few_at_a_time "$WATCHERS" watch_one "$PLAN" > "$WORK/watched"
 WATCHED=$(grep -c '^ok' "$WORK/watched" || true)
 note "$WATCHED of $COUNT watched back in $((SECONDS - START)) seconds."
 grep '^FAIL' "$WORK/watched" | head -20 | sed 's/^/    /' || true

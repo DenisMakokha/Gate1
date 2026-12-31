@@ -15,6 +15,11 @@
 # every interface of the server. CI's rehearsal names one, because a GitHub
 # machine has a proxy of its own listening on the loopback's port 443.
 #
+# GATE1_HTTP_PORT and GATE1_HTTPS_PORT are the ports people reach the server on
+# (80 and 443 as they are). On a Synology, whose DSM keeps both for itself, a
+# fresh settings file is given 8080 and 8443, and one that names 80 or 443 is
+# refused with the reason.
+#
 # docs/upgrade/06-infrastructure-security-testing.md, sections 3.5 and 4.
 
 set -euo pipefail
@@ -32,13 +37,17 @@ command -v openssl > /dev/null || die "openssl is not installed."
 GATE1_SITE=${GATE1_SITE:-}
 GATE1_ADDRESS=${GATE1_ADDRESS:-}
 GATE1_BIND_ADDRESS=${GATE1_BIND_ADDRESS:-}
+GATE1_HTTP_PORT=${GATE1_HTTP_PORT:-}
+GATE1_HTTPS_PORT=${GATE1_HTTPS_PORT:-}
 
 # ---------------------------------------------------------------------------
 say "Reading the settings"
 
+FRESH=0
 if [ ! -f "$ENV_FILE" ]; then
     cp "$STACK_DIR/.env.example" "$ENV_FILE"
     chmod 600 "$ENV_FILE"
+    FRESH=1
     note "The settings file was made from the template."
 fi
 [ -s "$ENV_FILE" ] || die "The settings file $ENV_FILE is empty."
@@ -52,7 +61,16 @@ fi
 if [ -n "$GATE1_BIND_ADDRESS" ]; then
     env_set GATE1_BIND_ADDRESS "$GATE1_BIND_ADDRESS"
 fi
-SITE=$(env_get GATE1_SITE gate1.local)
+if [ -n "$GATE1_HTTP_PORT" ]; then
+    env_set GATE1_HTTP_PORT "$GATE1_HTTP_PORT"
+fi
+if [ -n "$GATE1_HTTPS_PORT" ]; then
+    env_set GATE1_HTTPS_PORT "$GATE1_HTTPS_PORT"
+fi
+
+check_ports
+ports_for_synology "$FRESH"
+note "People will reach the server at $(site_url)."
 
 for name in APP_KEY JWT_SECRET POSTGRES_PASSWORD REDIS_PASSWORD; do
     secret "$name"
@@ -93,6 +111,9 @@ fi
 
 # ---------------------------------------------------------------------------
 say "Making the folders"
+
+# Under volumes that are here already: a path under one that is not would go to the system disk
+check_paths
 
 APP_UID=$(uid_in_image "gate1-app:$VERSION" www-data)
 PG_UID=$(uid_in_image postgres:15-alpine postgres)
@@ -175,7 +196,11 @@ fi
 
 # ---------------------------------------------------------------------------
 say "Gate 1 is running"
-note "Dashboard:   https://$SITE/dashboard/"
-note "Welcome page: https://$SITE/"
+URL=$(site_url)
+note "Dashboard:   $URL/dashboard/"
+note "Welcome page: $URL/"
+case "$URL" in
+    https://*:*) note "The port is part of the address: people type $URL, and the agent is given it with the port." ;;
+esac
 note "Settings:     $ENV_FILE"
 note "Save the two fingerprints above: the agent asks people to compare the public key one."

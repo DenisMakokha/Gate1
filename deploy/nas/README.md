@@ -30,7 +30,17 @@ Four processors and 8 GB of memory are the minimum; 16 GB is the
 recommendation for a meeting. The masters need room: one meeting day can be a
 few terabytes.
 
-Only ports 80 and 443 are opened, and only by the reverse proxy.
+Only ports 80 and 443 are opened, and only by the reverse proxy — or two
+others, `GATE1_HTTP_PORT` and `GATE1_HTTPS_PORT`, where the NAS's own system
+keeps those: a Synology's DSM does, and there the server is reached at
+`https://<name>:8443`.
+
+On a Synology, Docker comes from **Container Manager** (Package Center) and the
+shell from **Control Panel → Terminal & SNMP → Enable SSH service**; neither is
+there as it comes. `install.sh` knows it is on a Synology and gives a fresh
+settings file the ports 8080 and 8443. The steps in DSM, and what else is
+different there, are in [`docs/DEPLOYMENT_GUIDE.md`](../../docs/DEPLOYMENT_GUIDE.md),
+section 3, *On a Synology NAS*.
 
 ## 1. Make the release bundle
 
@@ -78,10 +88,14 @@ In order, `install.sh`:
 
 1. Writes `.env` from the template, with a secret for each of `APP_KEY`,
    `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. An existing `.env`
-   is kept.
+   is kept. On a Synology a fresh `.env` is given `GATE1_HTTP_PORT=8080` and
+   `GATE1_HTTPS_PORT=8443`; one that names 80 or 443 there is refused, for
+   DSM keeps them.
 2. Checks the server: Docker, the processors, the memory, how fast it hashes.
    Fewer than 480 MB per second of hashing is a warning, not a stop.
-3. Makes the folders of `.env` and gives each to the service that writes in it.
+3. Checks that the volume of every folder in `.env` is on the server (a path
+   under `/volumeNVMe` on a NAS without one would be made on the system disk),
+   then makes the folders and gives each to the service that writes in it.
 4. Makes **Gate 1 CA**, the certificate authority (10 years), and the server
    certificate it signs (2 years) for the site's name, `gate1.local`,
    `localhost`, the server's address and `127.0.0.1`.
@@ -189,13 +203,16 @@ sudo ./rehearse-uploads.sh --count 20         # a shorter try
 ```
 
 This plays one editor's computer against the server: clips are made with
-ffmpeg (thirteen seconds each, so that each goes in two pieces), registered
+ffmpeg (the host's, or the server image's where the host has none, as on a
+Synology; thirteen seconds each, so that each goes in two pieces), registered
 for an editor and a QA of the rehearsal, uploaded two at a time over HTTPS as
 the agent does it, made into previews by the stack's own workers, and watched
 back. What comes back of the footage is checked against what was sent, the
 previews and the thumbnails are asked for, and the records are checked to name
 the person who asked rather than the proxy. It ends with what was measured:
-how fast the clips came in, and how long the previews took.
+how fast the clips came in, and how long the previews took. The work folder of
+the rehearsal is made on the volume of the landing folder, never in the
+system's temporary folder, and is gone when it ends.
 
 What the rehearsal leaves behind has a name: an event `REHEARSAL-<time>`, the
 accounts `rehearsal-<time>@gate1.local` and `rehearsal-qa-<time>@gate1.local`,
@@ -213,11 +230,19 @@ from scratch behind the reverse proxy with the certificate authority, the
 first administrator signs in over HTTPS, the records are verified, a copy is
 made, an upgrade and a rollback with the copy put back are run, the installer
 is run a second time, and one editor brings twenty clips in end to end. With
-**Run workflow** and `clips = 100`, the plan's hundred.
+**Run workflow** and `clips = 100`, the plan's hundred. Then the installer and
+the rehearsal are tried as on a Synology, with a file standing in for DSM's
+own: 80 and 443 refused with the reason, a fresh settings file given 8080 and
+8443, the server answering on 8443, the rehearsal through the image's `jq`
+and `ffmpeg`, a path under a volume that is not there refused. The bundle
+that was installed from and rehearsed is kept with the run for two weeks
+(`gate1-release-ci-<run number>`), made for a 64-bit x86 server: it is
+carried to the NAS as it is.
 
 What no run has shown yet: the real NAS (its Docker, its volumes, its
-permissions), a restore drill on spare hardware (AT-17), and a meeting's load.
-Those are the cutover rehearsal (work package 1.7).
+permissions; a DS723+ was looked at read-only on 31 December 2026 and nothing
+on it was changed), a restore drill on spare hardware (AT-17), and a
+meeting's load. Those are the cutover rehearsal (work package 1.7).
 
 ## The installers of the app
 
