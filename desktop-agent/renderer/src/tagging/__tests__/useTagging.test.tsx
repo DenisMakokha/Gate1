@@ -346,7 +346,7 @@ describe('the tagging screen', () => {
 
     act(() => hook.result.current.askDiscard());
     await act(async () => { await hook.result.current.discard('duplicate', ''); });
-    expect(hook.result.current).toMatchObject({ dialog: 'discard', busy: null, dialogError: 'This clip is on the server already, so it cannot be set aside from here.' });
+    expect(hook.result.current).toMatchObject({ dialog: 'discard', busy: null, dialogError: 'This clip is on the server already, so it cannot be set aside from here. Correct its name if that is what is wrong, and tell your group leader.' });
 
     api.tagging.discard = vi.fn(async () => ({ ok: false, reason: 'invalid', errors: { reason: ['Choose why this clip is set aside.'] } }));
     await act(async () => { await hook.result.current.discard('', ''); });

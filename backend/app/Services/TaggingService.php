@@ -193,7 +193,7 @@ class TaggingService
         }
 
         if ($clip->storage_state === Media::STORAGE_STORED) {
-            return $this->refuse(409, 'clip_stored', 'This clip is on the server already. Setting it aside is the cleanup work of a later release.');
+            return $this->refuse(409, 'clip_stored', 'This clip is on the server already, so it cannot be set aside from here. Correct its name if that is what is wrong, and tell your group leader.');
         }
 
         if ($errors = TagForm::current()->validateDiscard($asked)) {

@@ -263,7 +263,7 @@ export default {
     },
     setAsideDone: 'Set aside: {reason}.',
     takeBackDone: 'Taken back. The clip waits for a name again.',
-    stored: 'This clip is on the server already, so it cannot be set aside from here.',
+    stored: 'This clip is on the server already, so it cannot be set aside from here. Correct its name if that is what is wrong, and tell your group leader.',
     form: {
       title: 'Name this clip', label: 'The clip’s details',
       fullName: 'Full name', age: 'Age', condition: 'Condition', region: 'Region',
