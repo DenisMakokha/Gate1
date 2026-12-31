@@ -1,6 +1,6 @@
 {
   "name": "gate1-agent-v2",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Gate 1 System Desktop Agent v2: copies cards on Windows, macOS and Linux",
   "author": "Nelium Systems",
