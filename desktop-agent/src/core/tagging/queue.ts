@@ -4,7 +4,7 @@ import { onComputer, type ClipRegistry, type HeldClip, type HeldSidecar } from '
 import { refusal } from '../refusal';
 import { Drafts } from './drafts';
 import { renameClip } from './rename';
-import { validate, validateDiscard, type FieldErrors, type TagForm, type TagValues } from './template';
+import { validate, validateDiscard, type FieldErrors, type TagForm, type TagValues, settled } from './template';
 
 // Tagging the clips this computer holds (04, section 7; 03, section 5): the list of them, what is
 // typed for one before it is saved, a save with the revision it was made against (after which the
@@ -236,14 +236,17 @@ export class Tagging {
    * the server made for it.
    */
   async save(mediaId: string, values: TagValues, revision: number, reason: string | null = null): Promise<SaveAnswer> {
-    const errors = validate(this.form(), values);
+    const form = this.form();
+    // Sent as the server keeps them: trimmed, and spelled as the list spells a value that is on it
+    const settledValues = settled(form, values);
+    const errors = validate(form, settledValues);
 
     if (Object.keys(errors).length > 0) return { ok: false, reason: 'invalid', errors };
 
     let answer: { revision: number; display_filename: string };
 
     try {
-      answer = await this.deps.api.tag(mediaId, { revision, values, ...(reason ? { reason } : {}) });
+      answer = await this.deps.api.tag(mediaId, { revision, values: settledValues, ...(reason ? { reason } : {}) });
     } catch (error) {
       const refused = refusal(error);
 

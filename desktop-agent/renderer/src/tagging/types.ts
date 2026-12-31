@@ -8,6 +8,8 @@ export type Option = { value: string; label: string };
 /** The five settings of the form, as a device is told them */
 export type TagForm = {
   required: Record<Field | 'consent', boolean>;
+  /** What each field is called, and whether the two with lists are typed into (kind typed) or chosen (kind chosen); since 31 December 2026 */
+  fields: Record<Field | 'consent', { label: string; kind?: 'typed' | 'chosen' }>;
   conditions: Option[];
   regions: Option[];
   discard_reasons: Option[];

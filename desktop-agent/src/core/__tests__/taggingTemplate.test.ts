@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_TEMPLATE, accepts, defaultForm, extensionOf, filename, readForm, slug, validate, validateDiscard,
+  DEFAULT_TEMPLATE, accepts, defaultForm, extensionOf, filename, kindOf, labelOf, readForm, settled, slug, validate, validateDiscard,
   type TagForm, type TagValues,
 } from '../tagging/template';
 
@@ -34,6 +34,26 @@ describe('the form as the server tells it', () => {
     expect(told.discard_reasons).toEqual(defaultForm().discard_reasons);
     expect(told.filename_template).toBe(' {FULLNAME}_{CLIPTAG} ');
   });
+
+  it('takes what each field is called and how the two with lists are filled, since 31 December 2026, and fills what is missing', () => {
+    const told = readForm({
+      fields: {
+        full_name: { label: ' Patient ' }, condition: { kind: 'chosen', label: 'Diagnosis' }, region: { kind: 'picked', label: '' }, consent: 'no', age: { kind: 'typed' },
+      },
+    });
+
+    expect(told.fields.full_name).toEqual({ label: 'Patient' });
+    expect(told.fields.condition).toEqual({ label: 'Diagnosis', kind: 'chosen' });
+    // A kind that is not one of the two and a name that is empty change nothing
+    expect(told.fields.region).toEqual({ label: 'Region', kind: 'typed' });
+    expect(told.fields.consent).toEqual({ label: 'Consent' });
+    expect(told.fields.age).toEqual({ label: 'Age' });
+
+    expect(kindOf(told, 'condition')).toBe('chosen');
+    expect(kindOf(told, 'region')).toBe('typed');
+    expect(labelOf(told, 'condition')).toBe('Diagnosis');
+    expect(labelOf(told, 'region')).toBe('Region');
+  });
 });
 
 describe('what is wrong with a save', () => {
@@ -49,9 +69,10 @@ describe('what is wrong with a save', () => {
   it('a required field that is empty', () => {
     const errors = validate(form(), { age: 34 });
 
+    // Since 31 December 2026 both are typed into, so what is missing is entered rather than chosen (until then "Choose a condition.")
     expect(errors.full_name).toEqual(['Enter the full name.']);
-    expect(errors.condition).toEqual(['Choose a condition.']);
-    expect(errors.region).toEqual(['Choose a region.']);
+    expect(errors.condition).toEqual(['Enter the Condition.']);
+    expect(errors.region).toEqual(['Enter the Region.']);
     expect(errors.consent_status).toEqual(['Say whether the person consented.']);
   });
 
@@ -70,10 +91,27 @@ describe('what is wrong with a save', () => {
     expect(validate(form(), { ...good(), age }).age).toEqual(['The age is a whole number from 0 to 200.']);
   });
 
-  it('a value that is not on its list', () => {
-    expect(validate(form(), { ...good(), condition: 'flu' }).condition).toEqual(['That condition is not on the list.']);
-    expect(validate(form(), { ...good(), region: 'Kisumu' }).region).toEqual(['That region is not on the list.']);
+  it('a value on no list: taken when the field is typed into (the default since 31 December 2026), refused when it is set to the list alone', () => {
+    expect(validate(form(), { ...good(), condition: 'flu', region: 'Kisumu' })).toEqual({});
+
+    const chosen = form({ fields: { ...defaultForm().fields, condition: { kind: 'chosen', label: 'Diagnosis' }, region: { kind: 'chosen', label: 'County' } } });
+
+    expect(validate(chosen, { ...good(), condition: 'flu' }).condition).toEqual(['That Diagnosis is not on the list.']);
+    expect(validate(chosen, { ...good(), region: 'Kajiado' }).region).toEqual(['That County is not on the list.']);
+    expect(validate(chosen, { age: 34 }).condition).toEqual(['Choose a Diagnosis.']);
+    expect(validate(form({ fields: { ...defaultForm().fields, condition: { kind: 'typed', label: 'Diagnosis' } } }), { age: 34 }).condition).toEqual(['Enter the Diagnosis.']);
+    // A value the list has, in another case, is the list's: taken from the list alone too, as the server takes it
+    expect(validate(chosen, { ...good(), region: 'NAIROBI' })).toEqual({});
     expect(accepts([], 'flu')).toBe(true);
+  });
+
+  it('the values are settled as the server keeps them: trimmed, and a condition or a region spelled as the list spells it', () => {
+    const sent = settled(form(), { ...good(), full_name: '  Mary Wanjiku  ', condition: 'Diabetes', region: 'NAIROBI' });
+
+    expect(sent).toEqual({ ...good(), full_name: 'Mary Wanjiku', condition: 'diabetes', region: 'nairobi' });
+    // A value on no list is left as typed
+    expect(settled(form(), { ...good(), condition: 'Flu' }).condition).toBe('Flu');
+    expect(settled(form(), { ...good(), condition: 'Type 2 Diabetes' }).condition).toBe('Type 2 Diabetes');
   });
 
   it('consent is yes or no', () => {

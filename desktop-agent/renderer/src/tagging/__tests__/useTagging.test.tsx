@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { DEFAULT_FIELDS } from '../../../../src/core/tagging/template';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTagging } from '../useTagging';
 import type { ClipView, Playback, TagForm, TagValues } from '../types';
@@ -12,6 +13,7 @@ afterEach(() => {
 
 const form: TagForm = {
   required: { full_name: true, age: false, condition: true, region: true, consent: true },
+  fields: { ...DEFAULT_FIELDS },
   conditions: [{ value: 'stable', label: 'Stable' }],
   regions: [{ value: 'kisumu', label: 'Kisumu' }],
   discard_reasons: [{ value: 'duplicate', label: 'Same take as another clip' }],

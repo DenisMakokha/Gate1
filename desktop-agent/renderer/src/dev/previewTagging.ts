@@ -11,12 +11,14 @@
 //            left) | failed (the list cannot be read) | conflict | closed | refused (what the next
 //            save answers)
 import sample from './sample.mp4';
+import { DEFAULT_FIELDS } from '../../../src/core/tagging/template';
 import type { ClipAnswer, ClipView, DiscardAnswer, FieldErrors, ListAnswer, NameFileAnswer, Playback, SaveAnswer, TagForm, TagValues, UndiscardAnswer } from '../tagging/types';
 
 const pause = (ms = 250) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const form: TagForm = {
   required: { full_name: true, age: false, condition: true, region: true, consent: true },
+  fields: { ...DEFAULT_FIELDS },
   conditions: [{ value: 'stable', label: 'Stable' }, { value: 'critical', label: 'Critical' }, { value: 'recovering', label: 'Recovering' }],
   regions: [{ value: 'nairobi', label: 'Nairobi' }, { value: 'mombasa', label: 'Mombasa' }, { value: 'kisumu', label: 'Kisumu' }],
   discard_reasons: [{ value: 'duplicate', label: 'Same take as another clip' }, { value: 'unusable', label: 'Unusable' }, { value: 'wrong_card', label: 'Wrong card' }],

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { DEFAULT_FIELDS } from '../../../../src/core/tagging/template';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ type Tagging = ReturnType<typeof useTagging>;
 
 const form: TagForm = {
   required: { full_name: true, age: false, condition: true, region: true, consent: true },
+  fields: { ...DEFAULT_FIELDS },
   conditions: [{ value: 'stable', label: 'Stable' }, { value: 'critical', label: 'Critical' }],
   regions: [{ value: 'kisumu', label: 'Kisumu' }],
   discard_reasons: [{ value: 'duplicate', label: 'Same take as another clip' }, { value: 'unusable', label: 'Unusable' }],

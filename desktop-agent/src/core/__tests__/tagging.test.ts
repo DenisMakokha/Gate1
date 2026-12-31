@@ -363,8 +363,19 @@ describe('tagging the clips this computer holds', () => {
 
     const answer = await tagging.save('MED-7F3A91C2', { full_name: '', condition: 'flu' }, 1);
 
-    expect(answer).toMatchObject({ ok: false, reason: 'invalid', errors: { full_name: ['Enter the full name.'], condition: ['That condition is not on the list.'] } });
+    // Since 31 December 2026 Condition is typed into, the list offered as suggestions: a value on no list is taken
+    expect(answer).toMatchObject({ ok: false, reason: 'invalid', errors: { full_name: ['Enter the full name.'] } });
     expect(asked('tag')).toHaveLength(0);
+  });
+
+  it('a value is sent as the server keeps it: trimmed, and a condition or a region spelled as the list spells it', async () => {
+    const folder = await place();
+    const { api, asked } = server();
+    const { tagging } = await setup(folder, api);
+
+    await tagging.save('MED-7F3A91C2', { full_name: '  Mary Wanjiku  ', age: 34, condition: 'Flu', region: 'NAIROBI', consent_status: 'yes' }, 1);
+
+    expect(asked('tag')[0].args).toEqual(['MED-7F3A91C2', { revision: 1, values: { full_name: 'Mary Wanjiku', age: 34, condition: 'Flu', region: 'nairobi', consent_status: 'yes' } }]);
   });
 
   it.each([

@@ -268,7 +268,7 @@ export default {
       title: 'Name this clip', label: 'The clip’s details',
       fullName: 'Full name', age: 'Age', condition: 'Condition', region: 'Region',
       consent: 'Consent', consentHelp: 'Whether the person agreed to be filmed.', consentYes: 'Yes', consentNo: 'No',
-      consentNote: 'Consent note', notes: 'Notes', choose: 'Choose…',
+      consentNote: 'Consent note', notes: 'Notes', choose: 'Choose…', typeOrPick: 'Type, or pick from the list',
     },
     savedAs: 'Will be saved as',
     savedAsTagged: 'Saved before as {name}. Saving again makes a new version.',

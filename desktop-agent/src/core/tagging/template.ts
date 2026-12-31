@@ -7,13 +7,32 @@ export type Field = 'full_name' | 'age' | 'condition' | 'region';
 
 export type Option = { value: string; label: string };
 
-/** The five settings of the form, as a device is told them (03, section 2) */
+/** How a field with a list is filled: typed into, the list offered as suggestions (the default), or chosen from the list alone */
+export type FieldKind = 'typed' | 'chosen';
+
+export type FieldSetup = { label: string; kind?: FieldKind };
+
+/** The six settings of the form, as a device is told them (03, section 2) */
 export type TagForm = {
   required: Record<Field | 'consent', boolean>;
+  fields: Record<Field | 'consent', FieldSetup>;
   conditions: Option[];
   regions: Option[];
   discard_reasons: Option[];
   filename_template: string;
+};
+
+/** The fields with a list, and their lists' names in the form */
+export const LISTED = ['condition', 'region'] as const;
+
+export type Listed = (typeof LISTED)[number];
+
+export const DEFAULT_FIELDS: TagForm['fields'] = {
+  full_name: { label: 'Full name' },
+  age: { label: 'Age' },
+  condition: { label: 'Condition', kind: 'typed' },
+  region: { label: 'Region', kind: 'typed' },
+  consent: { label: 'Consent' },
 };
 
 /** What the form asks; each with something in it, or not there */
@@ -45,6 +64,7 @@ export const AGE_MAX = 200;
 export function defaultForm(): TagForm {
   return {
     required: { ...DEFAULT_REQUIRED },
+    fields: { ...DEFAULT_FIELDS },
     conditions: [
       { value: 'asthma', label: 'Asthma' },
       { value: 'diabetes', label: 'Diabetes' },
@@ -96,12 +116,69 @@ export function readForm(told: unknown): TagForm {
 
   if (typeof said.filename_template === 'string' && said.filename_template.trim() !== '') form.filename_template = said.filename_template;
 
+  // What each field is called, and how the two with lists are filled (since 31 December 2026): said field by field, the default elsewhere
+  if (said.fields && typeof said.fields === 'object') {
+    for (const field of Object.keys(DEFAULT_FIELDS) as Array<keyof TagForm['fields']>) {
+      const told = (said.fields as Record<string, unknown>)[field];
+
+      if (!told || typeof told !== 'object') continue;
+
+      const label = (told as FieldSetup).label;
+      const kind = (told as FieldSetup).kind;
+
+      if (typeof label === 'string' && label.trim() !== '') form.fields[field] = { ...form.fields[field], label: label.trim() };
+      // A kind is the two with lists' alone; one that is not the two changes nothing
+      if ((kind === 'typed' || kind === 'chosen') && (field === 'condition' || field === 'region')) form.fields[field] = { ...form.fields[field], kind };
+    }
+  }
+
   return form;
 }
 
 /** Whether a value is one of a list's. An empty list takes any value that is not empty. */
 export function accepts(options: Option[], value: string): boolean {
   return options.length === 0 || options.some((option) => option.value === value);
+}
+
+/** How a field with a list is filled: typed into unless the administrator set it to the list alone */
+export function kindOf(form: TagForm, field: Listed): FieldKind {
+  return form.fields[field]?.kind === 'chosen' ? 'chosen' : 'typed';
+}
+
+/** What a field is called on the form, as the administrator named it; the default when nothing was named */
+export function labelOf(form: TagForm, field: Field | 'consent'): string {
+  return form.fields[field]?.label?.trim() || DEFAULT_FIELDS[field].label;
+}
+
+/** Whether a field with a list takes a value: any that is not empty when typed into; one of the list's when chosen */
+export function takes(form: TagForm, field: Listed, value: string): boolean {
+  return kindOf(form, field) === 'typed' ? value !== '' : accepts(form[`${field}s`], value);
+}
+
+/**
+ * The values as they are sent, as the server keeps them: the text of each field trimmed, and a
+ * condition or a region spelled as the list spells it when it would be named as one of the list's
+ * is (`NAIROBI` as `nairobi`); a value on no list is left as typed.
+ */
+export function settled(form: TagForm, values: TagValues): TagValues {
+  const out: TagValues = { ...values };
+
+  for (const field of ['full_name', 'age', 'condition', 'region'] as Field[]) {
+    if (typeof out[field] === 'string') out[field] = (out[field] as string).trim();
+  }
+
+  for (const field of LISTED) {
+    const value = out[field];
+
+    if (typeof value !== 'string' || value === '') continue;
+
+    const named = slug(value);
+    const onTheList = form[`${field}s`].find((option) => slug(option.value) === named);
+
+    if (onTheList) out[field] = onTheList.value;
+  }
+
+  return out;
 }
 
 /** Letters and digits of any script: a name made of them can name a file, as the server writes it in Latin letters */
@@ -126,8 +203,9 @@ export function slug(text: unknown): string {
 
 const text = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
 
-/** What is wrong with a clip's values; nothing when all is well. Only what the form asks is taken. */
-export function validate(form: TagForm, values: TagValues): FieldErrors {
+/** What is wrong with a clip's values; nothing when all is well. Only what the form asks is taken. The values are read as they are sent (settled). */
+export function validate(form: TagForm, asked: TagValues): FieldErrors {
+  const values = settled(form, asked);
   const errors: FieldErrors = {};
 
   for (const key of Object.keys(values ?? {})) {
@@ -154,18 +232,14 @@ export function validate(form: TagForm, values: TagValues): FieldErrors {
     errors.age = [`The age is a whole number from 0 to ${AGE_MAX}.`];
   }
 
-  const lists: Array<[Field, Option[], string, string]> = [
-    ['condition', form.conditions, 'Choose a condition.', 'That condition is not on the list.'],
-    ['region', form.regions, 'Choose a region.', 'That region is not on the list.'],
-  ];
-
-  for (const [field, options, missing, offList] of lists) {
+  for (const field of LISTED) {
     const value = text(values[field]).trim();
+    const label = labelOf(form, field);
 
     if (value === '') {
-      if (form.required[field]) errors[field] = [missing];
-    } else if (!accepts(options, value)) {
-      errors[field] = [offList];
+      if (form.required[field]) errors[field] = [kindOf(form, field) === 'typed' ? `Enter the ${label}.` : `Choose a ${label}.`];
+    } else if (!takes(form, field, value)) {
+      errors[field] = [`That ${label} is not on the list.`];
     }
   }
 
