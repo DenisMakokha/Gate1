@@ -49,7 +49,11 @@ class BroadcastService
         $query = $this->library($meeting);
         $text = trim((string) ($q['q'] ?? ''));
 
-        if ($text !== '') {
+        // A whole clip's code goes straight to its clip, as the Search page's does (App\Services\ClipSearch); the
+        // person's name is found by the trigram index as it is typed
+        if ($text !== '' && in_array('clip_tag', $fields, true) && ($code = ClipSearch::codeOf($text)) !== null) {
+            $query->where('clip_tag', substr($code, 4));
+        } elseif ($text !== '') {
             $query->where(function ($part) use ($text, $fields) {
                 foreach (['full_name', 'clip_tag', 'condition', 'region'] as $field) {
                     if (in_array($field, $fields, true)) {

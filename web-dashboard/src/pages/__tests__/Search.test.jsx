@@ -1,7 +1,8 @@
 import React from 'react';
 import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { RouterProvider } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider, formatBytes, relativeTime } from '../../ui';
@@ -83,11 +84,19 @@ function searchServer({ user = QA, onRequest } = {}) {
 /** Where the page is, as the browser's address bar would show it */
 const Address = () => <output data-testid="address">{useLocation().search}</output>;
 
+/** The browser's own way back, as a button the test can press */
+const Back = () => {
+  const back = useNavigate();
+
+  return <button type="button" onClick={() => back(-1)}>go back</button>;
+};
+
 const open = (url = '/search') => render(
   <MemoryRouter initialEntries={[url]}>
     <AuthProvider>
       <ToastProvider>
         <Address />
+        <Back />
         <Routes>
           <Route path="/search" element={<Search />} />
           <Route path="/issues" element={<h1>Issues</h1>} />
@@ -476,6 +485,111 @@ describe('Search and playback', () => {
 
     expect(await screen.findByText(say('noMeeting.title'))).toBeInTheDocument();
     expect(screen.queryByRole('search')).not.toBeInTheDocument();
+    noRawWords();
+  });
+});
+
+describe('Search, as the person types', () => {
+  it('the words are asked a quarter of a second after the typing stops, from two letters, and the address is replaced rather than added to', async () => {
+    const { to } = searchServer();
+    open();
+
+    await screen.findByRole('table', { name: say('results.caption') });
+    expect(to('/media/search')).toHaveLength(1);
+    expect(screen.getByText(say('card.find.help'))).toBeInTheDocument();
+
+    // One letter is no search: said under the field, nothing asked and the address left as it is
+    type(say('card.find.label'), 'w');
+    expect(screen.getByText(say('card.find.tooShort'))).toBeInTheDocument();
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(to('/media/search')).toHaveLength(1);
+    expect(screen.getByTestId('address')).toHaveTextContent('');
+
+    // Two letters: asked a quarter of a second later, and the address is replaced rather than added to, so the
+    // way back is not a letter at a time: after two more words were asked, going back stays on the words
+    type(say('card.find.label'), 'wa');
+    expect(screen.queryByText(say('card.find.tooShort'))).not.toBeInTheDocument();
+    await waitFor(() => expect(to('/media/search').at(-1).params).toMatchObject({ q: 'wa' }));
+    expect(screen.getByTestId('address')).toHaveTextContent('?q=wa');
+
+    type(say('card.find.label'), 'wanj');
+    await waitFor(() => expect(to('/media/search').at(-1).params).toMatchObject({ q: 'wanj' }));
+    expect(to('/media/search')).toHaveLength(3);
+    expect(screen.getByTestId('address')).toHaveTextContent('?q=wanj');
+
+    fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+    expect(screen.getByTestId('address')).toHaveTextContent('?q=wanj');
+    expect(to('/media/search')).toHaveLength(3);
+
+    // The spacing typed is kept while the address has the words trimmed
+    type(say('card.find.label'), 'wanj ');
+    expect(screen.getByLabelText(say('card.find.label'))).toHaveValue('wanj ');
+    expect(to('/media/search')).toHaveLength(3);
+    expect(screen.getByTestId('address')).toHaveTextContent('?q=wanj');
+
+    // Clearing the words takes the search away
+    type(say('card.find.label'), '');
+    await waitFor(() => expect(to('/media/search').at(-1).params.q).toBeUndefined());
+    expect(screen.getByTestId('address')).toHaveTextContent('');
+    expect(to('/media/search').at(-1).params.page).toBeUndefined();
+  });
+
+  it('what was found stays on screen while the next answer is on its way', async () => {
+    let reads = 0;
+    const { to } = searchServer({ onRequest: (call) => {
+      if (call.url !== '/media/search' || (reads += 1) === 1) return null;
+
+      return async (config) => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        return answer(config, 200, answerOf({ clips: [CLIPS[2]], total: 1 }));
+      };
+    } });
+    open('/search?q=wan');
+
+    const table = await screen.findByRole('table', { name: say('results.caption') });
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+
+    type(say('card.find.label'), 'wanj');
+    await waitFor(() => expect(to('/media/search').at(-1).params).toMatchObject({ q: 'wanj' }));
+
+    // Asked and not yet answered: the rows are still there, and the list says it is waiting
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    expect(table.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true');
+
+    await waitFor(() => expect(within(screen.getByRole('table', { name: say('results.caption') })).getAllByRole('row')).toHaveLength(2));
+    expect(screen.getByRole('table', { name: say('results.caption') }).closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('a near match is said in words, the words are marked where they are found, and the arrows walk from the words to the clips', async () => {
+    searchServer({ onRequest: (call) => (call.url === '/media/search' && call.params.q
+      ? (config) => answer(config, 200, answerOf({ near: true, clips: [CLIPS[1], CLIPS[0]], total: 2 }))
+      : null) });
+    open('/search?q=wanj');
+
+    // The address carries the words from the start, so the page is asked with them
+    const table = await screen.findByRole('table', { name: say('results.caption') });
+    await waitFor(() => expect(screen.getByText(say('results.near'))).toBeInTheDocument());
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    // The word is marked where it is found, whatever its case: in the file's name and in the person's; the other clip has it not
+    expect([...table.querySelectorAll('mark')].map((one) => one.textContent)).toEqual(['WANJ', 'Wanj']);
+    expect(within(rowOf('MED-1')).getAllByText(/wanj/i)).toHaveLength(2);
+
+    const find = screen.getByLabelText(say('card.find.label'));
+    const opens = () => within(screen.getByRole('table', { name: say('results.caption') })).getAllByRole('button', { name: say('columns.action') });
+
+    find.focus();
+    fireEvent.keyDown(find, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(opens()[0]);
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(opens()[1]);
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(opens()[1], 'the last clip is as far as the arrows go');
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(opens()[0]);
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(document.activeElement).toBe(find);
     noRawWords();
   });
 });

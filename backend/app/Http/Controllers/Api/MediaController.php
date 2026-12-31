@@ -10,10 +10,12 @@ use App\Models\SdCard;
 use App\Models\User;
 use App\Support\ClipName;
 use App\Services\BackupService;
+use App\Services\ClipSearch;
 use App\Services\ClipFileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -308,6 +310,11 @@ class MediaController extends Controller
             return response()->json(['error' => 'event_id is required'], 422);
         }
 
+        // One letter is nearly every clip (App\Services\ClipSearch); the page asks from two
+        if ($request->filled('q') && ClipSearch::tooShort($request->input('q'))) {
+            return response()->json(['message' => 'The given data was invalid.', 'errors' => ['q' => ['Type at least two letters.']]], 422);
+        }
+
         $word = fn (string $field) => '%' . $request->input($field) . '%';
         // A clip is on a disk as the Backup page counts it: a copy whose hash matched, on a disk in service (6.3). A copy on a disk that is lost or retired covers nothing
         $inService = app(BackupService::class)->inServiceDiskIds();
@@ -318,7 +325,9 @@ class MediaController extends Controller
         // What there is of each standing in the meeting, whole, before anything is narrowed: the library's numbers and tabs.
         // Still to name is a clip nobody has decided on; one kept without a name and one set aside are decided (08, section 11)
         $kept = fn ($q) => $q->where('storage_state', '!=', Media::STORAGE_REMOVED);
-        $counts = [
+        // Eight counts over the whole scope; held five seconds per scope and meeting, since a search typed is many asks of the same numbers
+        $scope = $this->ownClipsOnly($user) ? md5(implode(',', $user->editorsSeen()->pluck('id')->sort()->all())) : 'all';
+        $counts = Cache::remember('media-counts:'.($request->filled('event_id') ? $request->integer('event_id') : 'all').':'.$scope, 5, fn () => [
             'all' => $kept(clone $standing)->count(),
             'named' => $kept(clone $standing)->whereIn('tag_status', $named)->count(),
             'to_name' => $kept(clone $standing)->where('tag_status', Media::TAG_PENDING)->count(),
@@ -327,18 +336,15 @@ class MediaController extends Controller
             'open_issue' => $kept(clone $standing)->whereHas('issues', fn ($i) => $i->whereIn('status', self::STANDING))->count(),
             'flagged' => $kept(clone $standing)->where('broadcast_flagged', true)->count(),
             'removed' => (clone $standing)->where('storage_state', Media::STORAGE_REMOVED)->count(),
-        ];
+        ]);
 
-        $page = $standing
+        $filtered = $standing
             // A removed clip is in no list unless the removed are asked for
             ->when($request->boolean('removed'), fn ($q) => $q->where('storage_state', Media::STORAGE_REMOVED), $kept)
             ->when($request->has('named'), fn ($q) => $request->boolean('named') ? $q->whereIn('tag_status', $named) : $q->where('tag_status', Media::TAG_PENDING))
             ->when($request->has('on_server'), fn ($q) => $q->where('storage_state', $request->boolean('on_server') ? '=' : '!=', Media::STORAGE_STORED))
             ->when($request->has('backed_up'), fn ($q) => $q->{$request->boolean('backed_up') ? 'whereHas' : 'whereDoesntHave'}('backups', $onDisk))
             ->when($request->has('flagged'), fn ($q) => $q->where('broadcast_flagged', $request->boolean('flagged')))
-            ->when($request->filled('q'), fn ($q) => $q->where(function ($part) use ($word, $request): void {
-                $part->where('media_id', 'ilike', $word('q'))->orWhere('clip_tag', 'ilike', $word('q'))->orWhere('filename', 'ilike', $word('q'))->orWhere('display_filename', 'ilike', $word('q'))->orWhere('full_name', 'ilike', $word('q'));
-            }))
             ->when($request->filled('full_name'), fn ($q) => $q->where('full_name', 'ilike', $word('full_name')))
             ->when($request->filled('condition'), fn ($q) => $q->where('condition', 'ilike', $word('condition')))
             ->when($request->filled('region'), fn ($q) => $q->where('region', 'ilike', $word('region')))
@@ -357,9 +363,23 @@ class MediaController extends Controller
             ->when($request->filled('issue_status'), fn ($q) => $q->whereHas('issues', fn ($i) => $i->where('status', $request->input('issue_status'))))
             ->when($request->filled('date_from'), fn ($q) => $q->whereDate('created_at', '>=', $request->input('date_from')))
             ->when($request->filled('date_to'), fn ($q) => $q->whereDate('created_at', '<=', $request->input('date_to')))
-            ->with($this->withOf('list'))
-            ->orderByDesc('created_at')->orderByDesc('id')
-            ->paginate($request->integer('per_page', 50));
+            ->with($this->withOf('list'));
+
+        // The words, by the search service, best first; without them the newest first, as the Media library lists
+        $search = app(ClipSearch::class);
+        $near = false;
+
+        if ($request->filled('q')) {
+            $page = $search->narrow(clone $filtered, $request->input('q'))->paginate($request->integer('per_page', 50));
+
+            // Nothing has every word: people whose names are close are offered, and the answer says so
+            if ($page->total() === 0) {
+                $page = $search->nearly(clone $filtered, $request->input('q'))->paginate($request->integer('per_page', 50));
+                $near = $page->total() > 0;
+            }
+        } else {
+            $page = $filtered->orderByDesc('created_at')->orderByDesc('id')->paginate($request->integer('per_page', 50));
+        }
 
         // Who looked for whom is the record this system exists to keep
         AuditLog::log('media.search', $user, null, null, null, ['filters' => $request->only(['q', 'full_name', 'condition', 'region', 'event_id'])]);
@@ -367,6 +387,8 @@ class MediaController extends Controller
         return response()->json([
             'event_id' => $request->filled('event_id') ? $request->integer('event_id') : null,
             'clips' => $this->describe($page->getCollection(), $user),
+            // True when nothing had every word and people close to it were offered instead
+            'near' => $near,
             'counts' => $counts,
             'person' => ! $this->ownClipsOnly($user),
             'page' => $page->currentPage(),

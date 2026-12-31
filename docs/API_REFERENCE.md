@@ -246,7 +246,7 @@ Finding clips by whom they are about (docs/upgrade/03-api.md, section 7, *Findin
 - `date_from`, `date_to` - the days the clips came in, from and to
 - `per_page` (1 to 100, default 50), `page`
 
-**Response:** `{ "event_id", "clips": [ { "media_id", "clip_tag", "file", "camera_number", "card", "editor", "group", "person", "named", "on_server", "removed", "backed_up", "flagged", "consent_no", "watching", "issues": { "open", "list" }, "brought_in", "size_bytes" } ], "person", "page", "per_page", "pages", "total", "generated_at" }`. The newest first; a removed clip is never listed.
+**Response:** `{ "event_id", "clips": [ { "media_id", "clip_tag", "file", "camera_number", "card", "editor", "group", "person", "named", "on_server", "removed", "backed_up", "flagged", "consent_no", "watching", "issues": { "open", "list" }, "brought_in", "size_bytes" } ], "near", "counts", "person", "page", "per_page", "pages", "total", "generated_at" }`. The best match first (a whole clip's code straight to its clip; then a person, a condition or a region named exactly; then clips whose words begin as typed; then the rest) and the newest among equals; `near` is true when no clip has every word and the people whose names come closest are listed instead (since 31 December 2026; `q` is at least two letters). A removed clip is never listed.
 
 ### GET /media/{mediaId}
 

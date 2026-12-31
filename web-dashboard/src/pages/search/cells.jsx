@@ -4,19 +4,43 @@ import { say } from './shared';
 
 const joined = (parts) => parts.filter((one) => one != null && one !== '').join(' · ') || '—';
 
-/** The clip: its file, its code, and whose it is */
-export const clipCell = (row) => (
+/** The words searched for, as the server reads them: letters and digits, two at least (App\Services\ClipSearch) */
+export const wordsOf = (typed) => (String(typed ?? '').toLowerCase().match(/[\p{L}\p{N}]{2,40}/gu) ?? []);
+
+/** A text with every searched word marked, wherever the case falls; the text itself when nothing is searched */
+const marked = (text, words) => {
+  if (typeof text !== 'string' || text === '' || words.length === 0) return text;
+
+  const found = [...text.matchAll(new RegExp(words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi'))];
+
+  if (found.length === 0) return text;
+
+  const parts = [];
+  let at = 0;
+
+  for (const match of found) {
+    parts.push(text.slice(at, match.index), <mark key={`${match.index}`} className="rounded-sm bg-warning-soft text-ink">{match[0]}</mark>);
+    at = match.index + match[0].length;
+  }
+
+  parts.push(text.slice(at));
+
+  return parts;
+};
+
+/** The clip: its file, its code, and whose it is; the words searched for marked in the file's name */
+export const clipCell = (row, { words = [] } = {}) => (
   <>
-    <span className="block max-w-[18rem] truncate font-medium text-ink" title={row.file}>{row.file}</span>
+    <span className="block max-w-[18rem] truncate font-medium text-ink" title={row.file}>{marked(row.file, words)}</span>
     <span className="block text-caption text-ink-secondary">{joined([row.media_id, row.clip_tag])}</span>
     <span className="block whitespace-nowrap text-caption text-ink-secondary">{joined([row.editor?.name, row.group?.group_code])}</span>
   </>
 );
 
 /** Who it is about; a group leader reads no value of a person */
-export const whoCell = (row) => (row.person ? (
+export const whoCell = (row, { words = [] } = {}) => (row.person ? (
   <>
-    <span className="block whitespace-nowrap text-ink">{row.person.full_name || '—'}</span>
+    <span className="block whitespace-nowrap text-ink">{marked(row.person.full_name, words) || '—'}</span>
     <span className="block whitespace-nowrap text-caption text-ink-secondary">{joined([row.person.age, row.person.condition, row.person.region])}</span>
   </>
 ) : <span className="text-caption text-ink-secondary">{say('results.person')}</span>);
@@ -43,12 +67,33 @@ export const standingPills = (row) => {
   );
 };
 
-/** The columns of a list of clips, as Search and playback and the Media library show them: six, so that the list fits a screen of 1440 with its Open in view */
-export const clipColumns = ({ headers, open }) => [
-  { key: 'clip', header: headers.clip, render: clipCell },
-  { key: 'person', header: headers.person, render: whoCell },
+/**
+ * The way through the rows by the arrows: from one Open to the next or the one before, and back to
+ * the words typed. The Opens are taken in the order they are shown.
+ */
+export const stepRows = (event) => {
+  const opens = [...document.querySelectorAll('[data-open-clip]')];
+  const here = opens.indexOf(event.currentTarget);
+
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const to = event.key === 'ArrowDown' ? here + 1 : here - 1;
+
+    event.preventDefault();
+    opens[Math.max(0, Math.min(opens.length - 1, to))]?.focus();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    document.getElementById('search-q')?.focus();
+  }
+};
+
+/** The columns of a list of clips, as Search and playback and the Media library show them: six, so that the list fits a screen of 1440 with its Open in view. `words` are the words searched for, marked where they are found */
+export const clipColumns = ({ headers, open, words = [] }) => [
+  { key: 'clip', header: headers.clip, render: (row) => clipCell(row, { words }) },
+  { key: 'person', header: headers.person, render: (row) => whoCell(row, { words }) },
   { key: 'where', header: headers.where, render: whereCell },
   { key: 'broughtIn', header: headers.broughtIn, render: broughtInCell },
   { key: 'standing', header: headers.standing, render: standingPills },
-  { key: 'action', header: headers.action, align: 'end', render: (row) => <Button size="sm" variant="quiet" onClick={() => open(row)}>{headers.action}</Button> },
+  { key: 'action', header: headers.action, align: 'end', render: (row) => (
+    <Button size="sm" variant="quiet" data-open-clip onClick={() => open(row)} onKeyDown={stepRows}>{headers.action}</Button>
+  ) },
 ];

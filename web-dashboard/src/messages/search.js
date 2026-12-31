@@ -16,7 +16,12 @@ export default {
   retry: 'Try again',
 
   card: {
-    find: { label: 'Find', placeholder: 'A code, a file or a name' },
+    find: {
+      label: 'Find',
+      placeholder: 'A code, a name, a condition or a region',
+      help: 'Two letters at least. The clips come as you type, the best matches first; use the down arrow to reach them.',
+      tooShort: 'Type at least two letters.',
+    },
     condition: { label: 'Condition', placeholder: 'Any' },
     region: { label: 'Region', placeholder: 'Any' },
     issue: { label: 'Issue', any: 'Any clip', withOne: 'With an issue', standing: 'With an issue still standing' },
@@ -49,6 +54,7 @@ export default {
     next: 'Next',
     caption: 'The clips found',
     empty: 'No clip was found. Widen the search, or clear the filters.',
+    near: 'No clip has every word. These are the people whose names come closest.',
     person: 'Not theirs to see',
   },
   columns: {

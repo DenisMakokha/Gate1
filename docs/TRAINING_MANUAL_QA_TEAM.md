@@ -103,9 +103,16 @@ the editor's app is where that is put right.
 **Search and playback** finds the meeting's clips and opens any of them. The
 card has *Meeting*, *Find* (a code, a file or a name), *Condition*, *Region*
 and *Issue*; *More filters* adds the age, the camera, the card, the editor,
-the group, the type of issue and the days brought in. Press **Search**; the
-clips found are listed the newest first, each with whose it is, who it is
-about and where it stands, and **Next** and **Previous** turn the page. The
+the group, the type of issue and the days brought in. Type in **Find** and the
+clips come as you type, from two letters, the best matches first: a clip's
+code goes straight to its clip, a name, a condition or a region finds every
+clip with that word, and two words find the clips with both (type `wanjiku
+mombasa` for the Wanjikus of Mombasa). A name misspelt is not lost: the page
+says *No clip has every word* and lists the people whose names come closest.
+The other filters are asked when you press **Search**. Each clip shows whose
+it is, who it is about and where it stands, with your words marked; press the
+down arrow from **Find** to reach the clips and Enter on **Open** to watch one.
+**Next** and **Previous** turn the page. The
 page's address carries what you searched for, so you can keep it or share it.
 
 Choose **Open** on a clip to watch it through the server's preview. Under the

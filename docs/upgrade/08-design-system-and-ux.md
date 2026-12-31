@@ -848,7 +848,20 @@ one on escalation says where the reason is kept.
 code, a file or a name), *Condition*, *Region* and *Issue*, with the rest behind
 *More filters* (the age, the camera, the card, the editor, the group, the type
 of issue, the days brought in from and to) — and the clips found as a table,
-the newest first: the clip with its code and whose it is, who it is about, the
+the best matches first and the newest among equals. **Since 31 December 2026**
+*Find* asks as the person types: a quarter of a second after the typing stops,
+from two letters (one letter is *Type at least two letters.* under the field, and
+nothing is asked); the address is replaced rather than added to, so the way back
+is not a letter at a time; what was found stays on screen while the next answer
+is on its way; the words are marked where they are found, in the file and in the
+person's name; the down arrow goes from the words to the clips and on through
+them, and Escape comes back to the words; and when no clip has every word, the
+people whose names come closest are listed under *No clip has every word. These
+are the people whose names come closest.* A whole clip's code goes straight to
+its clip. Until then nothing was asked until *Search* was pressed, two words
+found nothing, and a misspelt name found nobody. On the server (03, section 7)
+the words are indexed, so that finding a clip among 20,000 is a lookup: measured
+at 24–47 ms a search, where the same searches took 49–107 ms before: the clip with its code and whose it is, who it is about, the
 camera and the card, when it came in, and where it stands as pills (only on
 the editor's computer, a preview being made, none could be made, removed;
 open issues; flagged; still to name), with *Open*. The address carries the

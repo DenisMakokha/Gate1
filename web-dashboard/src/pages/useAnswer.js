@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * One read of the server, kept while the part is shown: the answer, whether it is under way,
- * whether it failed, and the way to read again.
+ * whether it failed, and the way to read again. With `keep`, what was shown stays while the next
+ * answer is on its way (a search as a person types), instead of an empty shape each time.
  */
-export function useAnswer(load) {
+export function useAnswer(load, { keep = false } = {}) {
   const [answer, setAnswer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -28,7 +29,7 @@ export function useAnswer(load) {
   useEffect(() => {
     alive.current = true;
     setLoading(true);
-    setAnswer(null);
+    if (!keep) setAnswer(null);
     void read();
 
     return () => { alive.current = false; };
