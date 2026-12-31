@@ -139,7 +139,42 @@ clips named with another in the same meeting cannot be told apart afterwards.
 
 ### 3.4 Settings
 
-The page has two parts, chosen by a tab.
+The page has nine parts, chosen by a tab; each part is saved on its own with
+**Save this part**, and every change is in the record. A value the server cannot
+keep is refused under its field, in words, and nothing of that save is taken.
+
+**Uploads and devices**: how many clips may be uploaded at once on the server and
+from one computer, the size of a piece a clip travels in (smaller is kinder to a
+poor network), the fastest upload from one computer (0 is no limit), the endings
+counted as clips and those brought along with a clip (without dots, separated by
+commas), after how many seconds without a sign of life a computer is shown as
+away, whether a computer joins at once or waits on **Devices**, and whether
+clearing a card is offered in the app. The computers hear of a change at their
+next check-in; the page says so when you save.
+
+**Previews**: whether a small copy of every clip is made for watching from the
+server, its height, and how hard the server works on it.
+
+**Oversight**: how many minutes a card may stay in an editor's computer before the
+camera is waiting, after how many minutes a warning still true is raised and the
+next role up told, after how many it is told again, and from which hour of the
+meeting's last day an editor with clips still to name is told.
+
+**Broadcast and close-out**: what a person of Broadcast may see of a clip (the
+code is always shown, it is how a clip is asked for), and whether an open sign-off
+keeps a meeting from closing.
+
+**Backup rounds**: the hours of the rounds (as 13:00,18:00), after how many hours
+without a backup an editor is overdue, and after how many days a disk is read
+back when plugged in.
+
+**Computers and the server**: whether copies are taken off the editors' computers
+after a meeting, when they go to the trash and when they are gone, whether clips
+nobody kept are cleaned too (the same policy as on **Data protection**), and how
+many days the server keeps a meeting's clips. A setting nobody has saved yet
+shows the value in use and says so.
+
+**Tag form**: the form an editor fills for a clip, as on its own page.
 
 **General**:
 

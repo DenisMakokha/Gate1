@@ -40,7 +40,7 @@ function refusalOf(error) {
  * for a clip, as an administrator sets it. One form, saved as a whole: the server keeps its five
  * settings together and checks them together, so a mistake in one leaves every one as it was.
  */
-export default function TagForm() {
+export default function TagForm({ embedded = false }) {
   const id = useId();
   const toast = useToast();
   const templateField = useRef(null);
@@ -163,9 +163,10 @@ export default function TagForm() {
   const templateTrouble = trouble(KEYS.template);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-display text-ink">{say('title')}</h1>
+    // Within Settings (embedded) the page's title stands above, and this is a part under its own, lesser heading
+    <div className={cx('mx-auto flex w-full flex-col gap-6', embedded ? 'max-w-none' : 'max-w-3xl')}>
+      <header className="flex flex-col gap-0.5">
+        {embedded ? <h2 className="text-title text-ink">{say('title')}</h2> : <h1 className="text-display text-ink">{say('title')}</h1>}
         <p className="text-body text-ink-secondary">{say('lead')}</p>
       </header>
 

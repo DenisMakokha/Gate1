@@ -573,7 +573,29 @@ A screen is not finished until all of these exist for it.
   Security, is gone: it promised session management and a second factor and had
   nothing behind it. With the page came one rule for the dashboard's address,
   which until then defaulted, in the database itself, to a developer's machine
-  (03, settings).
+  (03, settings). **Since 31 December 2026 every setting the server keeps is set
+  from this page**, in nine parts chosen by a tab that wraps: *General*, *Uploads
+  and devices* (how many uploads at once on the server and from one computer, the
+  size of a piece, the fastest upload, the endings counted as clips and brought
+  along, how long a computer may be silent, whether a computer is let in at once,
+  whether clearing a card is offered), *Previews*, *Oversight* (a card's time in a
+  computer, before a warning is raised, before it is told again, the hour of the
+  closing warning), *Broadcast and close-out* (what Broadcast may see, the code
+  always shown and never taken away; whether an open sign-off keeps a meeting from
+  closing), *Backup rounds*, *Computers and the server* (the cleanup policy and
+  the retention days, the same policy as on Data protection), the *Tag form*
+  within it, and *Mail*. Each part but the first two and the tag form is made from
+  what the registry says its settings are (03, settings): a switch, a number with
+  its range and what it is counted in, a line, a time, a list of words as a line,
+  a choice, or a set of fields; a setting the server has no row for yet shows its
+  default and says so (*Not set yet: 3 is used until you save it.*); the part is
+  saved together, what the server refuses is said at its field in the page's own
+  words from the rule and numbers the server names (*Out of touch after (seconds)
+  is a whole number from 15 to 3 600.*), after a save the part is read again so
+  that what is shown is what the server keeps, and when a setting the computers
+  hear of changed the page says so (*The computers are told at their next
+  check-in.*). Until that day a third of the settings could be set from a page and
+  the rest nowhere.
   *Audit*: the record in numbers, then whether it is whole: a check asked for
   from the page, entry by entry, saying how many form an unbroken chain or
   naming the entry that does not, since an administrator is done when the audit
