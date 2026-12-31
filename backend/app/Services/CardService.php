@@ -12,6 +12,7 @@ use App\Models\Media;
 use App\Models\SdCard;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -517,7 +518,7 @@ class CardService
             return ['ok' => true, 'enabled' => $enabled];
         }
 
-        SystemSetting::set('clear_card.enabled', $enabled ? '1' : '0', 'boolean', 'devices');
+        SystemSetting::set('clear_card.enabled', $enabled ? '1' : '0', 'boolean', Settings::of('clear_card.enabled')['group']);
         AuditLog::log('settings.clear_card', $by, null, null, ['enabled' => $before], ['enabled' => $enabled]);
 
         return ['ok' => true, 'enabled' => $enabled];

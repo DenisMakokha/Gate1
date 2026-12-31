@@ -7,8 +7,9 @@ use App\Models\AuditLog;
 use App\Models\SystemSetting;
 use App\Services\CardService;
 use App\Services\EmailService;
-use App\Support\TagForm;
 use App\Support\Frontend;
+use App\Support\Settings;
+use App\Support\TagForm;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,23 +37,47 @@ class SettingsController extends Controller
         }
 
         $group = $request->get('group');
-        
-        if ($group) {
-            $settings = SystemSetting::where('group', $group)->get();
-        } else {
-            $settings = SystemSetting::all();
+        $rows = SystemSetting::query()->when($group, fn ($asked) => $asked->where('group', $group))->orderBy('id')->get()->keyBy('key');
+        $answer = [];
+
+        // Every setting the server keeps, each with what it is (App\Support\Settings): the kind of value, what it may
+        // be, whether a device is told when it changes, and its default until an administrator sets it. A setting that
+        // has no row yet is answered with its default and is_set false, so that a page can set it
+        foreach (Settings::all() as $key => $definition) {
+            if ($group && $definition['group'] !== $group) {
+                continue;
+            }
+
+            /** @var SystemSetting|null $row */
+            $row = $rows->get($key);
+
+            $answer[] = [
+                'key' => $key,
+                'group' => $definition['group'],
+                'type' => $definition['type'],
+                'description' => $row?->description,
+                'value' => $row ? SystemSetting::cast($row) : Settings::defaultOf($definition),
+                'is_set' => $row !== null,
+                'kind' => $definition['kind'],
+                'default' => $definition['default'],
+                'devices' => $definition['devices'],
+                'retired' => ($definition['retired'] ?? false),
+                'min' => $definition['min'] ?? null,
+                'max' => $definition['max'] ?? null,
+                'max_length' => $definition['max_length'] ?? null,
+                'choices' => $definition['choices'] ?? null,
+                'fields' => $definition['fields'] ?? null,
+            ];
         }
 
-        // Mask encrypted values
-        $settings = $settings->map(function ($setting) {
-            if ($setting->type === 'encrypted' && $setting->value) {
-                $setting->value = '••••••••';
-                $setting->is_set = true;
+        // A row of no setting the server reads any more (a retired one, or one of an earlier build) is kept as it is
+        foreach ($rows as $key => $row) {
+            if (! isset($answer[$key]) && Settings::of($key) === null) {
+                $answer[] = ['key' => $key, 'group' => $row->group, 'type' => $row->type, 'description' => $row->description, 'value' => SystemSetting::cast($row), 'is_set' => true, 'kind' => 'text', 'default' => '', 'devices' => false, 'retired' => true];
             }
-            return $setting;
-        });
+        }
 
-        return response()->json($settings);
+        return response()->json($answer);
     }
 
     public function update(Request $request): JsonResponse
@@ -69,28 +94,36 @@ class SettingsController extends Controller
             'settings.*.value' => 'nullable',
         ]);
 
-        // The tag form is checked before anything is saved, so that a mistake in one key leaves every key as it was
-        if ($error = $this->tagFormError($request->settings)) {
-            return response()->json(['error' => 'invalid_setting'] + $error, 422);
-        }
-
-        // Every other key must be a setting the server keeps too: until 31 December 2026 one it did not
-        // have was skipped in silence, the save answered 200, and the record named it as saved
+        // Every key is checked before anything is saved, so that a mistake in one leaves every key as it was: the
+        // key must be a setting the server keeps (until 31 December 2026 one it did not have was skipped in silence,
+        // the save answered 200, and the record named it as saved), and its value must be one it may keep (until the
+        // same day any value was kept for a number or a switch). A refusal names the key, the rule and its numbers,
+        // so that a page can say it in its own words under the field
         if ($error = $this->unknownSettingError($request->settings)) {
             return response()->json(['error' => 'invalid_setting'] + $error, 422);
         }
 
         foreach ($request->settings as $item) {
-            $setting = SystemSetting::where('key', $item['key'])->first();
+            $key = (string) $item['key'];
 
-            if ($setting) {
-                // Don't update encrypted fields if they're masked
-                if ($setting->type === 'encrypted' && $item['value'] === '••••••••') {
-                    continue;
-                }
-
-                SystemSetting::set($item['key'], $this->valueToKeep($item['key'], $item['value']), $setting->type, $setting->group);
+            // A secret shown masked is left as it is
+            if (Settings::of($key)['kind'] === 'secret' && $item['value'] === '••••••••') {
+                continue;
             }
+
+            if ($fault = Settings::error($key, $item['value'] ?? null)) {
+                return response()->json(['error' => 'invalid_setting', 'key' => $key] + $fault, 422);
+            }
+        }
+
+        foreach ($request->settings as $item) {
+            $key = (string) $item['key'];
+
+            if (Settings::of($key)['kind'] === 'secret' && $item['value'] === '••••••••') {
+                continue;
+            }
+
+            SystemSetting::set($key, Settings::valueToKeep($key, $item['value'] ?? null));
         }
 
         AuditLog::log('settings.update', $user, 'SystemSetting', null, null, [
@@ -111,51 +144,12 @@ class SettingsController extends Controller
         $kept = SystemSetting::query()->whereIn('key', $asked)->pluck('key')->all();
 
         foreach ($asked as $key) {
-            if (! str_starts_with($key, 'tag_form.') && ! in_array($key, $kept, true)) {
+            if (Settings::of($key) === null && ! in_array($key, $kept, true)) {
                 return ['key' => $key, 'message' => 'There is no setting named ' . $key . '.'];
             }
         }
 
         return null;
-    }
-
-    /**
-     * What is wrong with the tag form's settings among these, if anything: the key and a
-     * sentence for the person. The tag form is what a clip's name is made from, so a template
-     * that cannot name a file, or a list without values, is refused rather than kept.
-     */
-    private function tagFormError(array $settings): ?array
-    {
-        foreach ($settings as $item) {
-            if (!is_string($item['key'] ?? null) || !str_starts_with($item['key'], 'tag_form.')) {
-                continue;
-            }
-
-            $value = $item['value'] ?? null;
-            $error = match ($item['key']) {
-                TagForm::TEMPLATE => TagForm::templateError(is_string($value) ? $value : null),
-                TagForm::REQUIRED => TagForm::requiredError($value),
-                TagForm::CONDITIONS, TagForm::REGIONS, TagForm::DISCARD_REASONS => TagForm::optionsError($value),
-                default => 'There is no setting named ' . $item['key'] . '.',
-            };
-
-            if ($error !== null) {
-                return ['key' => $item['key'], 'message' => $error];
-            }
-        }
-
-        return null;
-    }
-
-    /** A setting's value as it is kept: the tag form's lists and flags trimmed to their shape. */
-    private function valueToKeep(string $key, mixed $value): mixed
-    {
-        return match ($key) {
-            TagForm::TEMPLATE => trim((string) $value),
-            TagForm::REQUIRED => TagForm::cleanRequired($value),
-            TagForm::CONDITIONS, TagForm::REGIONS, TagForm::DISCARD_REASONS => TagForm::cleanOptions($value),
-            default => $value,
-        };
     }
 
     public function getSmtp(): JsonResponse

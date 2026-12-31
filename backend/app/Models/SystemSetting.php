@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Settings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -33,16 +34,25 @@ class SystemSetting extends Model
 
         $setting = $settings->get($key);
 
-        if (!$setting) {
+        if (! $setting) {
             return $default;
         }
 
         return static::castValue($setting->value, $setting->type);
     }
 
-    public static function set(string $key, $value, string $type = null, string $group = null): void
+    public static function set(string $key, $value, ?string $type = null, ?string $group = null): void
     {
         $setting = static::firstOrNew(['key' => $key]);
+        $definition = Settings::of($key);
+
+        // A row is born in the group and type the registry gives it (App\Support\Settings), so that a setting never
+        // moves from one part of Settings to another by the page that saved it; until 31 December 2026 the clearing of
+        // cards, seeded among the cards, was moved to the devices by its own switch
+        if (! $setting->exists && $definition !== null) {
+            $setting->type = $definition['type'];
+            $setting->group = $definition['group'];
+        }
 
         if ($type) {
             $setting->type = $type;
@@ -75,6 +85,16 @@ class SystemSetting extends Model
         }
 
         return $result;
+    }
+
+    /** A row's value as its type reads it (a switch as true or false, a number as a number, a list as a list). */
+    public static function cast(self $setting): mixed
+    {
+        if ($setting->type === 'encrypted') {
+            return $setting->value ? '••••••••' : '';
+        }
+
+        return static::castValue($setting->value, $setting->type);
     }
 
     protected static function castValue($value, string $type)
