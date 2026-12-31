@@ -384,12 +384,14 @@ upload_one() { # number|hash|size|clip|file
 
 # Runs a function on every line of a file, a few at a time, as jobs of this shell: the functions, the
 # accounts' tokens and the tools the image lends are all here, and a child started another way would
-# have to be given each of them. What a job prints goes on as it is.
+# have to be given each of them. What a job prints goes on as it is. As a child shell ran it before
+# (31 December 2026): not stopped by a failing command or by a closed pipe, for the function says
+# itself what became of its clip, and a piece cut short by head is a pipe closed on purpose.
 few_at_a_time() { # at once function file
     local at=$1 fn=$2 file=$3 line
     while IFS= read -r line; do
         while [ "$(jobs -rp | wc -l)" -ge "$at" ]; do sleep 1; done
-        "$fn" "$line" &
+        { set +e +o pipefail; "$fn" "$line"; } &
     done < "$file"
     wait
 }
