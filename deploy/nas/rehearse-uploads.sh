@@ -91,7 +91,9 @@ done
 
 CA=$(env_get GATE1_TLS_PATH)/ca.crt
 [ -s "$CA" ] || die "Gate 1's authority is not at $CA: is Gate 1 installed here?"
-BASE=$(site_url)
+# Before a clip is made: the server must answer from here, by its name or, where its own shell cannot
+# say its name (a Synology), by its address
+BASE=$(base_for_rehearsal)
 
 # The clips are made on the volume where the footage goes, not in the system's temporary folder:
 # a hundred of them are more than a NAS keeps there. Gone when the rehearsal ends, however it ends.

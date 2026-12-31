@@ -21,11 +21,36 @@ is_synology() {
     [ -f "${SYNOLOGY_MARK:-/etc/synoinfo.conf}" ]
 }
 
-# Where people reach the server: its name, and the port when it is not the usual one
-site_url() {
+# Where the server is reached at a host: port 443 unless the settings name another
+url_for() {
     local port
     port=$(env_get GATE1_HTTPS_PORT 443)
-    case "$port" in ''|443) printf 'https://%s' "$(env_get GATE1_SITE)" ;; *) printf 'https://%s:%s' "$(env_get GATE1_SITE)" "$port" ;; esac
+    case "$port" in ''|443) printf 'https://%s' "$1" ;; *) printf 'https://%s:%s' "$1" "$port" ;; esac
+}
+
+# Where people reach the server: its name, and the port when it is not the usual one
+site_url() {
+    url_for "$(env_get GATE1_SITE)"
+}
+
+# Whether the server answers at an address from here, with Gate 1's own certificate
+server_answers_at() {
+    curl --cacert "$(env_get GATE1_TLS_PATH)/ca.crt" -fsS -o /dev/null --max-time 10 "$1/api/health" 2> /dev/null
+}
+
+# The address for the rehearsal's calls to the server from the server itself. Its name is what people
+# type, but the server may not answer its own name from its own shell: a Synology announces
+# <name>.local to the network (mDNS) and does not resolve it itself, as the real NAS showed on
+# 31 December 2026. Then its address is used, which the certificate covers as well.
+base_for_rehearsal() {
+    local base
+    base=$(site_url)
+    server_answers_at "$base" && { printf '%s' "$base"; return 0; }
+    base=$(url_for "$(env_get GATE1_ADDRESS)")
+    [ "$(env_get GATE1_ADDRESS)" != "" ] || die "The server does not answer at $(site_url) from its own shell, and its address is not set (GATE1_ADDRESS in $ENV_FILE) to try instead."
+    server_answers_at "$base" || die "The server answers neither at $(site_url) nor at $base from its own shell. Is the stack running? docker compose ps"
+    warn "The server does not answer its own name from its own shell, so the rehearsal speaks to it by its address: $base."
+    printf '%s' "$base"
 }
 
 # The ports people reach the server on must be numbers, and not one and the same
