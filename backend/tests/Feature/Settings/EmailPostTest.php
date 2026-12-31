@@ -162,7 +162,9 @@ class EmailPostTest extends ApiTestCase
             $pipes,
         );
 
-        for ($try = 0; $try < 100 && ! file_exists("{$this->office}/open"); $try++) {
+        // Up to ten seconds, for a loaded machine starts the process slowly (CI, run 52905347503); and no
+        // longer than the process lives, when the port it was given could not be listened on
+        for ($try = 0; $try < 500 && ! file_exists("{$this->office}/open") && proc_get_status($this->sink)['running']; $try++) {
             usleep(20_000);
         }
 
