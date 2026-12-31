@@ -327,7 +327,7 @@ cache are reached. Nothing else does.
 | The first administrator signs in over HTTPS; the records are verified | Yes | Not yet (1.7) |
 | A copy is made; an upgrade and a rollback with the copy put back are run | Yes | Not yet (1.7) |
 | The installer runs a second time and keeps what exists | Yes | Not yet (1.7) |
-| One editor brings clips in end to end (a hundred with `clips = 100`) | Yes | Not yet (1.7) |
+| One editor brings clips in end to end (a hundred with `clips = 100`), then every role's journey on what it made | Yes | Not yet (1.7) |
 | The welcome page with its policy, its script as a file, and the seven manuals | Yes | Not yet (1.7) |
 | Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7) |
 | The image is scanned for known vulnerabilities | Yes | — |
