@@ -130,9 +130,18 @@ This is the most important page for the footage. It decides:
 - which fields the editor fills for each clip, and in which order;
 - which are required (by default the full name, the condition, the region and
   the agreement to be filmed);
-- the lists of conditions and regions the editor chooses from;
+- what each field is called on the form, and whether **Condition** and
+  **Region** are typed into, with the list offered as suggestions as the editor
+  types (the default), or chosen from the list alone;
+- the lists of conditions and regions offered;
 - the reasons a clip may be set aside for;
 - the **template** the file name is made from.
+
+When a field is typed into, an editor can save a value the list does not have.
+Under each list the page shows **Typed by editors, and on no list**: each such
+value with how many clips carry it, and **Add … to the list** to offer it from
+now on. Look at it after a day of tagging: a value many editors typed is one
+the list should offer.
 
 Change it between meetings, never during one: clips named with one form and
 clips named with another in the same meeting cannot be told apart afterwards.

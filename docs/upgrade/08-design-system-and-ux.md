@@ -358,7 +358,20 @@ A screen is not finished until all of these exist for it.
   nothing scrolls sideways. The file name's template shows, while it is typed,
   the name it makes for an example clip. Pages built on the kit confirm with the
   kit's toast, and its provider is mounted beside the toast of the pages built
-  before the kit, which keep theirs until they are rebuilt.
+  before the kit, which keep theirs until they are rebuilt. **Since 31 December
+  2026 the form has a sixth setting, *What the fields are called, and how the
+  two with lists are filled***: each field's name on the form, and for
+  *Condition* and *Region* a choice between *Typed into, with the list as
+  suggestions* (the default: any value can be saved, and one the list has is
+  spelled as the list spells it) and *Chosen from the list alone*. Until then
+  both were chosen from the list alone, and an editor with a condition nobody
+  had listed could not save the clip. Under each list, *Typed by editors, and on
+  no list* shows what has been saved on clips that the list does not offer, each
+  with how many clips carry it, and *Add … to the list* makes it an option with
+  one click, to be saved like any other change; the server reads it from the
+  clips in one grouped ask (03, `GET /settings/tag-form/in-use`). Seen on a real
+  server built from the branch with a meeting of 20,000 clips: *Flu · 3 clips*
+  offered under *Conditions*, added as the seventh option and saved.
 - The agent's **tagging** screen and its **small form** (3.2) are built on the kit
   from the first line: `Field`, `TextInput`, `Select`, `RadioGroup`, `Dialog`,
   `InlineNotice`, `EmptyState`, `Skeleton` and `Button` in its busy state. The

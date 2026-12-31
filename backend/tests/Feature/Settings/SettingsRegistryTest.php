@@ -49,7 +49,7 @@ class SettingsRegistryTest extends ApiTestCase
 
         $this->assertSame(['devices.auto_approve'], array_column($devices, 'key'));
         $this->getJson('/api/settings?group=tag_form')->assertOk()->assertJsonPath('0.kind', 'tag_form');
-        $this->assertCount(5, $this->getJson('/api/settings?group=tag_form')->json());
+        $this->assertCount(6, $this->getJson('/api/settings?group=tag_form')->json());
 
         // A row of no setting the server reads (an earlier build's) is answered as it is, and retired
         SystemSetting::set('earlier_build.thing', 'x', 'string', 'general');
@@ -209,6 +209,10 @@ class SettingsRegistryTest extends ApiTestCase
     {
         if (is_array($kept) && isset($kept[0]['value'])) {
             return array_merge($kept, [['value' => 'zz-extra', 'label' => 'A value of the test']]);
+        }
+
+        if (is_array($kept) && is_array($kept['full_name'] ?? null)) {
+            return ['condition' => ['kind' => 'chosen', 'label' => 'Condition']] + $kept;
         }
 
         if (is_array($kept) && isset($kept['age'])) {

@@ -130,6 +130,8 @@ Route::middleware(['auth:api', 'account.active'])->group(function () {
     });
     Route::middleware('role:admin')->group(function () {
         Route::put('/settings/clear-card', [SettingsController::class, 'updateClearCard']);
+        // What editors typed into Condition and Region that no list offers, for the Tag form's page
+        Route::get('/settings/tag-form/in-use', [SettingsController::class, 'tagFormInUse']);
     });
 
     // System settings (admin only)

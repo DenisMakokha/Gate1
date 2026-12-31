@@ -202,7 +202,7 @@ class DeviceEnrolmentTest extends ApiTestCase
         $this->assertIsInt($config->json('config_version'));
         // The form's shape, never what anyone filled in it
         $this->assertSame(['server_time', 'config_version', 'device', 'event', 'policies', 'tag_form'], array_keys($config->json()), "Nothing that could carry a person's details.");
-        $this->assertSame(['required', 'conditions', 'regions', 'discard_reasons', 'filename_template'], array_keys($config->json('tag_form')));
+        $this->assertSame(['required', 'conditions', 'regions', 'discard_reasons', 'filename_template', 'fields'], array_keys($config->json('tag_form')));
 
         // The device is named in the header, and must be this account's
         $this->getJson('/api/agent/device/config')->assertStatus(403)->assertJsonPath('error', 'device_required');

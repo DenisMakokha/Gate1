@@ -33,7 +33,7 @@ const unreachableFrom = (config) => new AxiosError('Network Error', 'ERR_NETWORK
  * otherwise. A save is kept, unless `onSave` answers with `{ status, data }` to refuse it or
  * throws the error a lost connection is.
  */
-function tagFormServer({ onRead, onSave } = {}) {
+function tagFormServer({ onRead, onSave, inUse = {} } = {}) {
   const calls = [];
   let kept = rows;
 
@@ -43,6 +43,8 @@ function tagFormServer({ onRead, onSave } = {}) {
     if (config.method === 'get' && config.url === '/settings' && config.params?.group === 'tag_form') {
       return onRead ? onRead(config) : answer(config, 200, kept);
     }
+
+    if (config.method === 'get' && config.url === '/settings/tag-form/in-use') return answer(config, 200, { in_use: inUse });
 
     if (config.method === 'put' && config.url === '/settings') {
       const refusal = onSave?.(config);
@@ -150,6 +152,7 @@ describe('the Tag form page', () => {
     const [put] = server.put();
     expect(put.body.settings).toEqual([
       { key: KEYS.required, value: { full_name: true, age: true, condition: true, region: true, consent: true } },
+      { key: 'tag_form.fields', value: { full_name: { label: 'Full name' }, age: { label: 'Age' }, condition: { label: 'Condition', kind: 'typed' }, region: { label: 'Region', kind: 'typed' }, consent: { label: 'Consent' } } },
       { key: KEYS.conditions, value: [{ value: 'asthma', label: 'Asthma' }, { value: 'diabetes', label: 'Diabetes' }, { value: 'high_blood_pressure', label: 'High Blood Pressure' }] },
       { key: KEYS.regions, value: [{ value: 'nairobi', label: 'Nairobi' }] },
       { key: KEYS.discardReasons, value: [{ value: 'unusable', label: 'Unusable footage' }] },
@@ -275,5 +278,66 @@ describe('the Tag form page', () => {
 
     expect(templateInput()).toHaveValue('{CLIPTAG}{FULLNAME}_');
     expect(templateInput()).toHaveFocus();
+  });
+
+  it('each field is named as the administrator writes, and Condition and Region are typed into or chosen from the list; a field without a name is refused before anything is sent', async () => {
+    const server = tagFormServer();
+    open();
+    await formLoads();
+
+    // Typed into, with the list as suggestions, is how both are filled until an administrator says otherwise
+    const fields = section('What the fields are called, and how the two with lists are filled');
+
+    expect(within(fields).getByRole('textbox', { name: 'Full name: Called on the form' })).toHaveValue('Full name');
+    expect(within(fields).getAllByRole('radio', { name: /Typed into, with the list as suggestions/ })).toHaveLength(2);
+    for (const typed of within(fields).getAllByRole('radio', { name: /Typed into/ })) expect(typed).toBeChecked();
+    expect(within(fields).getAllByRole('radio', { name: /Chosen from the list alone/ })).toHaveLength(2);
+    expect(within(fields).getAllByRole('radio', { name: /Typed into/ })).toHaveLength(2);
+
+    fireEvent.change(within(fields).getByRole('textbox', { name: 'Condition: Called on the form' }), { target: { value: 'Diagnosis' } });
+    fireEvent.click(within(fields).getAllByRole('radio', { name: /Chosen from the list alone/ })[0]);
+
+    // A field left without a name is refused in the section, in the server's words, and nothing is sent
+    fireEvent.change(within(fields).getByRole('textbox', { name: 'Region: Called on the form' }), { target: { value: '   ' } });
+    fireEvent.click(saveButton());
+
+    expect(await within(fields).findByRole('alert')).toHaveTextContent('Every field needs a name; region has none.');
+    expect(within(fields).getAllByRole('alert')).toHaveLength(1);
+    expect(server.put()).toHaveLength(0);
+
+    fireEvent.change(within(fields).getByRole('textbox', { name: 'Region: Called on the form' }), { target: { value: 'County' } });
+    fireEvent.click(saveButton());
+    await screen.findByText('Tag form saved. Each editor\'s computer hears of it within half a minute.');
+
+    const fieldsSent = server.put()[0].body.settings.find((one) => one.key === 'tag_form.fields').value;
+
+    expect(fieldsSent).toEqual({ full_name: { label: 'Full name' }, age: { label: 'Age' }, condition: { label: 'Diagnosis', kind: 'chosen' }, region: { label: 'County', kind: 'typed' }, consent: { label: 'Consent' } });
+  });
+
+  it('what editors typed beyond a list is offered with how many clips carry it, and one click adds it to the list, to be saved like any other change', async () => {
+    const server = tagFormServer({ inUse: { condition: [{ value: 'Flu', carried: 3 }, { value: 'Cancer', carried: 1 }], region: [] } });
+    open();
+    await formLoads();
+    await waitFor(() => expect(server.calls.map((call) => call.url)).toContain('/settings/tag-form/in-use'));
+
+    const typed = (await within(section('Conditions')).findByText('Typed by editors, and on no list')).closest('div');
+
+    expect(within(typed).getByText('Flu')).toBeInTheDocument();
+    expect(within(typed).getByText('3 clips')).toBeInTheDocument();
+    expect(within(typed).getByText('1 clip')).toBeInTheDocument();
+    expect(within(section('Regions')).queryByText('Typed by editors, and on no list')).not.toBeInTheDocument();
+
+    fireEvent.click(within(typed).getByRole('button', { name: 'Add Flu to the list' }));
+
+    expect(within(conditions()).getByRole('textbox', { name: 'Option 3 Shown to the editor' })).toHaveValue('Flu');
+    expect(within(conditions()).getByRole('textbox', { name: 'Option 3 Saved as' })).toHaveValue('flu');
+
+    // Once on the list, the same value is not offered twice
+    expect(within(typed).getByRole('button', { name: 'Add Flu to the list' })).toBeDisabled();
+
+    fireEvent.click(saveButton());
+    await screen.findByText('Tag form saved. Each editor\'s computer hears of it within half a minute.');
+
+    expect(server.put()[0].body.settings.find((one) => one.key === KEYS.conditions).value).toContainEqual({ value: 'flu', label: 'Flu' });
   });
 });

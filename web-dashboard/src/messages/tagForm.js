@@ -17,17 +17,39 @@ export default {
     consentMore: 'Whether the person agreed to be filmed.',
   },
 
+  fields: {
+    title: 'What the fields are called, and how the two with lists are filled',
+    body: 'Each field as the editor sees it named. Condition and Region can be typed into, with the list offered as suggestions as the editor types, or chosen from the list alone.',
+    label: 'Called on the form',
+    labelMore: 'At most 40 characters.',
+    kind: 'How it is filled',
+    typed: 'Typed into, with the list as suggestions',
+    typedMore: 'Any value can be saved. One the list has is spelled as the list spells it.',
+    chosen: 'Chosen from the list alone',
+    chosenMore: 'Only a value on the list can be saved.',
+  },
+
   conditions: {
     title: 'Conditions',
-    body: 'What an editor can choose from for the person\'s condition, in this order. With nothing here, the editor types it.',
+    body: 'Offered to an editor as the condition is typed, in this order; chosen from alone when the field is set to the list. With nothing here, the editor types it.',
   },
   regions: {
     title: 'Regions',
-    body: 'What an editor can choose from for where the person is from, in this order. With nothing here, the editor types it.',
+    body: 'Offered to an editor as the region is typed, in this order; chosen from alone when the field is set to the list. With nothing here, the editor types it.',
   },
   discardReasons: {
     title: 'Reasons to set a clip aside',
     body: 'Why an editor can set a clip aside. The reason is kept with the clip and in the audit log.',
+  },
+
+  inUse: {
+    title: 'Typed by editors, and on no list',
+    body: 'Values saved on clips that the list does not offer. Add one to offer it from now on.',
+    add: 'Add {value} to the list',
+    carried: '{count} clips',
+    carriedOne: '1 clip',
+    none: 'Nothing has been typed beyond the list.',
+    failed: 'What was typed beyond the list could not be read.',
   },
 
   options: {

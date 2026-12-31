@@ -31,8 +31,8 @@ class SettingsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -83,8 +83,8 @@ class SettingsController extends Controller
     public function update(Request $request): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -145,23 +145,37 @@ class SettingsController extends Controller
 
         foreach ($asked as $key) {
             if (Settings::of($key) === null && ! in_array($key, $kept, true)) {
-                return ['key' => $key, 'message' => 'There is no setting named ' . $key . '.'];
+                return ['key' => $key, 'message' => 'There is no setting named '.$key.'.'];
             }
         }
 
         return null;
     }
 
+    /**
+     * What editors have typed into Condition and Region that is on no list, with how many clips carry
+     * each (03, Settings; the Tag form's page): so that an administrator can offer a value from now on
+     * with one click, instead of reading it nowhere.
+     */
+    public function tagFormInUse(): JsonResponse
+    {
+        if (! auth('api')->user()?->isAdmin()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        return response()->json(['in_use' => TagForm::current()->typedBeyondTheLists()]);
+    }
+
     public function getSmtp(): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
         $settings = SystemSetting::where('group', 'smtp')->get()->keyBy('key');
-        
+
         return response()->json([
             'smtp_host' => $settings['smtp_host']->value ?? '',
             'smtp_port' => (int) ($settings['smtp_port']->value ?? 587),
@@ -176,8 +190,8 @@ class SettingsController extends Controller
     public function updateSmtp(Request $request): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -206,12 +220,12 @@ class SettingsController extends Controller
         SystemSetting::set('smtp_host', $request->smtp_host);
         SystemSetting::set('smtp_port', $request->smtp_port);
         SystemSetting::set('smtp_username', $request->smtp_username);
-        
+
         // Only update password if not masked
         if ($request->smtp_password && $request->smtp_password !== '••••••••') {
             SystemSetting::set('smtp_password', $request->smtp_password);
         }
-        
+
         SystemSetting::set('smtp_encryption', $request->smtp_encryption);
         SystemSetting::set('smtp_from_address', $request->smtp_from_address);
         SystemSetting::set('smtp_from_name', $request->smtp_from_name);
@@ -224,8 +238,8 @@ class SettingsController extends Controller
     public function testSmtp(Request $request): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -233,15 +247,15 @@ class SettingsController extends Controller
             'email' => 'required|clean_email',
         ]);
 
-        $emailService = new EmailService();
-        
+        $emailService = new EmailService;
+
         // First test connection
         $connectionTest = $emailService->testConnection();
-        
-        if (!$connectionTest['success']) {
+
+        if (! $connectionTest['success']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Connection failed: ' . $connectionTest['message'],
+                'message' => 'Connection failed: '.$connectionTest['message'],
             ], 400);
         }
 
@@ -255,7 +269,7 @@ class SettingsController extends Controller
 
             return response()->json([
                 'success' => true,
-                'message' => 'Test email sent successfully to ' . $request->email,
+                'message' => 'Test email sent successfully to '.$request->email,
             ]);
         }
 
@@ -283,8 +297,8 @@ class SettingsController extends Controller
     public function getGeneral(): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -301,8 +315,8 @@ class SettingsController extends Controller
     public function updateGeneral(Request $request): JsonResponse
     {
         $user = auth('api')->user();
-        
-        if (!$user->isAdmin()) {
+
+        if (! $user->isAdmin()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 

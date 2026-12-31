@@ -99,12 +99,13 @@ describe('the form and the server\'s rows', () => {
     expect(formFromSettings(undefined).conditions).toEqual([]);
   });
 
-  it('goes back as the five settings, without a row left empty', () => {
+  it('goes back as the six settings, without a row left empty', () => {
     const form = formFromSettings(rows);
     form.conditions.push({ id: 'new', label: '  High Blood Pressure ', value: '', valueWritten: false }, { id: 'empty', label: '', value: '' });
 
     expect(settingsFromForm(form)).toEqual([
       { key: KEYS.required, value: { full_name: true, age: true, condition: false, region: true, consent: true } },
+      { key: KEYS.fields, value: { full_name: { label: 'Full name' }, age: { label: 'Age' }, condition: { label: 'Condition', kind: 'typed' }, region: { label: 'Region', kind: 'typed' }, consent: { label: 'Consent' } } },
       { key: KEYS.conditions, value: [{ value: 'asthma', label: 'Asthma' }, { value: 'flu', label: 'Influenza' }, { value: 'high_blood_pressure', label: 'High Blood Pressure' }] },
       { key: KEYS.regions, value: [] },
       { key: KEYS.discardReasons, value: [] },

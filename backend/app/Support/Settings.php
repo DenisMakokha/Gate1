@@ -25,7 +25,7 @@ final class Settings
     public const PRESETS = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow'];
 
     /** The tag form's own keys, kept as the tag form keeps them (TagForm) */
-    public const TAG_FORM = ['tag_form.required', 'tag_form.conditions', 'tag_form.regions', 'tag_form.discard_reasons', 'tag_form.filename_template'];
+    public const TAG_FORM = ['tag_form.required', 'tag_form.conditions', 'tag_form.regions', 'tag_form.discard_reasons', 'tag_form.filename_template', 'tag_form.fields'];
 
     public const DEFAULT_EXTENSIONS = ['mp4', 'mov', 'mts', 'm2ts', 'mxf', 'avi'];
 
@@ -100,6 +100,7 @@ final class Settings
             'tag_form.conditions' => ['group' => 'tag_form', 'type' => 'json', 'kind' => 'tag_form', 'default' => [], 'devices' => true],
             'tag_form.regions' => ['group' => 'tag_form', 'type' => 'json', 'kind' => 'tag_form', 'default' => [], 'devices' => true],
             'tag_form.discard_reasons' => ['group' => 'tag_form', 'type' => 'json', 'kind' => 'tag_form', 'default' => [], 'devices' => true],
+            'tag_form.fields' => ['group' => 'tag_form', 'type' => 'json', 'kind' => 'tag_form', 'default' => TagForm::DEFAULT_FIELDS, 'devices' => true],
 
             // Read by nothing since the first build (PushNotificationService is a stub): kept for the record
             'firebase_server_key' => ['group' => 'notifications', 'type' => 'encrypted', 'kind' => 'secret', 'default' => '', 'devices' => false, 'retired' => true],
@@ -158,6 +159,7 @@ final class Settings
                 TagForm::TEMPLATE => TagForm::templateError(is_string($value) ? $value : null),
                 TagForm::REQUIRED => TagForm::requiredError($value),
                 TagForm::CONDITIONS, TagForm::REGIONS, TagForm::DISCARD_REASONS => TagForm::optionsError($value),
+                TagForm::FIELD_SETUP => TagForm::fieldsError($value),
                 default => null,
             };
 
@@ -210,6 +212,7 @@ final class Settings
             return match ($key) {
                 TagForm::TEMPLATE => trim((string) $value),
                 TagForm::REQUIRED => TagForm::cleanRequired($value),
+                TagForm::FIELD_SETUP => TagForm::cleanFields($value),
                 default => TagForm::cleanOptions($value),
             };
         }

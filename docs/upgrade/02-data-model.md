@@ -354,6 +354,7 @@ As implemented (6.3b, migration 24). A disk is registered before any computer ha
 | `tag_form.required` | `{full_name:true, age:false, condition:true, region:true, consent:true}` |
 | `tag_form.conditions`, `tag_form.regions`, `tag_form.discard_reasons` | admin-managed lists of `{value, label}`; seeded with the conditions asthma, diabetes, hypertension, malaria, pneumonia and other; the regions nairobi, mombasa, kisumu, nakuru, eldoret and other; the reasons unusable, duplicate, mistake and other |
 | `tag_form.filename_template` | `{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}` |
+| `tag_form.fields` | since 31 December 2026: what each of the five fields is called on the form (`label`), and for `condition` and `region` whether the editor types into the field (`kind` `typed`, the list offered as suggestions; the default) or chooses from the list alone (`chosen`); `{ "full_name": { "label": "Full name" }, "age": { "label": "Age" }, "condition": { "kind": "typed", "label": "Condition" }, "region": { "kind": "typed", "label": "Region" }, "consent": { "label": "Consent" } }`; told to the devices in the tag form's config |
 | `upload.slots` | 8 |
 | `upload.chunk_mb` | 16 |
 | `upload.per_editor_mb_s` | 60 |

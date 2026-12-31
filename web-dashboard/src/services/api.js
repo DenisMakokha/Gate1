@@ -235,9 +235,10 @@ export const settingsService = {
   testSmtp: (email) => api.post('/settings/smtp/test', { email }),
   getGeneral: () => api.get('/settings/general'),
   updateGeneral: (data) => api.put('/settings/general', data),
-  // The form an editor fills for a clip (docs/upgrade/02-data-model.md, section 3): five settings, saved together
+  // The form an editor fills for a clip (docs/upgrade/02-data-model.md, section 3): six settings, saved together; and what editors typed beyond its lists
   getTagForm: () => api.get('/settings', { params: { group: 'tag_form' } }),
   saveTagForm: (settings) => api.put('/settings', { settings }),
+  getTagFormInUse: () => api.get('/settings/tag-form/in-use'),
   // Whether a computer is let in as it asks to join (03, section 2), one setting of the group "devices"
   getDevices: () => api.get('/settings', { params: { group: 'devices' } }),
 };

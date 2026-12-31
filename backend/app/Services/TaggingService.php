@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\RenameStoredClip;
 use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\DeviceMediaCopy;
@@ -10,9 +11,9 @@ use App\Models\Issue;
 use App\Models\Media;
 use App\Models\MediaMetadataRevision;
 use App\Models\User;
-use App\Jobs\RenameStoredClip;
 use App\Support\TagForm;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -70,7 +71,7 @@ class TaggingService
             return $answer;
         }
 
-        if ($clip->ingest_state !== Media::INGEST_LOCAL_VERIFIED && !$clip->isLegacy()) {
+        if ($clip->ingest_state !== Media::INGEST_LOCAL_VERIFIED && ! $clip->isLegacy()) {
             return $this->refuse(409, 'clip_not_copied', 'This clip has no verified copy on a computer yet.');
         }
 
@@ -83,13 +84,15 @@ class TaggingService
             return $answer;
         }
 
-        if (!is_numeric($asked['revision'] ?? null) || (int) $asked['revision'] !== (int) $clip->revision) {
+        if (! is_numeric($asked['revision'] ?? null) || (int) $asked['revision'] !== (int) $clip->revision) {
             return $this->conflict($clip);
         }
 
         $values = is_array($asked['values'] ?? null) ? $asked['values'] : [];
 
         $form = TagForm::current();
+        // Trimmed, and spelled as the list spells a value that is on it; checked and kept the same way
+        $values = $form->settled($values);
 
         if ($errors = $form->validate($values)) {
             throw ValidationException::withMessages($errors);
@@ -272,13 +275,13 @@ class TaggingService
         // A person renaming the file in the folder is heard as it is (04, section 9): the path is kept, and whether the name is the clip's is said.
         $namedSo = $filename === (string) $clip->display_filename;
 
-        if (!$namedSo && !$fromFileManager) {
+        if (! $namedSo && ! $fromFileManager) {
             return $this->refuse(409, 'filename_mismatch', 'That is not the name this clip was given. Ask for the clip again.', ['expected' => $clip->display_filename]);
         }
 
         $copy = DeviceMediaCopy::where('media_id', $clip->id)->where('agent_id', $device->id)->first();
 
-        if (!$copy) {
+        if (! $copy) {
             return $this->refuse(404, 'clip_not_here', 'This computer holds no copy of this clip.');
         }
 
@@ -311,13 +314,13 @@ class TaggingService
 
         $copy = DeviceMediaCopy::where('media_id', $clip->id)->where('agent_id', $device->id)->first();
 
-        if (!$copy) {
+        if (! $copy) {
             return $this->refuse(404, 'clip_not_here', 'This computer holds no copy of this clip.');
         }
 
         $stored = $clip->storage_state === Media::STORAGE_STORED;
         // The instant the computer names, kept in the server's own time zone as every time here is
-        $detectedAt = \Illuminate\Support\Carbon::parse($report['detected_at'])->setTimezone(config('app.timezone'));
+        $detectedAt = Carbon::parse($report['detected_at'])->setTimezone(config('app.timezone'));
         $group = $editor->groups()->first();
 
         $issue = Issue::firstOrCreate(
@@ -393,7 +396,7 @@ class TaggingService
     /** A meeting whose close-out is closed, or that is put away, takes no more changes from the editors. */
     private function closedAnswer(?Event $event): array
     {
-        if (!$event || ($event->closeout_state !== Event::CLOSEOUT_CLOSED && $event->status !== 'archived')) {
+        if (! $event || ($event->closeout_state !== Event::CLOSEOUT_CLOSED && $event->status !== 'archived')) {
             return [];
         }
 

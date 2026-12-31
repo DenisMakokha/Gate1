@@ -2,12 +2,18 @@
 
 namespace Tests\Feature\Tagging;
 
+use App\Models\Agent;
 use App\Models\AuditLog;
 use App\Models\DeviceMediaCopy;
 use App\Models\Event;
 use App\Models\Media;
 use App\Models\MediaMetadataRevision;
+use App\Models\Notification;
+use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\TagForm;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Log;
 use Tests\ApiTestCase;
 use Tests\Support\MakesClips;
 
@@ -24,7 +30,7 @@ class TaggingTest extends ApiTestCase
 
     private User $editor;
 
-    private \App\Models\Agent $device;
+    private Agent $device;
 
     private Event $event;
 
@@ -64,7 +70,7 @@ class TaggingTest extends ApiTestCase
         $this->assertSame(['id' => $this->event->id, 'code' => $this->event->code, 'name' => $this->event->name], $response->json('clips.0.event'));
 
         $this->getJson('/api/agent/clips?status=tagged')->assertOk()->assertJson(['clips' => []]);
-        $this->getJson('/api/agent/clips?event_id=' . $this->otherMeeting()->id)->assertOk()->assertJson(['clips' => []]);
+        $this->getJson('/api/agent/clips?event_id='.$this->otherMeeting()->id)->assertOk()->assertJson(['clips' => []]);
         $this->getJson('/api/agent/clips?status=finished')->assertStatus(422);
     }
 
@@ -108,7 +114,7 @@ class TaggingTest extends ApiTestCase
         $this->assertNotNull($clip->tagged_at);
         $this->assertNotNull($clip->upload_queued_at);
         $this->assertSame('MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4', $clip->display_filename);
-        $this->assertSame(crc32(json_encode(\App\Support\TagForm::current()->config())), $clip->form_version);
+        $this->assertSame(crc32(json_encode(TagForm::current()->config())), $clip->form_version);
 
         $revision = MediaMetadataRevision::sole();
         $this->assertSame(2, $revision->revision);
@@ -137,7 +143,7 @@ class TaggingTest extends ApiTestCase
         $clip = $this->heldClip();
         $lines = [];
 
-        $this->app['events']->listen(\Illuminate\Log\Events\MessageLogged::class, function ($event) use (&$lines) {
+        $this->app['events']->listen(MessageLogged::class, function ($event) use (&$lines) {
             $lines[] = (string) $event->message.' '.json_encode($event->context);
         });
 
@@ -147,7 +153,7 @@ class TaggingTest extends ApiTestCase
         $secrets = ['Zawadiuniq Mwangi', 'Zawadiuniq'];
 
         // Not in any log line written on the way (06, S-14): the listener is shown to hear, then every line is read
-        \Illuminate\Support\Facades\Log::info('the listener hears');
+        Log::info('the listener hears');
 
         $this->assertContains('the listener hears []', $lines, 'the listener hears the server');
 
@@ -158,7 +164,7 @@ class TaggingTest extends ApiTestCase
         }
 
         // Not in any note the server has sent anyone
-        foreach (\App\Models\Notification::all() as $note) {
+        foreach (Notification::all() as $note) {
             foreach ($secrets as $secret) {
                 $this->assertStringNotContainsString($secret, json_encode($note->toArray()));
             }
@@ -220,11 +226,81 @@ class TaggingTest extends ApiTestCase
 
         $this->assertSame(['Enter the full name.'], $response->json('errors.full_name'));
         $this->assertSame(['The age is a whole number from 0 to 200.'], $response->json('errors.age'));
-        $this->assertSame(['That condition is not on the list.'], $response->json('errors.condition'));
+        // Since 31 December 2026 Condition is typed into, the list offered as suggestions: a value on no list is taken (until then it was refused)
+        $this->assertArrayNotHasKey('condition', $response->json('errors'));
         $this->assertSame(['Consent is yes or no.'], $response->json('errors.consent_status'));
         $this->assertSame(['The form has no field named shoe_size.'], $response->json('errors.values'));
         $this->assertSame(Media::TAG_PENDING, $clip->fresh()->tag_status);
         $this->assertSame(0, MediaMetadataRevision::count());
+    }
+
+    public function test_a_condition_and_a_region_are_typed_into_unless_the_administrator_asks_for_the_list_alone(): void
+    {
+        $clip = $this->heldClip();
+
+        // Typed into, as the form is by default: a value on no list is kept as typed, and one that is on the list is
+        // spelled as the list spells it whatever its case
+        $this->postJson("/api/agent/clips/{$clip->media_id}/tag", ['revision' => 1, 'values' => array_replace(self::VALUES, [
+            'full_name' => '  Mary Wanjiku  ', 'condition' => 'Flu', 'region' => 'NAIROBI',
+        ])])->assertStatus(200);
+
+        $clip->refresh();
+
+        $this->assertSame('Mary Wanjiku', $clip->full_name);
+        $this->assertSame('Flu', $clip->condition);
+        $this->assertSame('nairobi', $clip->region);
+        $this->assertSame('Flu', $clip->latestRevision->values_json['condition']);
+
+        // The administrator asks for the list alone, and names the fields as the meeting does: a value on no list is
+        // refused in the administrator's own words, and so is one missing
+        SystemSetting::set('tag_form.fields', ['full_name' => ['label' => 'Patient'], 'age' => ['label' => 'Age'], 'condition' => ['kind' => 'chosen', 'label' => 'Diagnosis'], 'region' => ['kind' => 'typed', 'label' => 'County'], 'consent' => ['label' => 'Consent']]);
+
+        $form = $this->getJson('/api/agent/tag-form')->assertOk()->json('tag_form');
+
+        $this->assertSame('chosen', $form['fields']['condition']['kind']);
+        $this->assertSame('County', $form['fields']['region']['label']);
+
+        $response = $this->postJson("/api/agent/clips/{$clip->media_id}/tag", ['revision' => $clip->revision, 'values' => array_replace(self::VALUES, ['condition' => 'Flu', 'region' => ''])])
+            ->assertStatus(422);
+
+        $this->assertSame(['That Diagnosis is not on the list.'], $response->json('errors.condition'));
+        $this->assertSame(['Enter the County.'], $response->json('errors.region'));
+
+        $this->postJson("/api/agent/clips/{$clip->media_id}/tag", ['revision' => $clip->revision, 'values' => array_replace(self::VALUES, ['condition' => '', 'region' => 'Kajiado'])])
+            ->assertStatus(422)->assertJsonPath('errors.condition.0', 'Choose a Diagnosis.');
+
+        // What was typed beyond the lists is offered to the administrator: the value, and how many clips carry it
+        $this->actingAsRole('admin');
+
+        $inUse = $this->getJson('/api/settings/tag-form/in-use')->assertOk()->json('in_use');
+
+        $this->assertSame([['value' => 'Flu', 'carried' => 1]], $inUse['condition']);
+        $this->assertSame([], $inUse['region'], 'Kajiado was refused, and nairobi is on the list.');
+
+        $this->actingAsRole('editor');
+        $this->getJson('/api/settings/tag-form/in-use')->assertStatus(403);
+    }
+
+    public function test_the_fields_names_and_kinds_are_checked_before_they_are_kept(): void
+    {
+        $this->actingAsRole('admin');
+
+        $save = fn (array $fields) => $this->putJson('/api/settings', ['settings' => [['key' => 'tag_form.fields', 'value' => $fields]]]);
+
+        $save(['full_name' => ['label' => '']])->assertStatus(422)->assertJsonPath('message', 'Every field needs a name; full_name has none.');
+        $save(['full_name' => ['label' => 'Patient'], 'age' => ['label' => 'Age'], 'condition' => ['kind' => 'picked', 'label' => 'Diagnosis'], 'region' => ['label' => 'County'], 'consent' => ['label' => 'Consent']])
+            ->assertStatus(422)->assertJsonPath('message', 'The condition field is typed into or chosen from its list.');
+        $save(['full_name' => ['label' => str_repeat('a', 41)], 'age' => ['label' => 'Age'], 'condition' => ['label' => 'Diagnosis'], 'region' => ['label' => 'County'], 'consent' => ['label' => 'Consent']])
+            ->assertStatus(422)->assertJsonPath('message', 'A name is at most 40 characters.');
+
+        // Kept as the five fields, each with its name, the two with lists with their kind; nothing else
+        $save(['full_name' => ['label' => ' Patient '], 'age' => ['label' => 'Age'], 'condition' => ['label' => 'Diagnosis'], 'region' => ['label' => 'County'], 'consent' => ['label' => 'Consent'], 'shoe_size' => ['label' => 'Shoe']])
+            ->assertStatus(200);
+
+        $this->assertSame([
+            'full_name' => ['label' => 'Patient'], 'age' => ['label' => 'Age'],
+            'condition' => ['label' => 'Diagnosis', 'kind' => 'typed'], 'region' => ['label' => 'County', 'kind' => 'typed'], 'consent' => ['label' => 'Consent'],
+        ], SystemSetting::get('tag_form.fields'));
     }
 
     public function test_only_the_editor_of_a_clip_changes_it(): void

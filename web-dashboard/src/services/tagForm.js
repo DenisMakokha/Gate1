@@ -3,9 +3,10 @@
 // can show the name a template makes, and say at once what is wrong with a template or a list,
 // without asking first. The server's sentences are used as they are.
 
-/** The five settings the form is made of, as the server keeps them. */
+/** The six settings the form is made of, as the server keeps them. */
 export const KEYS = {
   required: 'tag_form.required',
+  fields: 'tag_form.fields',
   conditions: 'tag_form.conditions',
   regions: 'tag_form.regions',
   discardReasons: 'tag_form.discard_reasons',
@@ -14,6 +15,19 @@ export const KEYS = {
 
 export const DEFAULT_REQUIRED = { full_name: true, age: false, condition: true, region: true, consent: true };
 export const DEFAULT_TEMPLATE = '{FULLNAME}_{AGE}_{CONDITION}_{REGION}__{CLIPTAG}';
+
+/** The form's fields, in the order of the form; the two with lists are typed into (the list as suggestions) or chosen from the list. */
+export const FIELDS = ['full_name', 'age', 'condition', 'region', 'consent'];
+export const LISTED = ['condition', 'region'];
+export const KINDS = ['typed', 'chosen'];
+export const LABEL_MAX = 40;
+export const DEFAULT_FIELDS = {
+  full_name: { label: 'Full name' },
+  age: { label: 'Age' },
+  condition: { kind: 'typed', label: 'Condition' },
+  region: { kind: 'typed', label: 'Region' },
+  consent: { label: 'Consent' },
+};
 
 /** What a template may name: the clip's tag once, so that no two clips share a name. */
 export const TOKENS = ['FULLNAME', 'AGE', 'CONDITION', 'REGION', 'CLIPTAG'];
@@ -114,12 +128,28 @@ export function optionsProblem(options) {
   return null;
 }
 
+/** What is wrong with the fields' names and kinds, in the server's words; null when they will do. */
+export function fieldsProblem(fields) {
+  for (const field of FIELDS) {
+    const label = String(fields?.[field]?.label ?? '').trim();
+
+    if (label === '') return `Every field needs a name; ${field} has none.`;
+    if (label.length > LABEL_MAX) return `A name is at most ${LABEL_MAX} characters.`;
+
+    if (LISTED.includes(field) && fields[field].kind !== undefined && !KINDS.includes(fields[field].kind)) return `The ${field} field is typed into or chosen from its list.`;
+  }
+
+  return null;
+}
+
 /** What is wrong with the form before it is sent, section by setting: a key and the server's sentence. */
 export function problems(form) {
   const found = {};
   const template = templateProblem(form.template);
+  const fields = fieldsProblem(form.fields);
 
   if (template) found[KEYS.template] = template;
+  if (fields) found[KEYS.fields] = fields;
 
   for (const [key, list] of [[KEYS.conditions, form.conditions], [KEYS.regions, form.regions], [KEYS.discardReasons, form.discardReasons]]) {
     const problem = optionsProblem(list);
@@ -145,8 +175,11 @@ export function formFromSettings(rows) {
   ));
   const required = byKey.get(KEYS.required);
 
+  const told = byKey.get(KEYS.fields);
+
   return {
     required: { ...DEFAULT_REQUIRED, ...(required && typeof required === 'object' ? required : {}) },
+    fields: Object.fromEntries(FIELDS.map((field) => [field, { ...DEFAULT_FIELDS[field], ...(told && typeof told[field] === 'object' ? told[field] : {}) }])),
     conditions: options(KEYS.conditions),
     regions: options(KEYS.regions),
     discardReasons: options(KEYS.discardReasons),
@@ -162,11 +195,19 @@ export function settingsFromForm(form) {
 
   return [
     { key: KEYS.required, value: { ...form.required } },
+    { key: KEYS.fields, value: Object.fromEntries(FIELDS.map((field) => [field, { label: String(form.fields[field].label ?? '').trim(), ...(LISTED.includes(field) ? { kind: form.fields[field].kind ?? 'typed' } : {}) }])) },
     { key: KEYS.conditions, value: options(form.conditions) },
     { key: KEYS.regions, value: options(form.regions) },
     { key: KEYS.discardReasons, value: options(form.discardReasons) },
     { key: KEYS.template, value: form.template.trim() },
   ];
+}
+
+/** What editors typed beyond each list, from the server's answer (by the field's name, `condition`): keyed as the page's lists are, `conditions`; a value and how many clips carry it, the most carried first. */
+export function inUseFrom(answer) {
+  const told = answer?.in_use ?? {};
+
+  return Object.fromEntries(LISTED.map((field) => [`${field}s`, Array.isArray(told[field]) ? told[field] : []]));
 }
 
 /** Whether the form still is what was last read or saved. */

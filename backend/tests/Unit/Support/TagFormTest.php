@@ -41,8 +41,9 @@ class TagFormTest extends TestCase
         $errors = $this->form()->validate(['age' => 34]);
 
         $this->assertSame(['Enter the full name.'], $errors['full_name']);
-        $this->assertSame(['Choose a condition.'], $errors['condition']);
-        $this->assertSame(['Choose a region.'], $errors['region']);
+        // Since 31 December 2026 both are typed into, so what is missing is entered rather than chosen (until then "Choose a condition.")
+        $this->assertSame(['Enter the Condition.'], $errors['condition']);
+        $this->assertSame(['Enter the Region.'], $errors['region']);
         $this->assertSame(['Say whether the person consented.'], $errors['consent_status']);
         $this->assertArrayNotHasKey('age', $errors, 'The age is not required by default.');
     }
@@ -59,20 +60,34 @@ class TagFormTest extends TestCase
     public function test_an_age_is_a_whole_number_a_person_can_have(): void
     {
         foreach ([[-1], ['abc'], ['3.4'], [201], [true], ['  ']] as [$age]) {
-            $this->assertSame(['The age is a whole number from 0 to 200.'], $this->form()->validate($this->with(['age' => $age]))['age'], 'age ' . var_export($age, true));
+            $this->assertSame(['The age is a whole number from 0 to 200.'], $this->form()->validate($this->with(['age' => $age]))['age'], 'age '.var_export($age, true));
         }
 
         $this->assertSame([], $this->form()->validate($this->with(['age' => 0])));
         $this->assertSame([], $this->form()->validate($this->with(['age' => 200])));
     }
 
-    public function test_a_condition_and_a_region_come_from_their_lists(): void
+    public function test_a_condition_and_a_region_are_typed_into_or_chosen_from_their_lists_as_the_administrator_says(): void
     {
-        $this->assertSame(['That condition is not on the list.'], $this->form()->validate($this->with(['condition' => 'flu']))['condition']);
-        $this->assertSame(['That region is not on the list.'], $this->form()->validate($this->with(['region' => 'Kisumu']))['region']);
+        // Since 31 December 2026 both are typed into by default, the lists offered as suggestions: a value on no list is taken
+        $this->assertSame([], $this->form()->validate($this->with(['condition' => 'flu', 'region' => 'Kisumu'])));
+
+        // The administrator asks for the lists alone: a value on no list is refused, in the administrator's own words for the field
+        $chosen = $this->form(['fields' => ['condition' => ['kind' => 'chosen', 'label' => 'Diagnosis'], 'region' => ['kind' => 'chosen', 'label' => 'County']]]);
+
+        $this->assertSame(['That Diagnosis is not on the list.'], $chosen->validate($this->with(['condition' => 'flu']))['condition']);
+        $this->assertSame(['That County is not on the list.'], $chosen->validate($this->with(['region' => 'Kisumu']))['region']);
+        $this->assertSame(['Choose a Diagnosis.'], $chosen->validate($this->with(['condition' => '']))['condition']);
+        $this->assertSame(['Enter the Diagnosis.'], $this->form(['fields' => ['condition' => ['kind' => 'typed', 'label' => 'Diagnosis']]])->validate($this->with(['condition' => '']))['condition']);
+
+        // A value on the list is kept as the list spells it, whatever its case; one that is not is kept as typed
+        $settled = $this->form()->settled($this->with(['condition' => ' Asthma ', 'region' => 'Kisumu']));
+
+        $this->assertSame('asthma', $settled['condition']);
+        $this->assertSame('Kisumu', $settled['region']);
 
         // Until an administrator fills a list, anything that is not empty is taken
-        $empty = $this->form(['conditions' => [], 'regions' => []]);
+        $empty = $this->form(['conditions' => [], 'regions' => [], 'fields' => ['condition' => ['kind' => 'chosen'], 'region' => ['kind' => 'chosen']]]);
         $this->assertSame([], $empty->validate($this->with(['condition' => 'flu', 'region' => 'Kisumu'])));
     }
 

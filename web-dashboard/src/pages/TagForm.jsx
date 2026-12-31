@@ -3,9 +3,9 @@ import { RotateCcw, Save } from 'lucide-react';
 import { words } from '../messages';
 import tagFormWords from '../messages/tagForm';
 import { settingsService } from '../services/api';
-import { KEYS, SAMPLE, TOKENS, formFromSettings, nameFrom, problems, sameForm, settingsFromForm } from '../services/tagForm';
+import { FIELDS, KEYS, LISTED, SAMPLE, TOKENS, formFromSettings, inUseFrom, makeValue, nameFrom, newOption, problems, savedAs, sameForm, settingsFromForm } from '../services/tagForm';
 import { OptionList } from '../components/OptionList';
-import { Banner, Button, Checkbox, Field, InlineNotice, Loading, Skeleton, TextInput, cx, useToast } from '../ui';
+import { Banner, Button, Checkbox, Field, InlineNotice, Loading, RadioGroup, Skeleton, TextInput, cx, useToast } from '../ui';
 
 const say = words(tagFormWords);
 
@@ -52,6 +52,16 @@ export default function TagForm({ embedded = false }) {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState(null);
   const [attempted, setAttempted] = useState(false);
+  // What editors have typed beyond the lists, offered to be added; read apart, since the form stands without it
+  const [inUse, setInUse] = useState(null);
+
+  const readInUse = async () => {
+    try {
+      setInUse(inUseFrom(await settingsService.getTagFormInUse()));
+    } catch {
+      setInUse(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,6 +72,7 @@ export default function TagForm({ embedded = false }) {
 
       setForm(read);
       setSaved(read);
+      void readInUse();
     } catch {
       setLoadFailed(true);
     } finally {
@@ -123,6 +134,7 @@ export default function TagForm({ embedded = false }) {
 
       setForm(read);
       setSaved(read);
+      void readInUse();
       toast.show(say('saved'));
     } catch (error) {
       setRefused(refusalOf(error));
@@ -161,6 +173,7 @@ export default function TagForm({ embedded = false }) {
   };
 
   const templateTrouble = trouble(KEYS.template);
+  const fieldsTrouble = trouble(KEYS.fields);
 
   return (
     // Within Settings (embedded) the page's title stands above, and this is a part under its own, lesser heading
@@ -214,8 +227,58 @@ export default function TagForm({ embedded = false }) {
             </div>
           </section>
 
+          <section ref={(node) => { sections.current[KEYS.fields] = node; }} className={sectionClass} aria-labelledby={`${id}-fields`}>
+            <h2 id={`${id}-fields`} className="text-title text-ink">{say('fields.title')}</h2>
+            <p className="mt-1 text-body text-ink-secondary">{say('fields.body')}</p>
+
+            {fieldsTrouble && (fieldsTrouble.red
+              ? <InlineNotice className="mt-3" role="alert" tone="danger">{fieldsTrouble.sentence}</InlineNotice>
+              : <p className="mt-3 text-caption text-ink-secondary">{fieldsTrouble.sentence}</p>)}
+
+            <div className="mt-4 flex flex-col gap-4">
+              {FIELDS.map((field) => (
+                <div key={field} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] md:items-start">
+                  <Field id={`${id}-label-${field}`} label={`${say(`required.${field}`)}: ${say('fields.label')}`} help={say('fields.labelMore')}>
+                    {(input) => (
+                      <TextInput
+                        {...input}
+                        value={form.fields[field].label}
+                        onChange={(e) => change({ fields: { ...form.fields, [field]: { ...form.fields[field], label: e.target.value } } })}
+                        disabled={saving}
+                      />
+                    )}
+                  </Field>
+
+                  {LISTED.includes(field) && (
+                    <RadioGroup
+                      label={say('fields.kind')}
+                      value={form.fields[field].kind ?? 'typed'}
+                      disabled={saving}
+                      onChange={(kind) => change({ fields: { ...form.fields, [field]: { ...form.fields[field], kind } } })}
+                      options={[
+                        { value: 'typed', label: (
+                          <span className="flex flex-col">
+                            <span className="font-semibold">{say('fields.typed')}</span>
+                            <span className="text-caption font-normal text-ink-secondary">{say('fields.typedMore')}</span>
+                          </span>
+                        ) },
+                        { value: 'chosen', label: (
+                          <span className="flex flex-col">
+                            <span className="font-semibold">{say('fields.chosen')}</span>
+                            <span className="text-caption font-normal text-ink-secondary">{say('fields.chosenMore')}</span>
+                          </span>
+                        ) },
+                      ]}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+
           {LISTS.map(({ key, field }) => {
             const listTrouble = trouble(key);
+            const beyond = inUse?.[field] ?? [];
 
             return (
               <section key={key} ref={(node) => { sections.current[key] = node; }} className={sectionClass} aria-labelledby={`${id}-${field}`}>
@@ -236,6 +299,37 @@ export default function TagForm({ embedded = false }) {
                 {listTrouble && (listTrouble.red
                   ? <InlineNotice className="mt-3" role="alert" tone="danger">{listTrouble.sentence}</InlineNotice>
                   : <p className="mt-3 text-caption text-ink-secondary">{listTrouble.sentence}</p>)}
+
+                {/* What editors typed that the list does not offer: one click offers it from now on (it is a change to save, like any other) */}
+                {beyond.length > 0 && (
+                  <div className="mt-4 rounded-control bg-canvas p-3">
+                    <p className="text-label text-ink">{say('inUse.title')}</p>
+                    <p className="text-caption text-ink-secondary">{say('inUse.body')}</p>
+
+                    <ul className="mt-2 flex flex-col gap-1">
+                      {beyond.map((one) => {
+                        const carriedWords = one.carried === 1 ? 'inUse.carriedOne' : 'inUse.carried';
+
+                        return (
+                          <li key={one.value} className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-body text-ink">
+                              {one.value}
+                              <span className="ml-2 text-caption text-ink-secondary">{say(carriedWords, { count: one.carried })}</span>
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={saving || form[field].some((option) => savedAs(option) === makeValue(one.value))}
+                              onClick={() => change({ [field]: [...form[field], newOption(one.value, makeValue(one.value), false)] })}
+                            >
+                              {say('inUse.add', { value: one.value })}
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
               </section>
             );
           })}

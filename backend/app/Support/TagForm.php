@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Media;
 use App\Models\SystemSetting;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -14,13 +16,35 @@ use Illuminate\Support\Str;
 final class TagForm
 {
     public const REQUIRED = 'tag_form.required';
+
     public const CONDITIONS = 'tag_form.conditions';
+
     public const REGIONS = 'tag_form.regions';
+
     public const DISCARD_REASONS = 'tag_form.discard_reasons';
+
     public const TEMPLATE = 'tag_form.filename_template';
+
+    /** What each field is called, and whether the two with lists are typed into or chosen (since 31 December 2026). */
+    public const FIELD_SETUP = 'tag_form.fields';
 
     /** What the form asks. The consent's note and the clip's notes are free text, never required. */
     public const FIELDS = ['full_name', 'age', 'condition', 'region', 'consent_status'];
+
+    /** The fields with a list: typed into, with the list as suggestions, or chosen from the list alone */
+    public const LISTED = ['condition', 'region'];
+
+    public const KINDS = ['typed', 'chosen'];
+
+    public const LABEL_MAX = 40;
+
+    public const DEFAULT_FIELDS = [
+        'full_name' => ['label' => 'Full name'],
+        'age' => ['label' => 'Age'],
+        'condition' => ['kind' => 'typed', 'label' => 'Condition'],
+        'region' => ['kind' => 'typed', 'label' => 'Region'],
+        'consent' => ['label' => 'Consent'],
+    ];
 
     public const CONSENT = ['yes', 'no', 'unknown'];
 
@@ -32,15 +56,16 @@ final class TagForm
     public const TOKENS = ['FULLNAME', 'AGE', 'CONDITION', 'REGION', 'CLIPTAG'];
 
     public const NAME_MAX = 120;
+
     public const NOTE_MAX = 500;
+
     public const NOTES_MAX = 2000;
+
     public const AGE_MAX = 200;
 
     private const VALUE_MAX = 60;
 
-    public function __construct(private readonly array $config)
-    {
-    }
+    public function __construct(private readonly array $config) {}
 
     /** The form as it is set now. */
     public static function current(): self
@@ -51,6 +76,7 @@ final class TagForm
             'regions' => self::options(SystemSetting::get(self::REGIONS, [])),
             'discard_reasons' => self::options(SystemSetting::get(self::DISCARD_REASONS, [])),
             'filename_template' => (string) SystemSetting::get(self::TEMPLATE, self::DEFAULT_TEMPLATE),
+            'fields' => self::listFields(SystemSetting::get(self::FIELD_SETUP, self::DEFAULT_FIELDS)),
         ]);
     }
 
@@ -72,12 +98,85 @@ final class TagForm
         return (bool) ($this->config['required'][$key] ?? false);
     }
 
-    /** Whether a value is one of a list's. An empty list takes any value that is not empty. */
+    /** What a field is called on the form, as the administrator named it; the default when nothing was named. */
+    public function label(string $field): string
+    {
+        return $this->config['fields'][$field]['label'] ?? self::DEFAULT_FIELDS[$field]['label'];
+    }
+
+    /** Whether a field with a list is typed into (`typed`), the list as suggestions, or chosen from it (`chosen`); typed into when nothing was said. */
+    public function kind(string $field): string
+    {
+        return $this->config['fields'][$field]['kind'] ?? self::DEFAULT_FIELDS[$field]['kind'] ?? self::KINDS[0];
+    }
+
+    /**
+     * A value as it is kept: trimmed, and spelled as the list spells it when it is one of the
+     * list's whatever its case (Nairobi for nairobi); a value typed that is on no list is kept as
+     * typed. The name is trimmed; nothing else is touched.
+     */
+    public function settled(array $values): array
+    {
+        foreach (self::FIELDS as $field) {
+            if (isset($values[$field]) && is_string($values[$field])) {
+                $values[$field] = trim($values[$field]);
+            }
+        }
+
+        foreach (self::LISTED as $field) {
+            $value = $values[$field] ?? null;
+
+            if (is_string($value) && $value !== '') {
+                $values[$field] = $this->spelledAsTheList($field, $value);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Whether a value is one of a list's. A field that is typed into takes any value that is not
+     * empty; so does an empty list. The discard reasons are always chosen from their list.
+     */
     public function accepts(string $list, string $value): bool
     {
+        $field = rtrim($list, 's');
+
+        if (in_array($field, self::LISTED, true) && $this->kind($field) === 'typed') {
+            return $value !== '';
+        }
+
         $values = array_column($this->config[$list], 'value');
 
         return $values === [] || in_array($value, $values, true);
+    }
+
+    /**
+     * The values on the meeting's clips that are on no list, each with how many clips carry it, the
+     * most carried first: what an editor has typed that the administrator may want to offer from
+     * now on. At most fifty of each.
+     */
+    public function typedBeyondTheLists(): array
+    {
+        $answer = [];
+
+        foreach (self::LISTED as $field) {
+            // A value is on the list when it would be named as one of the list's is, as a file is named by it
+            $listed = array_map(fn ($option) => self::slug($option['value']), $this->config[$field.'s']);
+
+            $used = Media::query()
+                ->whereNotNull($field)->where($field, '!=', '')
+                ->groupBy($field)->orderByDesc(DB::raw('count(*)'))->orderBy($field)
+                ->limit(500)->get([$field, DB::raw('count(*) as carried')]);
+
+            $answer[$field] = $used
+                ->filter(fn ($row) => ! in_array(self::slug($row->{$field}), $listed, true))
+                ->take(50)
+                ->map(fn ($row) => ['value' => $row->{$field}, 'carried' => (int) $row->carried])
+                ->values()->all();
+        }
+
+        return $answer;
     }
 
     /**
@@ -89,7 +188,7 @@ final class TagForm
         $errors = [];
 
         foreach (array_keys($values) as $key) {
-            if (!in_array($key, [...self::FIELDS, 'consent_note', 'notes'], true)) {
+            if (! in_array($key, [...self::FIELDS, 'consent_note', 'notes'], true)) {
                 $errors['values'][] = "The form has no field named {$key}.";
             }
         }
@@ -101,7 +200,7 @@ final class TagForm
                 $errors['full_name'] = ['Enter the full name.'];
             }
         } elseif (mb_strlen($name) > self::NAME_MAX) {
-            $errors['full_name'] = ['The name is longer than ' . self::NAME_MAX . ' characters.'];
+            $errors['full_name'] = ['The name is longer than '.self::NAME_MAX.' characters.'];
         } elseif (self::slug($name) === '') {
             $errors['full_name'] = ['The name has no letters or digits in it.'];
         }
@@ -112,24 +211,20 @@ final class TagForm
             if ($this->isRequired('age')) {
                 $errors['age'] = ['Enter the age.'];
             }
-        } elseif (!((is_int($age) && $age >= 0) || (is_string($age) && ctype_digit($age))) || (int) $age > self::AGE_MAX) {
-            $errors['age'] = ['The age is a whole number from 0 to ' . self::AGE_MAX . '.'];
+        } elseif (! ((is_int($age) && $age >= 0) || (is_string($age) && ctype_digit($age))) || (int) $age > self::AGE_MAX) {
+            $errors['age'] = ['The age is a whole number from 0 to '.self::AGE_MAX.'.'];
         }
 
-        $words = [
-            'condition' => ['Choose a condition.', 'That condition is not on the list.'],
-            'region' => ['Choose a region.', 'That region is not on the list.'],
-        ];
-
-        foreach ($words as $field => [$missing, $offList]) {
+        foreach (self::LISTED as $field) {
             $value = trim((string) ($values[$field] ?? ''));
+            $label = $this->label($field);
 
             if ($value === '') {
                 if ($this->isRequired($field)) {
-                    $errors[$field] = [$missing];
+                    $errors[$field] = [$this->kind($field) === 'typed' ? "Enter the {$label}." : "Choose a {$label}."];
                 }
-            } elseif (!$this->accepts($field . 's', $value)) {
-                $errors[$field] = [$offList];
+            } elseif (! $this->accepts($field.'s', $value)) {
+                $errors[$field] = ["That {$label} is not on the list."];
             }
         }
 
@@ -139,15 +234,15 @@ final class TagForm
             if ($this->isRequired('consent_status')) {
                 $errors['consent_status'] = ['Say whether the person consented.'];
             }
-        } elseif (!in_array($consent, self::CONSENT, true)) {
+        } elseif (! in_array($consent, self::CONSENT, true)) {
             $errors['consent_status'] = ['Consent is yes or no.'];
         }
 
         foreach (['consent_note' => self::NOTE_MAX, 'notes' => self::NOTES_MAX] as $field => $max) {
-            if (isset($values[$field]) && !is_string($values[$field]) && $values[$field] !== null) {
+            if (isset($values[$field]) && ! is_string($values[$field]) && $values[$field] !== null) {
                 $errors[$field] = ['This is text.'];
             } elseif (isset($values[$field]) && mb_strlen($values[$field]) > $max) {
-                $errors[$field] = ['Keep this under ' . $max . ' characters.'];
+                $errors[$field] = ['Keep this under '.$max.' characters.'];
             }
         }
 
@@ -162,14 +257,14 @@ final class TagForm
 
         if ($reason === '') {
             $errors['reason'] = ['Choose why this clip is set aside.'];
-        } elseif (!$this->accepts('discard_reasons', $reason)) {
+        } elseif (! $this->accepts('discard_reasons', $reason)) {
             $errors['reason'] = ['That reason is not on the list.'];
         }
 
-        if (isset($input['note']) && !is_string($input['note'])) {
+        if (isset($input['note']) && ! is_string($input['note'])) {
             $errors['note'] = ['This is text.'];
         } elseif (isset($input['note']) && mb_strlen($input['note']) > self::NOTE_MAX) {
-            $errors['note'] = ['Keep this under ' . self::NOTE_MAX . ' characters.'];
+            $errors['note'] = ['Keep this under '.self::NOTE_MAX.' characters.'];
         }
 
         return array_filter($errors);
@@ -195,10 +290,10 @@ final class TagForm
 
         foreach ($parts as $token => $value) {
             // An empty value goes with the separator in front of it, so that no "__" is left behind
-            $name = preg_replace($value === '' ? '/_?\{' . $token . '\}/' : '/\{' . $token . '\}/', $value, $name);
+            $name = preg_replace($value === '' ? '/_?\{'.$token.'\}/' : '/\{'.$token.'\}/', $value, $name);
         }
 
-        return ltrim($name, '_') . '.' . ltrim($extension, '.');
+        return ltrim($name, '_').'.'.ltrim($extension, '.');
     }
 
     /** What is wrong with a template an administrator wrote; null when it will do. */
@@ -210,12 +305,12 @@ final class TagForm
             return 'The template is empty.';
         }
 
-        if (!str_contains($template, '{CLIPTAG}')) {
+        if (! str_contains($template, '{CLIPTAG}')) {
             return 'The template needs {CLIPTAG}: it is what makes no two clips share a name.';
         }
 
-        $known = array_map(fn ($token) => preg_quote('{' . $token . '}', '/'), self::TOKENS);
-        $withoutTokens = preg_replace('/' . implode('|', $known) . '/', '', $template);
+        $known = array_map(fn ($token) => preg_quote('{'.$token.'}', '/'), self::TOKENS);
+        $withoutTokens = preg_replace('/'.implode('|', $known).'/', '', $template);
 
         if (str_contains($withoutTokens, '{') || str_contains($withoutTokens, '}')) {
             return 'The template has braces around something that is not a field. The fields are {FULLNAME} {AGE} {CONDITION} {REGION} {CLIPTAG}.';
@@ -226,8 +321,8 @@ final class TagForm
         }
 
         foreach (self::TOKENS as $token) {
-            if (substr_count($template, '{' . $token . '}') > 1) {
-                return 'The template names {' . $token . '} twice.';
+            if (substr_count($template, '{'.$token.'}') > 1) {
+                return 'The template names {'.$token.'} twice.';
             }
         }
 
@@ -237,21 +332,21 @@ final class TagForm
     /** What is wrong with a list of options an administrator wrote; null when it will do. */
     public static function optionsError(mixed $options): ?string
     {
-        if (!is_array($options)) {
+        if (! is_array($options)) {
             return 'The list is not a list.';
         }
 
         $seen = [];
 
         foreach ($options as $option) {
-            if (!is_array($option) || !is_string($option['value'] ?? null) || trim($option['value']) === '') {
+            if (! is_array($option) || ! is_string($option['value'] ?? null) || trim($option['value']) === '') {
                 return 'Every option needs a value.';
             }
 
             $value = self::optionValue($option['value']);
 
             if (mb_strlen($value) > self::VALUE_MAX) {
-                return 'An option has a value longer than ' . self::VALUE_MAX . ' characters.';
+                return 'An option has a value longer than '.self::VALUE_MAX.' characters.';
             }
 
             if (isset($seen[$value])) {
@@ -260,7 +355,7 @@ final class TagForm
 
             $seen[$value] = true;
 
-            if (isset($option['label']) && !is_string($option['label'])) {
+            if (isset($option['label']) && ! is_string($option['label'])) {
                 return 'An option has a label that is not text.';
             }
         }
@@ -268,15 +363,58 @@ final class TagForm
         return null;
     }
 
+    /** What is wrong with the fields' names and kinds an administrator wrote; null when they will do. */
+    public static function fieldsError(mixed $fields): ?string
+    {
+        if (! is_array($fields)) {
+            return 'The fields are not a list.';
+        }
+
+        foreach (self::DEFAULT_FIELDS as $field => $default) {
+            $setup = $fields[$field] ?? null;
+
+            if (! is_array($setup) || ! is_string($setup['label'] ?? null) || trim($setup['label']) === '') {
+                return "Every field needs a name; {$field} has none.";
+            }
+
+            if (mb_strlen(trim($setup['label'])) > self::LABEL_MAX) {
+                return 'A name is at most '.self::LABEL_MAX.' characters.';
+            }
+
+            // A kind not said is the default (typed into); one said must be one of the two
+            if (in_array($field, self::LISTED, true) && isset($setup['kind']) && ! in_array($setup['kind'], self::KINDS, true)) {
+                return "The {$field} field is typed into or chosen from its list.";
+            }
+        }
+
+        return null;
+    }
+
+    /** The fields' names and kinds as they are kept: the five fields, each with its name, and the two with lists with their kind. */
+    public static function cleanFields(mixed $fields): array
+    {
+        $clean = [];
+
+        foreach (self::DEFAULT_FIELDS as $field => $default) {
+            $clean[$field] = ['label' => is_array($fields) && is_string($fields[$field]['label'] ?? null) ? trim($fields[$field]['label']) : $default['label']];
+
+            if (in_array($field, self::LISTED, true)) {
+                $clean[$field]['kind'] = in_array($fields[$field]['kind'] ?? null, self::KINDS, true) ? $fields[$field]['kind'] : $default['kind'];
+            }
+        }
+
+        return $clean;
+    }
+
     /** What is wrong with the required flags an administrator wrote; null when they will do. */
     public static function requiredError(mixed $required): ?string
     {
-        if (!is_array($required)) {
+        if (! is_array($required)) {
             return 'The required flags are not a list.';
         }
 
         foreach (['full_name', 'age', 'condition', 'region', 'consent'] as $field) {
-            if (!array_key_exists($field, $required) || !is_bool($required[$field])) {
+            if (! array_key_exists($field, $required) || ! is_bool($required[$field])) {
                 return "Say yes or no for whether {$field} is required.";
             }
         }
@@ -308,6 +446,23 @@ final class TagForm
     private static function listRequired(mixed $required): array
     {
         return is_array($required) ? self::cleanRequired($required) : self::DEFAULT_REQUIRED;
+    }
+
+    private static function listFields(mixed $fields): array
+    {
+        return self::cleanFields(is_array($fields) ? $fields : []);
+    }
+
+    /** A value as the list spells it when it is one of the list's whatever its case or its signs, as a file would be named by it; as typed otherwise. */
+    private function spelledAsTheList(string $field, string $value): string
+    {
+        foreach ($this->config[$field.'s'] as $option) {
+            if (self::slug($option['value']) === self::slug($value)) {
+                return $option['value'];
+            }
+        }
+
+        return $value;
     }
 
     private static function options(mixed $options): array
