@@ -9,7 +9,8 @@
 # run once with a hundred before a meeting.
 #
 # Needs curl, jq, openssl, ffmpeg and Docker; where the host has no jq or ffmpeg
-# (a Synology may have neither), the server's own image lends them. What the rehearsal leaves
+# that can do the work (DSM's ffmpeg on a Synology encodes no x264), the server's
+# own image lends them. What the rehearsal leaves
 # behind has a name of its own, and nothing else is touched: an event
 # REHEARSAL-<time>; a group REH-<number> of it; accounts rehearsal-<time>,
 # rehearsal-qa-<time>, rehearsal-leader-<time>, rehearsal-teamlead-<time>,
@@ -56,13 +57,19 @@ for tool in curl openssl; do
     command -v "$tool" > /dev/null || die "$tool is not installed."
 done
 IMAGE="gate1-app:$(env_get GATE1_VERSION)"
-# The host's jq and ffmpeg, or the image's: a Synology may have neither on the host. Each call through the
-# image is a container of a moment, slower than the host's own tool and the same tool. The folders
-# of the work are given to the container where the host sees them.
+# The host's jq and ffmpeg, or the image's. A tool is taken from the host only when it is there and it
+# can do what is asked of it here: DSM's ffmpeg (a Synology) is there and decodes, but has no x264 and
+# no aac encoder, so it cannot make the clips (the real NAS showed it on 31 December 2026). Each call
+# through the image is a container of a moment, slower than the host's own tool and the same tool.
+# The folders of the work are given to the container where the host sees them.
 LENT=
 for tool in jq ffmpeg; do
-    if command -v "$tool" > /dev/null; then continue; fi
-    docker image inspect "$IMAGE" > /dev/null 2>&1 || die "Neither is $tool on this host, nor is the image $IMAGE here."
+    case "$tool" in
+        jq)     command -v jq > /dev/null && printf '{}' | jq -e 'type' > /dev/null 2>&1 && continue ;;
+        ffmpeg) command -v ffmpeg > /dev/null && ffmpeg -hide_banner -encoders 2> /dev/null | grep -q ' libx264 ' \
+                    && ffmpeg -hide_banner -encoders 2> /dev/null | grep -q ' aac ' && continue ;;
+    esac
+    docker image inspect "$IMAGE" > /dev/null 2>&1 || die "The host has no $tool that can do this, nor is the image $IMAGE here."
     case "$tool" in
         jq)
             jq() { docker run --rm -i --entrypoint jq "$IMAGE" "$@"; }
@@ -80,7 +87,7 @@ for tool in jq ffmpeg; do
     esac
     LENT="$LENT $tool"
 done
-[ -z "$LENT" ] || note "The host has no$LENT: the image's are used."
+[ -z "$LENT" ] || note "${LENT# } come from the image: the host has none, or none that can do this."
 
 CA=$(env_get GATE1_TLS_PATH)/ca.crt
 [ -s "$CA" ] || die "Gate 1's authority is not at $CA: is Gate 1 installed here?"

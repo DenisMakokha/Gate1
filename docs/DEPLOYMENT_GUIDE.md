@@ -162,11 +162,12 @@ What is different in the installation:
   `install.sh` sets `GATE1_MEDIA_CPUS=0` (no cap) on a Synology, and the
   workers run at a lower priority instead (`nice`), which every kernel has:
   they use what is spare and give way to the API.
-- **The rehearsal** (section 9) needs `jq` and `ffmpeg`. DSM brings none of
-  its own, and a package may add them: the DS723+ looked at had both in
-  `/usr/bin`. Where the host has neither, the rehearsal takes them from the
-  server's own image, each call a container of a moment; it says so when it
-  does.
+- **The rehearsal** (section 9) needs `jq` and `ffmpeg`. The DS723+ looked at
+  had both in `/usr/bin`, but DSM's ffmpeg is Synology's own trimmed build: it
+  decodes and has no x264 or aac encoder, so it cannot make the rehearsal's
+  clips (shown on 31 December 2026). The rehearsal therefore takes a tool from
+  the host only when it can do the work, and otherwise from the server's own
+  image, each call a container of a moment; it says so when it does.
 - **The name.** DSM announces the NAS on the network by its own name
   (`<server name>.local`, found from a Mac on the network for the DS723+), and
   it takes its address from the router by DHCP as it comes: give it a
@@ -397,8 +398,8 @@ new one when fewer than 90 days remain; a server that runs two years without
 either needs one before the certificate ends.
 
 The rehearsal needs `curl`, `jq`, `openssl` and `ffmpeg`. Where the host has no
-`jq` or `ffmpeg` (a Synology may have neither: its DSM brings none of its own,
-though the DS723+ looked at had both), the rehearsal takes them from
+`jq` or `ffmpeg` that can do the work (a Synology's ffmpeg is there but encodes
+no x264), the rehearsal takes them from
 the server's own image, each call a container of a moment, and says so; its
 clips are made on the volume where the footage goes, never in the system's
 temporary folder, and are gone when it ends.

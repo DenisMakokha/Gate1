@@ -652,7 +652,7 @@ jobs:
           done
           rm -f "$RUNNER_TEMP/without/jq" "$RUNNER_TEMP/without/ffmpeg"
           sudo env "PATH=$RUNNER_TEMP/without" ./rehearse-uploads.sh --count 3 --parallel 1 | tee "$RUNNER_TEMP/rehearsal-synology.log"
-          grep -q "The host has no jq ffmpeg: the image's are used." "$RUNNER_TEMP/rehearsal-synology.log"
+          grep -q "jq ffmpeg come from the image: the host has none, or none that can do this." "$RUNNER_TEMP/rehearsal-synology.log"
           health https://localhost:8443
 
           # Back on 80 and 443 for anything that follows, named on the command line
