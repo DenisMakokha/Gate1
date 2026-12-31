@@ -246,10 +246,13 @@ that was installed from and rehearsed is kept with the run for two weeks
 (`gate1-release-ci-<run number>`), made for a 64-bit x86 server: it is
 carried to the NAS as it is.
 
-What no run has shown yet: the real NAS (its Docker, its volumes, its
-permissions; a DS723+ was looked at read-only on 31 December 2026 and nothing
-on it was changed), a restore drill on spare hardware (AT-17), and a
-meeting's load. Those are the cutover rehearsal (work package 1.7).
+The real NAS has shown most of it since (31 December 2026, a DS723+ with
+Container Manager): installed from a bundle, upgraded from one, the
+administrator's sign-in, the audit chain, and the rehearsal with twenty clips
+and every role's journey. What no run has shown yet: a rollback on the real
+server, the hundred clips there, a restore drill on spare hardware (AT-17),
+and a meeting's load. Those remain of the cutover rehearsal (work package
+1.7); the guide's section 11 says it row by row.
 
 ## The installers of the app
 

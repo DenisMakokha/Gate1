@@ -198,9 +198,14 @@ preview workers, the server answers
 on 8443 and its plain-HTTP redirect names the port, the rehearsal runs there
 with the host's `jq` and `ffmpeg` taken out of its way, and a path under a
 volume that is not on the machine is refused before a folder is made.
-*Not proven:* the real NAS — Container Manager's Docker, DSM's own hold on 80
-and 443, its folders' owners, its `sudo`. That is the cutover rehearsal, work
-package 1.7.
+*Proven since, on the NAS itself (31 December 2026):* Container Manager's
+Docker (24.0.2, Compose 2.20.1) started the stack; DSM's own hold on 80 and
+443 left ours on 8080 and 8443; the folders took the image's owners under
+`sudo`; the rehearsal ran there with the image's ffmpeg, twenty clips end to
+end and every role's journey. *Not proven:* the rollback on the real server,
+the hundred, the other devices of the network, and a meeting's load (the
+DS723+ made the twenty clips in 200 s where CI's machine takes 40, and stored
+them at 7 MB per second; D-32 in `08`).
 
 ---
 
@@ -443,16 +448,16 @@ cache are reached. Nothing else does.
 
 | Step | On a generic Linux machine, on every push (CI, job `install`) | On the real server |
 |---|---|---|
-| The bundle is made and checked | Yes | Not yet (1.7) |
-| Installed from scratch behind the reverse proxy, the authority made | Yes | Not yet (1.7) |
-| The first administrator signs in over HTTPS; the records are verified | Yes | Not yet (1.7) |
-| A copy is made; an upgrade and a rollback with the copy put back are run | Yes | Not yet (1.7) |
-| The installer runs a second time and keeps what exists | Yes | Not yet (1.7) |
-| One editor brings clips in end to end (a hundred with `clips = 100`), then every role's journey on what it made | Yes | Not yet (1.7) |
-| The welcome page with its policy, its script as a file, and the seven manuals | Yes | Not yet (1.7) |
-| The server on other ports than 80 and 443, its address, its links and its redirect naming the port | Yes | Not yet (1.7) |
-| As on a Synology: 80 and 443 refused with the reason, a fresh settings file given 8080, 8443 and no cap on the preview workers, the rehearsal through the image's `jq` and `ffmpeg`, a path under a volume that is not there refused | Yes, with a file standing in for DSM's | Not yet (1.7); the DS723+ was only looked at, read-only, on 31 December 2026 |
-| Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7); a Mac on the network found `Menengai9.local` for the DS723+ |
+| The bundle is made and checked | Yes | Yes, 31 December 2026: `ci-166` and `ci-170` carried to the DS723+ and their sums checked there |
+| Installed from scratch behind the reverse proxy, the authority made | Yes | Yes, 31 December 2026 (DS723+, Container Manager 24.0.2), after what the day showed, each fixed in the kit: the bundle's images not loaded, the preview workers' cap refused, the address not answered, DSM's ffmpeg, the server not saying its own name |
+| The first administrator signs in over HTTPS; the records are verified | Yes | Yes, 31 December 2026: the sign-in from a Mac with Gate 1's certificate; the audit chain verified on the NAS |
+| A copy is made; an upgrade and a rollback with the copy put back are run | Yes | The copy and the upgrade (`ci-166` to `ci-170`), 31 December 2026; the rollback not yet on the real server |
+| The installer runs a second time and keeps what exists | Yes | Yes, 31 December 2026: a second run kept the settings, the authority and the certificate |
+| One editor brings clips in end to end (a hundred with `clips = 100`), then every role's journey on what it made | Yes | Yes with twenty, 31 December 2026: stored in 56 s (7.2 MB/s, two at a time), previews in 22 s, all watched back, 18 steps of the journeys; the hundred not yet |
+| The welcome page with its policy, its script as a file, and the seven manuals | Yes | Over HTTPS, 31 December 2026: every file asked for and answered, the installers among them; not yet seen in a browser on a device of the network |
+| The server on other ports than 80 and 443, its address, its links and its redirect naming the port | Yes | Yes, 31 December 2026: 8080 and 8443 beside DSM's own 80 and 443, by name and by address |
+| As on a Synology: 80 and 443 refused with the reason, a fresh settings file given 8080, 8443 and no cap on the preview workers, the rehearsal through the image's `jq` and `ffmpeg`, a path under a volume that is not there refused | Yes, with a file standing in for DSM's | Yes, the NAS itself, 31 December 2026; a path under a volume that is not there was refused on CI's machine only |
+| Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | A Mac on the network finds `Menengai9.local`; the NAS does not resolve its own name (the rehearsal speaks to it by its address); other devices not yet |
 | The image is scanned for known vulnerabilities | Yes | — |
 | A restore on scratch hardware within the RTO | No | Not yet (AT-17) |
 | A meeting's load | The shape of it, a hundred devices | Not yet (AT-19, `06` section 8.6) |
