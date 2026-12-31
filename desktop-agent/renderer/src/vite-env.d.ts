@@ -36,6 +36,9 @@ declare global {
         onCleared: (handler: (result: any) => void) => () => void;
         onSeen: (handler: (card: any) => void) => () => void;
         onGone: (handler: (card: any) => void) => () => void;
+        /** A disk that is in, can leave the computer, and is not a camera's card as far as the computer can tell */
+        onNotCard: (handler: (payload: { drive: any }) => void) => () => void;
+        onNotCardGone: (handler: (payload: { drive: any }) => void) => () => void;
         onNamed: (handler: (card: any) => void) => () => void;
         onRelinked: (handler: (card: any) => void) => () => void;
         onUnreadable: (handler: (card: any) => void) => () => void;

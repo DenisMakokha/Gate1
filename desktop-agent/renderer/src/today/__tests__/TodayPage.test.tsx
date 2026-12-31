@@ -36,9 +36,10 @@ const copied = seen('copied');
 /** Today's state as the hook would hold it, with the person's words as spies */
 function today(over: Partial<Today> = {}): Today {
   return {
-    cards: [], unreadable: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 12, waiting: 0,
+    cards: [], unreadable: null, notCard: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 12, waiting: 0,
     start: vi.fn(async () => undefined), name: vi.fn(async () => undefined), relink: vi.fn(async () => undefined), pause: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), cancel: vi.fn(async () => undefined),
-    checkClear: vi.fn(async () => undefined), clearCard: vi.fn(async () => undefined), askAgain: vi.fn(async () => undefined), dismissNotice: vi.fn(), dismissCleared: vi.fn(),
+    checkClear: vi.fn(async () => undefined), clearCard: vi.fn(async () => undefined), askAgain: vi.fn(async () => null), dismissNotice: vi.fn(), dismissCleared: vi.fn(),
+    copyAnyway: vi.fn(async () => undefined), dismissNotCard: vi.fn(),
     ...over,
   };
 }
@@ -330,6 +331,33 @@ describe('Today', () => {
     expect(screen.getByText('This card cannot be read')).toBeInTheDocument();
     expect(screen.getByText('Gate 1 could not read SD-014. Take it out and put it back in. If that does not help, keep it apart and tell your group leader.')).toBeInTheDocument();
     expect(screen.getByText('3 reports have not reached the server yet. They go when it answers.')).toBeInTheDocument();
+  });
+
+  it('a disk that does not look like a camera card: said so, with the way to copy it anyway and the way to leave it', async () => {
+    const state = today({ notCard: { ...drive, label: 'CANON R5' } });
+
+    const { rerender } = render(<TodayPage today={state} meeting={null} />);
+    expect(screen.getByText('A disk is in')).toBeInTheDocument();
+    expect(screen.getByText('A disk is in (CANON R5). It does not look like a camera card.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy anyway' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy anyway' }));
+    expect(state.copyAnyway).toHaveBeenCalledWith(MOUNT);
+    expect(state.dismissNotCard).not.toHaveBeenCalled();
+
+    // A disk without a name of its own is spoken of by where it is
+    rerender(<TodayPage today={{ ...state, notCard: { ...drive, label: '' } }} meeting={null} />);
+    expect(screen.getByText('A disk is in (/Volumes/SD-014). It does not look like a camera card.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'It is not a card' }));
+    expect(state.dismissNotCard).toHaveBeenCalledTimes(1);
+    expect(state.copyAnyway).toHaveBeenCalledTimes(1);
+  });
+
+  it('a disk without a card in it is not spoken of', () => {
+    render(<TodayPage today={today()} meeting={null} />);
+    expect(screen.queryByText('A disk is in')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy anyway' })).not.toBeInTheDocument();
   });
 
   it('a refusal to start is said in the window’s words, and can be put away', () => {

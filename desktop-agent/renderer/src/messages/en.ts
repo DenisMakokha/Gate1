@@ -117,6 +117,11 @@ export default {
     card: {
       in: '{label} is in',
       notCard: 'A disk is in ({label}). It does not look like a camera card.',
+      notCardTitle: 'A disk is in',
+      notCardHelp: 'If it holds footage from a camera, copy it anyway: Gate 1 will look for clips on the whole disk. If it is not a card, leave it: nothing is done to it.',
+      copyAnyway: 'Copy anyway',
+      notNow: 'It is not a card',
+      notCardCannotBeRead: 'Gate 1 cannot read this disk. Take it out and put it back in.',
       unreadable: 'This card cannot be read',
       unreadableText: 'Gate 1 could not read {label}. Take it out and put it back in. If that does not help, keep it apart and tell your group leader.',
       reading: 'Reading the card…',

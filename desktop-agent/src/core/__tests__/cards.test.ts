@@ -1,8 +1,11 @@
 import { EventEmitter } from 'events';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import path from 'path';
 import type { Drive } from '../drives';
 import { DriveWatcher } from '../drives';
-import { Cards, describeDrive, looksLikeCameraCard, nameCard, quarantineCard, readFolders, refusalOf, relinkCard, sayCustody, seeCard, type Card, type CardsApi, type Sighting } from '../cards';
+import { Cards, describeDrive, holdsClips, isCameraCard, LOOK_AT_MOST, looksLikeCameraCard, nameCard, quarantineCard, readFolders, refusalOf, relinkCard, sayCustody, seeCard, type Card, type CardsApi, type Sighting } from '../cards';
 
 const sd014: Drive = {
   id: '4E3A-1B2C:63986471936', label: 'SD-014', mountPoint: 'E:\\', fileSystem: 'fat32', sizeBytes: 63986471936, freeBytes: 12000000000,
@@ -51,16 +54,17 @@ function fakeServer(answers: { seen?: unknown; register?: unknown; relink?: unkn
 function plugged(overrides: Partial<CardsDepsLike> = {}) {
   const { api, calls } = fakeServer(overrides.server);
   const watcher = new DriveWatcher({ list: async () => [] });
-  const cards = new Cards({ api, readFolders: overrides.readFolders ?? (async () => ['DCIM', 'PRIVATE']), isBackupDrive: overrides.isBackupDrive });
+  // No disk is looked into unless a test says what is on it
+  const cards = new Cards({ api, readFolders: overrides.readFolders ?? (async () => ['DCIM', 'PRIVATE']), holdsClips: overrides.holdsClips ?? (async () => false), isBackupDrive: overrides.isBackupDrive });
   const events: Array<[string, unknown]> = [];
 
-  for (const event of ['seen', 'gone', 'named', 'relinked', 'unreadable', 'unsaid']) cards.on(event, (payload: unknown) => events.push([event, payload]));
+  for (const event of ['seen', 'gone', 'named', 'relinked', 'unreadable', 'unrecognised', 'unrecognised-gone', 'unsaid']) cards.on(event, (payload: unknown) => events.push([event, payload]));
   cards.attach(watcher);
 
   return { cards, calls, watcher, events, come: (drive: Drive) => watcher.emit('added', drive), go: (drive: Drive) => watcher.emit('removed', drive) };
 }
 
-type CardsDepsLike = { server?: Parameters<typeof fakeServer>[0]; readFolders?: (mountPoint: string) => Promise<string[]>; isBackupDrive?: (drive: Drive) => boolean };
+type CardsDepsLike = { server?: Parameters<typeof fakeServer>[0]; readFolders?: (mountPoint: string) => Promise<string[]>; holdsClips?: (mountPoint: string) => Promise<boolean>; isBackupDrive?: (drive: Drive) => boolean };
 
 const settled = async () => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve(); };
 
@@ -78,8 +82,90 @@ describe('whether a volume is a camera card', () => {
     expect(looksLikeCameraCard(usbDisk, ['Backups', 'Photos'])).toBe(false);
   });
 
+  it('is, when a clip lies anywhere on it, in folders of the camera\'s own naming', async () => {
+    // Until 31 December 2026 the five folder names alone decided, and the venue's cards, which keep
+    // .MP4, .MTS and .MXF in folders of their own, were never cards: the agent said nothing, card after card
+    expect(await isCameraCard(sd014, ['CAM 2', 'MENENGAI_9'], async () => true)).toBe(true);
+    expect(await isCameraCard({ ...usbDisk, label: 'CANON R5' }, [], async () => true)).toBe(true);
+
+    // Not looked into when the root says it already
+    expect(await isCameraCard(sd014, ['DCIM'], async () => { throw new Error('must not look'); })).toBe(true);
+    // Inside the computer, or another file system: not a card, whatever it holds
+    expect(await isCameraCard(systemDisk, ['CAM 2'], async () => true)).toBe(false);
+    expect(await isCameraCard({ ...usbDisk, fileSystem: 'ntfs' }, ['CAM 2'], async () => true)).toBe(false);
+    // A disk that cannot be looked into is not a card, and is no error
+    expect(await isCameraCard(usbDisk, ['Backups'], async () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); })).toBe(false);
+  });
+
   it('is said to the server as what it is, not where it is', () => {
     expect(describeDrive(sd014)).toEqual({ volume_id: '4E3A-1B2C:63986471936', label: 'SD-014', capacity_bytes: 63986471936, free_bytes: 12000000000, mount: 'E:\\', filesystem: 'fat32' });
+  });
+});
+
+describe('whether a clip lies on a disk', () => {
+  let disk: string;
+
+  beforeEach(async () => { disk = await mkdtemp(path.join(tmpdir(), 'gate1-disk-')); });
+  afterEach(async () => {
+    // A folder shut by a test must be opened again before it can be taken away
+    for (const shut of [disk, path.join(disk, 'Locked')]) await chmod(shut, 0o700).catch(() => undefined);
+    await rm(disk, { recursive: true, force: true });
+  });
+
+  /** Files on the disk, folders made as needed */
+  const put = async (...names: string[]) => {
+    for (const name of names) {
+      const at = path.join(disk, name);
+      await mkdir(path.dirname(at), { recursive: true });
+      await writeFile(at, 'x');
+    }
+  };
+
+  it('it does, wherever the camera kept it, by its kind and whatever the case of its name', async () => {
+    await put('CAM 2/A001.MTS', 'MENENGAI_9/Take 1/clip0001.MP4', 'notes.txt');
+
+    expect(await holdsClips(disk)).toBe(true);
+  });
+
+  it('one kind at a time, each where the venue\'s cameras keep theirs', async () => {
+    for (const [kind, clip] of [['mov', 'A/VIDEO/B/C0003.MOV'], ['mxf', 'PRIVATE/M4ROOT/CLIP0001.MXF'], ['m2ts', 'AVCHD/BDMV/STREAM/00000.M2TS'], ['avi', 'old/clip.avi']] as const) {
+      await rm(disk, { recursive: true, force: true });
+      disk = await mkdtemp(path.join(tmpdir(), 'gate1-disk-'));
+      await put(clip);
+
+      expect(await holdsClips(disk), kind).toBe(true);
+    }
+  });
+
+  it('it does not: stills and documents only, or nothing at all; a sidecar is not a clip', async () => {
+    expect(await holdsClips(disk)).toBe(false);
+
+    await put('DCIM/100CANON/IMG_0001.JPG', 'DCIM/100CANON/IMG_0001.MP4.xmp', 'Documents/shot list.docx');
+
+    expect(await holdsClips(disk)).toBe(false);
+  });
+
+  it('a folder that cannot be opened is passed over; a root that cannot be is said, as the look is no use', async () => {
+    await put('Locked/A001.MTS', 'CAM 2/A002.MTS');
+    await chmod(path.join(disk, 'Locked'), 0o000);
+
+    expect(await holdsClips(disk)).toBe(true);
+
+    await rm(path.join(disk, 'CAM 2'), { recursive: true, force: true });
+    expect(await holdsClips(disk)).toBe(false);
+
+    await expect(holdsClips(path.join(disk, 'not-there'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('gives up after so many entries, taking the disk to hold none; till then it goes as deep as the clips are', async () => {
+    // Twelve stills at the root and three folders down to the clip: fifteen entries looked at before it,
+    // whatever order the disk gives them in
+    await put(...Array.from({ length: 12 }, (_, at) => `IMG_${String(at).padStart(4, '0')}.JPG`), 'A/B/C/clip.MTS');
+
+    expect(await holdsClips(disk, 14)).toBe(false);
+    expect(await holdsClips(disk, 15)).toBe(true);
+    // A large disk that is not a card does not hold up the window for good
+    expect(LOOK_AT_MOST).toBe(50_000);
   });
 });
 
@@ -162,20 +248,52 @@ describe('cards on this computer', () => {
     expect(events).toEqual([]);
   });
 
-  it('asks nothing of a volume with no folder a camera makes, until the person asks', async () => {
-    const { cards, calls, events, come } = plugged({ readFolders: async () => ['Backups'] });
+  it('asks about a card that no folder a camera makes marks, when a clip lies on it', async () => {
+    // The venue\'s cards: .MTS in a folder of the camera\'s own naming (Editor 1, 31 December 2026, said nothing)
+    const { calls, events, come } = plugged({ readFolders: async () => ['CAM 2'], holdsClips: async (mountPoint) => mountPoint === 'E:\\' });
+
+    come(sd014);
+    await settled();
+
+    expect(calls.seen).toEqual([describeDrive(sd014)]);
+    expect(events).toEqual([['seen', { drive: sd014, sighting: describeDrive(sd014), card: null, answer: { status: 'unknown' } }]]);
+  });
+
+  it('tells the window of a disk that is not a card as far as it can tell, asks nothing of it, and tells when it is taken out', async () => {
+    // Until 31 December 2026 it was dropped here without a word
+    const { cards, calls, events, come, go } = plugged({ readFolders: async () => ['Backups', 'Photos'], holdsClips: async () => false });
 
     come(sd014);
     await settled();
 
     expect(calls.seen).toEqual([]);
-    expect(events).toEqual([]);
+    expect(events).toEqual([['unrecognised', { drive: sd014, folders: ['Backups', 'Photos'] }]]);
 
-    // "Copy anyway": asked about as it is
+    go(sd014);
+    expect(events).toEqual([['unrecognised', { drive: sd014, folders: ['Backups', 'Photos'] }], ['unrecognised-gone', { drive: sd014 }]]);
+
+    // "Copy anyway": asked about as it is, and from then on a card, whose going is said as a card\'s
+    come(sd014);
+    await settled();
     await cards.ask(sd014);
 
     expect(calls.seen).toEqual([describeDrive(sd014)]);
-    expect(events).toEqual([['seen', expect.objectContaining({ card: null, answer: { status: 'unknown' } })]]);
+    expect(events.at(-1)).toEqual(['seen', expect.objectContaining({ card: null, answer: { status: 'unknown' } })]);
+
+    go(sd014);
+    expect(events.at(-1)).toEqual(['gone', expect.objectContaining({ drive: sd014 })]);
+    expect(events.filter(([name]) => name === 'unrecognised-gone')).toHaveLength(1);
+  });
+
+  it('a disk inside the computer, or one that cannot be looked into, is not told of', async () => {
+    const { calls, events, come } = plugged({ readFolders: async () => ['Backups'] });
+
+    come(systemDisk);
+    come(sd014);
+    await settled();
+
+    expect(calls.seen).toEqual([]);
+    expect(events).toEqual([['unrecognised', { drive: sd014, folders: ['Backups'] }]]);
   });
 
   it('says a card was taken out when it goes, and says so again later when that could not be written down', async () => {

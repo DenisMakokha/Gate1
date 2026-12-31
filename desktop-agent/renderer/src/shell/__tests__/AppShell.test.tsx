@@ -57,7 +57,7 @@ function bridge(answers: { status?: () => unknown; issues?: unknown[]; sync?: Sy
     ui: { toast: vi.fn(async () => ({ ok: true })) },
     onboarding: { defaults: vi.fn(async () => defaults), approval: vi.fn(async () => ({ state: 'approved', agentId: 'EDT-042' })) },
     settings: { setWorkingFolder: vi.fn(async () => ({ ok: true })), setStartAtLogin: vi.fn(async () => ({ ok: true })), signOut: vi.fn(async () => ({ ok: true })) },
-    cards: { list: nothing, seen: async () => null, register: async () => ({ ok: false }), relink: async () => ({ ok: false }), lost: async () => true, releaseCheck: async () => ({ ok: false }), clear: async () => ({ ok: false }), onSeen: still, onGone: still, onNamed: still, onRelinked: still, onUnreadable: still, onClearProgress: still, onCleared: still },
+    cards: { list: nothing, seen: async () => null, register: async () => ({ ok: false }), relink: async () => ({ ok: false }), lost: async () => true, releaseCheck: async () => ({ ok: false }), clear: async () => ({ ok: false }), onSeen: still, onGone: still, onNamed: still, onRelinked: still, onUnreadable: still, onNotCard: still, onNotCardGone: still, onClearProgress: still, onCleared: still },
     sync: { status: async () => answers.sync ?? null, retry: vi.fn(async () => true), pause: vi.fn(async () => answers.sync ?? null), resume: vi.fn(async () => answers.sync ?? null), onProgress: on('sync:progress') },
     oversight: { onMe: on('oversight:me') },
     notify: { onNote: on('notify:note'), shown: vi.fn(async () => undefined) },

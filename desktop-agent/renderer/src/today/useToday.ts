@@ -16,6 +16,8 @@ export type TodayState = {
   /** Every card in the computer, as it was last seen */
   cards: Seen[];
   unreadable: { drive: Drive; card: Card | null; said: boolean } | null;
+  /** A disk that is in and is not a camera's card as far as this computer can tell: said, with the way to copy it */
+  notCard: Drive | null;
   /** The session under way, or the last one */
   ingest: IngestView | null;
   plans: Record<string, Plan | null | 'reading'>;
@@ -33,6 +35,7 @@ export type TodayState = {
 type Action =
   | { type: 'seen'; seen: Seen }
   | { type: 'gone'; mountPoint: string }
+  | { type: 'notCard'; drive: Drive | null }
   | { type: 'unreadable'; payload: TodayState['unreadable'] }
   | { type: 'ingest'; view: IngestView }
   | { type: 'plan'; mountPoint: string; plan: Plan | null | 'reading' }
@@ -43,14 +46,14 @@ type Action =
   | { type: 'notice'; notice: Notice | null }
   | { type: 'counts'; held?: number; waiting?: number };
 
-const initial: TodayState = { cards: [], unreadable: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 0, waiting: 0 };
+const initial: TodayState = { cards: [], unreadable: null, notCard: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 0, waiting: 0 };
 
 function reduce(state: TodayState, action: Action): TodayState {
   switch (action.type) {
     case 'seen': {
       const others = state.cards.filter((here) => here.drive.mountPoint !== action.seen.drive.mountPoint);
 
-      return { ...state, cards: [...others, action.seen], ...(state.unreadable?.drive.mountPoint === action.seen.drive.mountPoint ? { unreadable: null } : {}) };
+      return { ...state, cards: [...others, action.seen], ...(state.unreadable?.drive.mountPoint === action.seen.drive.mountPoint ? { unreadable: null } : {}), ...(state.notCard?.mountPoint === action.seen.drive.mountPoint ? { notCard: null } : {}) };
     }
     case 'gone': {
       const { [action.mountPoint]: _plan, ...plans } = state.plans;
@@ -63,10 +66,13 @@ function reduce(state: TodayState, action: Action): TodayState {
         cards: state.cards.filter((here) => here.drive.mountPoint !== action.mountPoint),
         plans,
         clear,
+        ...(state.notCard?.mountPoint === action.mountPoint ? { notCard: null } : {}),
         ...(state.clearing?.mountPoint === action.mountPoint ? { clearing: null } : {}),
         ...(gone?.card && state.cleared?.card.id === gone.card.id ? { cleared: null } : {}),
       };
     }
+    case 'notCard':
+      return { ...state, notCard: action.drive };
     case 'unreadable':
       return { ...state, unreadable: action.payload };
     case 'ingest':
@@ -144,7 +150,10 @@ export function useToday(api: Bridge | undefined): TodayState & {
   cancel: () => Promise<void>;
   checkClear: (mountPoint: string) => Promise<void>;
   clearCard: (mountPoint: string) => Promise<void>;
-  askAgain: (mountPoint: string) => Promise<void>;
+  /** What came of it: the card, or nothing */
+  askAgain: (mountPoint: string) => Promise<Seen | null>;
+  copyAnyway: (mountPoint: string) => Promise<void>;
+  dismissNotCard: () => void;
   dismissNotice: () => void;
   dismissCleared: () => void;
 } {
@@ -185,9 +194,9 @@ export function useToday(api: Bridge | undefined): TodayState & {
     else if (status !== 'cleared' && status !== 'copying') void plan(seen.drive.mountPoint);
   }, [checkClear, plan]);
 
-  /** Asks the server again about a card, as `cards:seen` does */
-  const askAgain = useCallback(async (mountPoint: string) => {
-    if (!cards) return;
+  /** Asks the server again about a card, as `cards:seen` does; what came of it, if anything */
+  const askAgain = useCallback(async (mountPoint: string): Promise<Seen | null> => {
+    if (!cards) return null;
 
     try {
       const seen: Seen = await cards.seen({ mountPoint });
@@ -196,8 +205,11 @@ export function useToday(api: Bridge | undefined): TodayState & {
         dispatch({ type: 'seen', seen });
         askAbout(seen);
       }
+
+      return seen ?? null;
     } catch {
       say('warning', t('today.naming.unreachable'));
+      return null;
     }
   }, [cards, say, askAbout]);
 
@@ -221,6 +233,8 @@ export function useToday(api: Bridge | undefined): TodayState & {
       askAbout(seen);
     }));
     unsubs.push(cards.onGone((here: Seen) => dispatch({ type: 'gone', mountPoint: here.drive.mountPoint })));
+    unsubs.push(cards.onNotCard(({ drive }: { drive: Drive }) => dispatch({ type: 'notCard', drive })));
+    unsubs.push(cards.onNotCardGone(({ drive }: { drive: Drive }) => dispatch({ type: 'gone', mountPoint: drive.mountPoint })));
     for (const event of [cards.onNamed, cards.onRelinked]) {
       unsubs.push(event((here: Seen) => { dispatch({ type: 'seen', seen: here }); void plan(here.drive.mountPoint); }));
     }
@@ -319,5 +333,14 @@ export function useToday(api: Bridge | undefined): TodayState & {
   const dismissNotice = () => dispatch({ type: 'notice', notice: null });
   const dismissCleared = useCallback(() => dispatch({ type: 'cleared', result: null }), []);
 
-  return { ...state, start, name, relink, pause, resume, cancel, checkClear, clearCard, askAgain, dismissNotice, dismissCleared };
+  return { ...state, start, name, relink, pause, resume, cancel, checkClear, clearCard, askAgain, dismissNotice, dismissCleared,
+    // The person says this disk is a card: asked about as one, whatever its folders are called
+    // The disk's own panel steps aside when it is a card after all (a card seen replaces it); when
+    // nothing came of the asking, the disk is still in and cannot be read, or is gone: said
+    copyAnyway: async (mountPoint: string) => {
+      const seen = await askAgain(mountPoint);
+
+      if (!seen && cards) say('warning', t('today.card.notCardCannotBeRead'));
+    },
+    dismissNotCard: () => dispatch({ type: 'notCard', drive: null }) };
 }

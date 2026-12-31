@@ -41,7 +41,7 @@ function bridge(list: Seen[] = []) {
       lost: vi.fn(async () => true),
       releaseCheck: vi.fn(async () => ({ ok: true, card: { id: 31, label: 'SD-014' }, files })),
       clear: vi.fn(async () => clearedResult),
-      onSeen: on('card:seen'), onGone: on('card:gone'), onNamed: on('card:named'), onRelinked: on('card:relinked'), onUnreadable: on('card:unreadable'), onClearProgress: on('card:clear-progress'), onCleared: on('card:cleared'),
+      onSeen: on('card:seen'), onGone: on('card:gone'), onNamed: on('card:named'), onRelinked: on('card:relinked'), onUnreadable: on('card:unreadable'), onNotCard: on('card:not-card'), onNotCardGone: on('card:not-card-gone'), onClearProgress: on('card:clear-progress'), onCleared: on('card:cleared'),
     },
     ingest: {
       plan: vi.fn(async () => plan),
@@ -132,6 +132,60 @@ describe('what Today knows', () => {
     expect(api.ingest.plan).toHaveBeenCalledWith({ mountPoint: MOUNT });
   });
 
+  it('a disk that is in and does not look like a camera card is kept apart; Copy anyway asks about it, and it becomes a card', async () => {
+    const { api, say } = bridge([seen()]);
+    // The disk was not a card as it came, so it is in no list; the asking about it is what finds it
+    api.cards.list.mockResolvedValue([]);
+
+    render(<Probe bridge={api} />);
+    await settled();
+    await act(async () => { say('card:not-card', { drive }); });
+
+    expect(latest.notCard).toEqual(drive);
+    expect(api.cards.seen).not.toHaveBeenCalled();
+    expect(api.ingest.plan).not.toHaveBeenCalled();
+
+    await act(async () => { await latest.copyAnyway(MOUNT); });
+    expect(api.cards.seen).toHaveBeenCalledTimes(1);
+    expect(api.cards.seen).toHaveBeenCalledWith({ mountPoint: MOUNT });
+    expect(latest.notCard).toBeNull();
+    expect(latest.cards).toHaveLength(1);
+    expect(latest.notice).toBeNull();
+    // Asked about like any card that is in
+    expect(api.ingest.plan).toHaveBeenCalledWith({ mountPoint: MOUNT });
+  });
+
+  it('Copy anyway on a disk that cannot be read, or that is gone: the disk is still spoken of, and that is said', async () => {
+    const { api, say } = bridge();
+
+    render(<Probe bridge={api} />);
+    await settled();
+    await act(async () => { say('card:not-card', { drive }); });
+
+    await act(async () => { await latest.copyAnyway(MOUNT); });
+    expect(api.cards.seen).toHaveBeenCalledTimes(1);
+    expect(latest.notCard).toEqual(drive);
+    expect(latest.notice).toMatchObject({ tone: 'warning', text: 'Gate 1 cannot read this disk. Take it out and put it back in.' });
+  });
+
+  it('a disk that is not a card is put away by the person, and spoken of no more when it is taken out', async () => {
+    const { api, say } = bridge();
+
+    render(<Probe bridge={api} />);
+    await settled();
+    await act(async () => { say('card:not-card', { drive }); });
+    expect(latest.notCard).toEqual(drive);
+
+    await act(async () => { latest.dismissNotCard(); });
+    expect(latest.notCard).toBeNull();
+    expect(api.cards.seen).not.toHaveBeenCalled();
+
+    await act(async () => { say('card:not-card', { drive }); });
+    expect(latest.notCard).toEqual(drive);
+    await act(async () => { say('card:not-card-gone', { drive }); });
+    expect(latest.notCard).toBeNull();
+  });
+
   it('a refusal to start is said in the window’s words, with what is missing', async () => {
     const { api } = bridge([seen()]);
 
@@ -188,9 +242,9 @@ describe('what Today knows', () => {
   });
 
   it('a state with nothing in it is what a day starts with', () => {
-    const empty: TodayState = { cards: [], unreadable: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 0, waiting: 0 };
+    const empty: TodayState = { cards: [], unreadable: null, notCard: null, ingest: null, plans: {}, clear: {}, clearing: null, cleared: null, busy: null, notice: null, held: 0, waiting: 0 };
 
     expect(latest === undefined || typeof latest.start === 'function').toBe(true);
-    expect(Object.keys(empty)).toEqual(['cards', 'unreadable', 'ingest', 'plans', 'clear', 'clearing', 'cleared', 'busy', 'notice', 'held', 'waiting']);
+    expect(Object.keys(empty)).toEqual(['cards', 'unreadable', 'notCard', 'ingest', 'plans', 'clear', 'clearing', 'cleared', 'busy', 'notice', 'held', 'waiting']);
   });
 });

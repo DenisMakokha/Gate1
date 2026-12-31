@@ -12,6 +12,8 @@ function on(channel: string, handler: (...args: any[]) => void): Unsubscribe {
 const allowedEventChannels = new Set<string>([
   'card:seen',
   'card:gone',
+  'card:not-card',
+  'card:not-card-gone',
   'card:named',
   'card:relinked',
   'card:unreadable',
@@ -70,6 +72,8 @@ const gate1 = {
     onCleared: (handler: (result: any) => void) => on('card:cleared', handler),
     onSeen: (handler: (card: any) => void) => on('card:seen', handler),
     onGone: (handler: (card: any) => void) => on('card:gone', handler),
+    onNotCard: (handler: (payload: { drive: any }) => void) => on('card:not-card', handler),
+    onNotCardGone: (handler: (payload: { drive: any }) => void) => on('card:not-card-gone', handler),
     onNamed: (handler: (card: any) => void) => on('card:named', handler),
     onRelinked: (handler: (card: any) => void) => on('card:relinked', handler),
     onUnreadable: (handler: (card: any) => void) => on('card:unreadable', handler),

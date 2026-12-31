@@ -3,7 +3,7 @@ import { Check, Clapperboard, MemoryStick } from 'lucide-react';
 import { Button, Count, Dialog, EmptyState, InlineNotice, Progress, Skeleton, StatusPill, TextInput, cx } from '@gate1/ui';
 import { t } from '../messages';
 import { fileName, formatBytes, formatDuration, formatRate, timeLeft } from './format';
-import { cameraNumberIn, type Blocked, type ClearCheck, type ClearFile, type ClearResult, type IngestView, type Plan, type Seen } from './types';
+import { cameraNumberIn, type Blocked, type ClearCheck, type ClearFile, type ClearResult, type Drive, type IngestView, type Plan, type Seen } from './types';
 import { blockedText, useToday } from './useToday';
 import type { Note, OwnCounts } from './types';
 
@@ -162,6 +162,8 @@ export function TodayPage({ today, meeting, undecided = 0, undecidedKnownBy = nu
         </Panel>
       )}
 
+      {today.notCard && <NotCardPanel drive={today.notCard} today={today} />}
+
       {taggingDue && <TaggingPanel n={undecided} knownBy={undecidedKnownBy} cardFirst={cardWorkDue(today)} onStart={onStartTagging} />}
 
       {!anything && !taggingDue && (
@@ -217,6 +219,23 @@ function CloseoutBanner({ closeout, onStartTagging }: { closeout: NonNullable<Ow
     <InlineNotice role="status" tone="success">
       <span className="font-semibold">{t(`today.closeout.${signoff}.title`)}</span> — {t(`today.closeout.${signoff}.text`)}
     </InlineNotice>
+  );
+}
+
+/**
+ * A disk is in that this computer cannot tell for a camera's card: said, with the way to copy it all the
+ * same and the way to say it is not one. Until 31 December 2026 such a disk was dropped without a word.
+ */
+function NotCardPanel({ drive, today }: { drive: Drive; today: Today }) {
+  return (
+    <Panel title={t('today.card.notCardTitle')}>
+      <p className="text-body text-ink">{t('today.card.notCard', { label: drive.label || drive.mountPoint })}</p>
+      <p className="text-caption text-ink-secondary">{t('today.card.notCardHelp')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" onClick={() => { void today.copyAnyway(drive.mountPoint); }}>{t('today.card.copyAnyway')}</Button>
+        <Button variant="quiet" onClick={today.dismissNotCard}>{t('today.card.notNow')}</Button>
+      </div>
+    </Panel>
   );
 }
 

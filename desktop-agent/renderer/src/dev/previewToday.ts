@@ -161,6 +161,8 @@ export function installTodayPreview(params: URLSearchParams) {
       },
       onSeen: (call: (s: Seen) => void) => { listeners.set('card:seen', [...(listeners.get('card:seen') ?? []), call as (payload: unknown) => void]); return () => undefined; },
       onGone: (call: (s: Seen) => void) => { listeners.set('card:gone', [...(listeners.get('card:gone') ?? []), call as (payload: unknown) => void]); return () => undefined; },
+      onNotCard: (call: (p: { drive: unknown }) => void) => { listeners.set('card:not-card', [...(listeners.get('card:not-card') ?? []), call as (payload: unknown) => void]); return () => undefined; },
+      onNotCardGone: (call: (p: { drive: unknown }) => void) => { listeners.set('card:not-card-gone', [...(listeners.get('card:not-card-gone') ?? []), call as (payload: unknown) => void]); return () => undefined; },
       onNamed: (call: (s: Seen) => void) => { listeners.set('card:named', [...(listeners.get('card:named') ?? []), call as (payload: unknown) => void]); return () => undefined; },
       onRelinked: (call: (s: Seen) => void) => { listeners.set('card:relinked', [...(listeners.get('card:relinked') ?? []), call as (payload: unknown) => void]); return () => undefined; },
       onUnreadable: (call: (p: unknown) => void) => { listeners.set('card:unreadable', [...(listeners.get('card:unreadable') ?? []), call]); return () => undefined; },

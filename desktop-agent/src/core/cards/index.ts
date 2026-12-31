@@ -3,9 +3,9 @@
 // from a card, and when it may be cleared, is the ingest of sections 5 and 6.
 import { EventEmitter } from 'events';
 import { readdir } from 'fs/promises';
-import type { Drive, DriveWatcher } from '../drives';
+import { isExternal, type Drive, type DriveWatcher } from '../drives';
 import { ROOT_FOLDER } from '../backup/server';
-import { describeDrive, looksLikeCameraCard } from './identity';
+import { describeDrive, isCameraCard } from './identity';
 import { nameCard, quarantineCard, relinkCard, sayCustody, seeCard, type Answer, type Card, type CardsApi, type CustodyType, type Seen, type Sighting } from './registry';
 
 /** What the root of a volume holds; throws when it cannot be read */
@@ -21,11 +21,15 @@ export type CardsDeps = {
   /** Whether a drive is one registered for backup: such a drive is never a card */
   isBackupDrive?: (drive: Drive) => boolean;
   readFolders?: ReadFolders;
+  /** Whether a clip lies anywhere on a volume; the default walks it (identity.ts) */
+  holdsClips?: (mountPoint: string) => Promise<boolean>;
   onError?: (error: unknown) => void;
 };
 
 export class Cards extends EventEmitter {
   private present = new Map<string, Present>();
+  /** The external volumes in this computer that are not cards, as far as it can tell: told of when they leave */
+  private unrecognised = new Map<string, Drive>();
 
   constructor(private readonly deps: CardsDeps) {
     super();
@@ -38,8 +42,9 @@ export class Cards extends EventEmitter {
   }
 
   /**
-   * A volume has come: a camera's card is asked about and told of; the rest is left alone.
-   * A person can ask about any volume (`asked`), which is the "Copy anyway" of 04 section 4.
+   * A volume has come: a camera's card is asked about and told of; another that can leave the
+   * computer is told of as that (`unrecognised`), and the rest is left alone. A person can ask
+   * about any volume (`asked`), which is the "Copy anyway" of 04 section 4.
    */
   async arrived(drive: Drive, { asked = false }: { asked?: boolean } = {}): Promise<Present | null> {
     if (this.deps.isBackupDrive?.(drive)) return null;
@@ -66,7 +71,19 @@ export class Cards extends EventEmitter {
     // Gate 1's own folder at the root: a backup disk, whatever else is on it
     if (!asked && folders.includes(ROOT_FOLDER)) return null;
 
-    if (!asked && !looksLikeCameraCard(drive, folders)) return null;
+    // A card is known by a camera's folders at its root or by the clips on it; a disk that is neither is
+    // said of, so that the person is not left with silence (until 31 December 2026 it was dropped here
+    // without a word, and the venue's cards, which no folder name of a camera marks, never showed at all)
+    if (!asked && !(await isCameraCard(drive, folders, this.deps.holdsClips))) {
+      if (isExternal(drive)) {
+        this.unrecognised.set(drive.mountPoint, drive);
+        this.emit('unrecognised', { drive, folders });
+      }
+
+      return null;
+    }
+
+    this.unrecognised.delete(drive.mountPoint);
 
     const sighting = describeDrive(drive);
     const answer = await seeCard(this.deps.api, sighting);
@@ -78,8 +95,15 @@ export class Cards extends EventEmitter {
     return here;
   }
 
-  /** A volume has gone: said of the card if the server knows it */
+  /** A volume has gone: said of the card if the server knows it; a disk that was not a card is told of too */
   async left(drive: Drive): Promise<Present | null> {
+    const notCard = this.unrecognised.get(drive.mountPoint);
+
+    if (notCard) {
+      this.unrecognised.delete(drive.mountPoint);
+      this.emit('unrecognised-gone', { drive: notCard });
+    }
+
     const here = this.present.get(drive.mountPoint);
 
     if (!here) return null;
@@ -172,6 +196,6 @@ export class Cards extends EventEmitter {
   }
 }
 
-export { CAMERA_FOLDERS, describeDrive, looksLikeCameraCard } from './identity';
+export { CAMERA_FOLDERS, LOOK_AT_MOST, describeDrive, holdsClips, isCameraCard, looksLikeCameraCard } from './identity';
 export { nameCard, quarantineCard, refusalOf, relinkCard, sayCustody, seeCard } from './registry';
 export type { Answer, Card, CardsApi, CustodyType, OpenSession, Quarantined, Seen, Sighting } from './registry';

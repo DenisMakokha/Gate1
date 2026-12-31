@@ -1252,6 +1252,17 @@ async function initCore() {
     onError: (error) => audit.warn('cards.error', { reason: (error as Error)?.message ?? 'unknown' }),
   });
   cards.attach(driveWatcher);
+  // A disk that is in, can leave the computer, and is not a camera's card as far as this computer can
+  // tell: the window says so, with the way to copy it all the same (until 31 December 2026 it was
+  // dropped here without a word)
+  cards.on('unrecognised', ({ drive }: { drive: Drive }) => {
+    audit.info('card.not_card', { mountPoint: drive.mountPoint, label: drive.label, bus: drive.bus, fileSystem: drive.fileSystem });
+    mainWindow?.webContents?.send('card:not-card', { drive });
+  });
+  // ...and taken out: what was said of it goes
+  cards.on('unrecognised-gone', ({ drive }: { drive: Drive }) => {
+    mainWindow?.webContents?.send('card:not-card-gone', { drive });
+  });
   cards.on('seen', (here: PresentCard) => tellOfCard('card.seen', here, 'card:seen'));
   cards.on('gone', (here: PresentCard) => tellOfCard('card.gone', here, 'card:gone'));
   cards.on('named', (here: PresentCard) => tellOfCard('card.named', here, 'card:named'));
