@@ -116,9 +116,11 @@ EDITOR_PASSWORD=$(openssl rand -hex 16)
 QA_EMAIL="rehearsal-qa-$STAMP@gate1.local"
 QA_PASSWORD=$(openssl rand -hex 16)
 # The other roles, whose journeys are walked once the clips are in
-for WHO in leader teamlead qalead backuplead backup admin; do
+for WHO in leader teamlead qalead backuplead backup; do
     eval "${WHO}_EMAIL=\$(printf 'rehearsal-%s-%s@gate1.local' "$WHO" "$STAMP"); ${WHO}_PASSWORD=\$(openssl rand -hex 16)"
 done
+ADMIN_EMAIL="rehearsal-admin-$STAMP@gate1.local"
+ADMIN_PASSWORD=$(openssl rand -hex 16)
 
 # ---------------------------------------------------------------------------
 say "Making $COUNT clips (thirteen seconds each: a piece and a little more)"
@@ -185,7 +187,7 @@ ENV_ARGS=()
 for WHO in editor qa leader teamlead qalead backuplead backup admin; do
     KEY=$(printf '%s' "$WHO" | tr '[:lower:]' '[:upper:]')
     # The editor's and QA's variables were named first, in upper case
-    case "$WHO" in editor) V=EDITOR ;; qa) V=QA ;; *) V=$WHO ;; esac
+    case "$WHO" in editor) V=EDITOR ;; qa) V=QA ;; admin) V=ADMIN ;; *) V=$WHO ;; esac
     eval "EMAIL=\${${V}_EMAIL}; PASSWORD=\${${V}_PASSWORD}"
     ENV_ARGS+=(-e "REHEARSAL_${KEY}_EMAIL=$EMAIL" -e "REHEARSAL_${KEY}_PASSWORD=$PASSWORD")
 done
@@ -225,6 +227,8 @@ REPLY=$(ask POST /api/agent/ingest-sessions "$TOKEN" -H "X-Agent-Id: $AGENT" -H 
     -d "{\"sd_card_id\":$CARD,\"files\":$FILES}")
 SESSION=$(printf '%s' "$REPLY" | body | jq -r '.session.id // empty' 2> /dev/null || true)
 [ -n "$SESSION" ] || die "The copy of the card could not be begun: $(printf '%s' "$REPLY" | head -c 300)"
+# The meeting the server copied into, for the journeys at the end
+EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '.event | select(.code == $c) | .id // empty')
 
 # The plan of the rehearsal: number, hash, size, clip, file. The clip is the one the server
 # made for the file, found by its path on the card.
@@ -440,20 +444,24 @@ journey() { # who method path wanted [curl's arguments]
     REPLY=$reply
 }
 T_editor=$TOKEN; T_qa=$QA_TOKEN
-for WHO in leader teamlead qalead backuplead backup admin; do
+for WHO in leader teamlead qalead backuplead backup ADMIN; do
     REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' \
         -d "{\"email\":\"$(eval "printf '%s' \"\${${WHO}_EMAIL}\"")\",\"password\":\"$(eval "printf '%s' \"\${${WHO}_PASSWORD}\"")\"}")
-    eval "T_$WHO=\$(printf '%s' \"\$REPLY\" | body | jq -r '.authorization.token // empty')"
+    eval "T_$(printf '%s' "$WHO" | tr '[:upper:]' '[:lower:]')=\$(printf '%s' \"\$REPLY\" | body | jq -r '.authorization.token // empty')"
 done
 
-# The rehearsal's meeting, by its code, so that another meeting's is never touched
-REPLY=$(ask GET /api/events/active "$TOKEN")
-EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '.event | select(.code == $c) | .id // empty')
+# The rehearsal's meeting: the one the server copied into, found again by its code where that was not
+# read, so that another meeting's is never touched
 if [ -z "$EID" ]; then
-    REPLY=$(ask GET /api/events "$T_teamlead")
-    EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '(.events // .data // .)[] | select(.code == $c) | .id')
+    REPLY=$(ask GET /api/events/active "$TOKEN")
+    EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '.event | select(.code == $c) | .id // empty' 2> /dev/null)
 fi
-[ -n "$EID" ] || die "The rehearsal's meeting $EVENT was not found for the journeys."
+if [ -z "$EID" ]; then
+    FIRST=$REPLY
+    REPLY=$(ask GET /api/events "$T_teamlead")
+    EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '(.events // .data // .)[] | select(.code == $c) | .id' 2>/dev/null)
+fi
+[ -n "$EID" ] || die "The rehearsal's meeting $EVENT was not found for the journeys. The active meeting answered: $(printf '%s' "${FIRST:-}" | head -c 300 | tr '\n' ' ') The list answered: $(printf '%s' "$REPLY" | head -c 300 | tr '\n' ' ')"
 REPLY=$(ask GET /api/auth/me "$TOKEN")
 EDITOR_ID=$(printf '%s' "$REPLY" | body | jq -r '.user.id // empty')
 FIRST_CLIP=$(head -n 1 "$PLAN" | cut -d'|' -f4)
