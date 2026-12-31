@@ -3,11 +3,12 @@
 namespace Tests\Feature\Tagging;
 
 use App\Models\Agent;
-use App\Models\AuditLog;
 use App\Models\DeviceMediaCopy;
+use App\Models\Event;
 use App\Models\Issue;
 use App\Models\Media;
-use Illuminate\Support\Str;
+use App\Models\User;
+use Carbon\Carbon;
 use Tests\ApiTestCase;
 use Tests\Support\MakesClips;
 
@@ -20,9 +21,9 @@ class ObservationTest extends ApiTestCase
 {
     use MakesClips;
 
-    private \App\Models\Agent $device;
+    private Agent $device;
 
-    private \App\Models\Event $event;
+    private Event $event;
 
     protected function setUp(): void
     {
@@ -35,7 +36,7 @@ class ObservationTest extends ApiTestCase
         $this->withHeader('X-Agent-Id', $this->device->agent_id);
     }
 
-    private function file(string $name = 'MY_CLIP.mp4', string $sha = null, int $size = 1000): array
+    private function file(string $name = 'MY_CLIP.mp4', ?string $sha = null, int $size = 1000): array
     {
         return ['name' => $name, 'path' => '/Users/mary/Movies/Gate1/'.$name, 'size_bytes' => $size, 'sha256' => $sha ?? hash('sha256', $name), 'mtime' => 1769000000];
     }
@@ -97,6 +98,64 @@ class ObservationTest extends ApiTestCase
         $this->assertSame(1, DeviceMediaCopy::where('sha256', $sha)->count());
     }
 
+    public function test_a_file_brought_in_already_named_as_the_tag_form_names_a_clip_keeps_its_tag_and_is_answered_with_the_values_its_name_carries(): void
+    {
+        $answer = $this->postJson('/api/agent/manual-copies', ['files' => [$this->file('MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4')]]);
+
+        $answer->assertStatus(201)
+            ->assertJsonPath('clips.0.media_id', 'MED-7F3A91C2')
+            ->assertJsonPath('clips.0.tag_kept', true)
+            ->assertJsonPath('clips.0.proposed', ['full_name' => 'Mary Wanjiku', 'age' => '34', 'condition' => 'asthma', 'region' => 'nairobi']);
+
+        $clip = Media::where('media_id', 'MED-7F3A91C2')->firstOrFail();
+
+        $this->assertSame('7F3A91C2', $clip->clip_tag);
+        $this->assertSame(Media::TAG_PENDING, $clip->tag_status);
+
+        // On the list with the same values to confirm, and the name's tag its own
+        $item = $this->getJson('/api/agent/clips')->assertOk()->json('clips.0');
+
+        $this->assertSame('MED-7F3A91C2', $item['media_id']);
+        $this->assertTrue($item['proposed']['tag_matches']);
+        $this->assertSame('Mary Wanjiku', $item['proposed']['values']['full_name']);
+
+        // The save confirms the name: the file keeps it, since the name is made of the same values and tag
+        $this->postJson('/api/agent/clips/MED-7F3A91C2/tag', ['revision' => 1, 'values' => $item['proposed']['values'] + ['consent_status' => 'yes']])->assertStatus(200);
+        $this->assertSame('MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.mp4', $clip->fresh()->display_filename);
+
+        // A file with a camera's name is taken in as before, with nothing proposed
+        $plain = $this->postJson('/api/agent/manual-copies', ['files' => [$this->file('C0002.MP4')]])->assertStatus(201);
+
+        $this->assertNull($plain->json('clips.0.proposed'));
+        $this->assertFalse($plain->json('clips.0.tag_kept'));
+    }
+
+    public function test_a_file_whose_name_carries_the_tag_of_this_editors_clip_is_taken_as_that_clips_copy_not_as_a_second_clip(): void
+    {
+        // Registered from a card on another computer, never copied here; renamed by hand here as the tag form names it
+        $mine = $this->clip($this->event, $this->editor, ['clip_tag' => 'AB12CD34']);
+        $theirs = $this->clip($this->event, User::factory()->create(), ['clip_tag' => 'ZZ99ZZ99']);
+
+        $answer = $this->postJson('/api/agent/manual-copies', ['files' => [
+            $this->file('PETER_OTIE_56_ASTHMA_MOMBASA__AB12CD34.MP4'),
+            $this->file('SOMEONE_ELSE_40_DIABETES_NAIROBI__ZZ99ZZ99.MP4'),
+        ]])->assertStatus(201);
+
+        $this->assertSame($mine->media_id, $answer->json('clips.0.media_id'));
+        $this->assertTrue($answer->json('clips.0.attached'));
+        $this->assertSame(1, DeviceMediaCopy::where('media_id', $mine->id)->count());
+        $this->assertDatabaseHas('audit_logs', ['action' => 'media.manual_copy', 'target_id' => $mine->id]);
+
+        // A tag that is another editor's is not this one's: a clip of its own, with a tag of its own, and the file takes it on the save
+        $other = $answer->json('clips.1');
+
+        $this->assertNotSame($theirs->media_id, $other['media_id']);
+        $this->assertFalse($other['tag_kept']);
+        $this->assertSame('Someone Else', $other['proposed']['full_name']);
+        $this->assertSame($mine->media_id, Media::where('clip_tag', 'AB12CD34')->value('media_id'), 'No second clip with that tag.');
+        $this->assertSame(1, Media::where('clip_tag', 'AB12CD34')->count());
+    }
+
     public function test_one_file_among_others_that_cannot_be_taken_in_does_not_take_the_others_with_it(): void
     {
         $answer = $this->postJson('/api/agent/manual-copies', ['files' => [$this->file('GOOD.mp4'), $this->file(str_repeat('x', 300)), $this->file('ALSO_GOOD.mp4')]]);
@@ -129,7 +188,7 @@ class ObservationTest extends ApiTestCase
         $answer->assertJsonPath('severity', 'critical');
 
         $this->assertSame(DeviceMediaCopy::DELETED_BY_USER, $copy->fresh()->state);
-        $this->assertSame(\Carbon\Carbon::parse('2026-12-28T10:00:00.000Z')->getTimestamp(), $clip->fresh()->deleted_locally_at->getTimestamp());
+        $this->assertSame(Carbon::parse('2026-12-28T10:00:00.000Z')->getTimestamp(), $clip->fresh()->deleted_locally_at->getTimestamp());
 
         $issue = Issue::where('issue_id', $answer->json('issue_id'))->firstOrFail();
 

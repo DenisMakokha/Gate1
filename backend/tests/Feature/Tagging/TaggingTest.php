@@ -11,6 +11,7 @@ use App\Models\MediaMetadataRevision;
 use App\Models\Notification;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\ClipName;
 use App\Support\TagForm;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Log;
@@ -60,7 +61,7 @@ class TaggingTest extends ApiTestCase
 
         $this->assertSame([$mine->media_id], $response->json('clips.*.media_id'));
         $this->assertSame(
-            ['media_id', 'clip_tag', 'event', 'card', 'status', 'revision', 'values', 'display_filename', 'discard', 'ingest_state', 'storage_state', 'local_path', 'size_bytes', 'sha256', 'original_filename', 'copied_at'],
+            ['media_id', 'clip_tag', 'event', 'card', 'status', 'revision', 'values', 'proposed', 'display_filename', 'discard', 'ingest_state', 'storage_state', 'local_path', 'size_bytes', 'sha256', 'original_filename', 'copied_at'],
             array_keys($response->json('clips.0')),
         );
         $this->assertSame('undecided', $response->json('clips.0.status'));
@@ -232,6 +233,41 @@ class TaggingTest extends ApiTestCase
         $this->assertSame(['The form has no field named shoe_size.'], $response->json('errors.values'));
         $this->assertSame(Media::TAG_PENDING, $clip->fresh()->tag_status);
         $this->assertSame(0, MediaMetadataRevision::count());
+    }
+
+    public function test_a_clip_whose_file_is_already_named_is_answered_with_the_values_its_name_carries_for_the_editor_to_confirm(): void
+    {
+        // Renamed by hand in the folder, as the tag form names a clip: the clip is pending, and the name has the values
+        $named = $this->heldClip();
+        $named->deviceMediaCopies->first()?->update(['path' => 'D:/Gate1/MARY_WANJIKU_34_ASTHMA_NAIROBI__'.$named->clip_tag.'.MP4']);
+
+        $item = collect($this->getJson('/api/agent/clips')->assertOk()->json('clips'))->firstWhere('media_id', $named->media_id);
+
+        $this->assertSame(['full_name' => 'Mary Wanjiku', 'age' => '34', 'condition' => 'asthma', 'region' => 'nairobi'], $item['proposed']['values']);
+        $this->assertSame($named->clip_tag, $item['proposed']['clip_tag']);
+        $this->assertTrue($item['proposed']['tag_matches']);
+        $this->assertNull($item['values'], 'Nothing was saved yet: the values are the name\'s, to be confirmed');
+
+        // A file named for another clip (a tag that is not this clip's): the values are offered, and the tag is said not to match
+        $named->deviceMediaCopies->first()->update(['path' => 'D:/Gate1/PETER_OTIE_56_DIABETES_MOMBASA__99999999.MP4']);
+        $item = collect($this->getJson('/api/agent/clips')->assertOk()->json('clips'))->firstWhere('media_id', $named->media_id);
+        $this->assertSame('Peter Otie', $item['proposed']['values']['full_name']);
+        $this->assertFalse($item['proposed']['tag_matches']);
+
+        // A file with a camera's name carries nothing to propose
+        $plain = $this->clip($this->event, $this->editor, ['clip_tag' => '5C4B3A21']);
+        $this->copy($plain, $this->device, $this->editor, $this->event);
+        $this->assertNull(collect($this->getJson('/api/agent/clips')->json('clips'))->firstWhere('media_id', $plain->media_id)['proposed']);
+
+        // Once values are saved the name is the server's to write: nothing is proposed any more
+        $this->postJson("/api/agent/clips/{$named->media_id}/tag", ['revision' => 1, 'values' => self::VALUES])->assertStatus(200);
+        $this->assertNull(collect($this->getJson('/api/agent/clips')->json('clips'))->firstWhere('media_id', $named->media_id)['proposed']);
+
+        // The details a name is read by elsewhere are the template's now: a name the form wrote is a person of 34, not one called Mary Wanjiku 34
+        $details = ClipName::read('MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4');
+
+        $this->assertSame(['full_name' => 'Mary Wanjiku', 'age' => 34, 'condition' => 'asthma', 'region' => 'nairobi'], $details);
+        $this->assertSame('valid', ClipName::review('MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4')['status']);
     }
 
     public function test_a_condition_and_a_region_are_typed_into_unless_the_administrator_asks_for_the_list_alone(): void

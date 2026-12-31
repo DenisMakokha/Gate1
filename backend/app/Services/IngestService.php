@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\Media;
 use App\Models\SdCard;
 use App\Models\User;
+use App\Support\TagForm;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -171,7 +172,14 @@ class IngestService
         ];
     }
 
-    /** @return array{media_id: string, already_copied: bool, path: string, size_bytes: int, sha256: string, error?: string, message?: string} */
+    /**
+     * A file brought in named as the tag form names a clip (since 31 December 2026; 02, section 3) is recognised by its name:
+     * the values the name carries are proposed for the editor to confirm, and the tag the name carries is the clip's own when
+     * nobody has it, so that the file is already named rightly and is not renamed after the save. A tag that is this editor's
+     * clip in this meeting, with no copy on this computer yet, is that clip's: the file is taken as its copy, not a second clip.
+     *
+     * @return array{media_id: string, already_copied: bool, path: string, size_bytes: int, sha256: string, attached?: bool, proposed?: array, tag_kept?: bool, error?: string, message?: string}
+     */
     private function manualCopy(Agent $device, User $editor, Event $meeting, array $file): array
     {
         $sha256 = strtolower($file['sha256']);
@@ -183,9 +191,40 @@ class IngestService
             return ['media_id' => (string) $before->media->media_id, 'already_copied' => true, 'path' => (string) $before->path, 'size_bytes' => (int) $before->size_bytes, 'sha256' => $sha256];
         }
 
+        $read = TagForm::current()->readName($file['name']);
+        $tag = $read['clip_tag'] ?? null;
+        $proposed = $read === null ? null : array_filter([
+            'full_name' => $read['full_name'] !== '' ? $read['full_name'] : null,
+            'age' => $read['age'],
+            'condition' => $read['condition'] !== '' ? $read['condition'] : null,
+            'region' => $read['region'] !== '' ? $read['region'] : null,
+        ], fn ($value) => $value !== null);
+
         try {
-            $clip = DB::transaction(function () use ($device, $editor, $meeting, $file, $sha256) {
-                $mediaId = 'MED-'.Str::random(8);
+            // A tag that is this editor's clip in this meeting, with no copy on this computer: the file is that clip's copy
+            $owner = $tag === null ? null : Media::where('clip_tag', $tag)->where('event_id', $meeting->id)->first();
+            $attached = $owner !== null && (int) $owner->editor_id === (int) $editor->id && $owner->tag_status !== Media::TAG_DISCARDED
+                && ! DeviceMediaCopy::where('media_id', $owner->id)->where('agent_id', $device->id)->exists();
+
+            if ($attached) {
+                $now = now();
+
+                DB::transaction(function () use ($device, $editor, $meeting, $file, $sha256, $owner, $now) {
+                    DeviceMediaCopy::create([
+                        'media_id' => $owner->id, 'agent_id' => $device->id, 'event_id' => $meeting->id, 'editor_id' => $editor->id,
+                        'path' => $file['path'], 'sha256' => $sha256, 'size_bytes' => $file['size_bytes'], 'state' => DeviceMediaCopy::PRESENT,
+                        'verified_at' => $now, 'last_seen_at' => $now,
+                    ]);
+
+                    AuditLog::log('media.manual_copy', $editor, 'Media', $owner->id, null, ['path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'attached' => true]);
+                });
+
+                return ['media_id' => (string) $owner->media_id, 'already_copied' => false, 'attached' => true, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'proposed' => $proposed, 'tag_kept' => true, 'ingest_state' => Media::INGEST_LOCAL_VERIFIED];
+            }
+
+            $clip = DB::transaction(function () use ($device, $editor, $meeting, $file, $sha256, $tag) {
+                // The tag the name carries, when nobody has it; otherwise a new one, and the file takes it on the save
+                $mediaId = $tag !== null && Media::where('clip_tag', $tag)->doesntExist() && Media::where('media_id', 'MED-'.$tag)->doesntExist() ? 'MED-'.$tag : 'MED-'.Str::random(8);
                 $now = now();
 
                 $clip = Media::create([
@@ -225,7 +264,7 @@ class IngestService
             return ['media_id' => '', 'already_copied' => false, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'error' => 'not_taken_in', 'message' => 'The server could not take this file in. It will be tried again.'];
         }
 
-        return ['media_id' => $clip->media_id, 'already_copied' => false, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'ingest_state' => Media::INGEST_LOCAL_VERIFIED];
+        return ['media_id' => $clip->media_id, 'already_copied' => false, 'path' => $file['path'], 'size_bytes' => $file['size_bytes'], 'sha256' => $sha256, 'proposed' => $proposed, 'tag_kept' => $tag !== null && strcasecmp($tag, (string) $clip->clip_tag) === 0, 'ingest_state' => Media::INGEST_LOCAL_VERIFIED];
     }
 
     /** Bytes and files so far; the clip named is the one being copied. */

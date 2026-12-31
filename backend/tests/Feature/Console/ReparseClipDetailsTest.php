@@ -26,10 +26,10 @@ class ReparseClipDetailsTest extends ApiTestCase
             'parse_issues' => [['field' => 'age', 'message' => 'Age is missing']],
         ]);
         $this->clip($this->createEvent(), 'JOHN_61_HYPERTENSION_KISUMU.mp4', [
-            'full_name' => 'JOHN',
+            'full_name' => 'John',
             'age' => 61,
-            'condition' => 'HYPERTENSION',
-            'region' => 'KISUMU',
+            'condition' => 'hypertension',
+            'region' => 'kisumu',
             'parse_status' => 'valid',
             'parse_issues' => [],
         ]);
@@ -38,7 +38,7 @@ class ReparseClipDetailsTest extends ApiTestCase
             ->expectsOutputToContain('Clips checked: 2')
             ->expectsOutputToContain('Clips that would change: 1')
             ->expectsOutputToContain('MARY_WANJIKU_34_ASTHMA_NAIROBI.mp4')
-            ->expectsOutputToContain('"34"  ->  "ASTHMA"')
+            ->expectsOutputToContain('"34"  ->  "asthma"')
             ->expectsOutputToContain('Nothing was changed.')
             ->assertExitCode(0);
 
@@ -59,10 +59,10 @@ class ReparseClipDetailsTest extends ApiTestCase
         ]);
         $neverRenamed = $this->clip($event, 'FILE0001.MP4', ['parse_status' => 'valid', 'parse_issues' => []]);
         $right = $this->clip($event, 'JOHN_61_HYPERTENSION_KISUMU.mp4', [
-            'full_name' => 'JOHN',
+            'full_name' => 'John',
             'age' => 61,
-            'condition' => 'HYPERTENSION',
-            'region' => 'KISUMU',
+            'condition' => 'hypertension',
+            'region' => 'kisumu',
             'parse_status' => 'valid',
             'parse_issues' => [],
         ]);
@@ -73,10 +73,11 @@ class ReparseClipDetailsTest extends ApiTestCase
             ->assertExitCode(0);
 
         $shifted = $shifted->fresh();
-        $this->assertSame('MARY WANJIKU', $shifted->full_name);
+        // Since 31 December 2026 a name is read by the tag form's template: a person's name as a person writes it, and a list's value as the list spells it
+        $this->assertSame('Mary Wanjiku', $shifted->full_name);
         $this->assertSame(34, $shifted->age);
-        $this->assertSame('ASTHMA', $shifted->condition);
-        $this->assertSame('NAIROBI', $shifted->region);
+        $this->assertSame('asthma', $shifted->condition);
+        $this->assertSame('nairobi', $shifted->region);
         $this->assertSame('valid', $shifted->parse_status);
         $this->assertSame([], $shifted->parse_issues);
 
@@ -84,7 +85,7 @@ class ReparseClipDetailsTest extends ApiTestCase
         $this->assertSame('error', $neverRenamed->fresh()->parse_status);
         $this->assertSame(['full_name', 'age', 'condition', 'region'], array_column($neverRenamed->fresh()->parse_issues, 'field'));
 
-        $this->assertSame('JOHN', $right->fresh()->full_name);
+        $this->assertSame('John', $right->fresh()->full_name);
         $this->assertSame('valid', $right->fresh()->parse_status);
 
         $entry = AuditLog::where('action', 'media.details_reparsed')->firstOrFail();
@@ -96,10 +97,10 @@ class ReparseClipDetailsTest extends ApiTestCase
     public function test_it_leaves_a_clip_that_needs_nothing_alone_and_writes_no_audit_entry(): void
     {
         $this->clip($this->createEvent(), 'JOHN_61_HYPERTENSION_KISUMU.mp4', [
-            'full_name' => 'JOHN',
+            'full_name' => 'John',
             'age' => 61,
-            'condition' => 'HYPERTENSION',
-            'region' => 'KISUMU',
+            'condition' => 'hypertension',
+            'region' => 'kisumu',
             'parse_status' => 'valid',
             'parse_issues' => [],
         ]);
@@ -123,7 +124,7 @@ class ReparseClipDetailsTest extends ApiTestCase
             ->expectsOutputToContain('Clips changed: 1')
             ->assertExitCode(0);
 
-        $this->assertSame('MARY WANJIKU', $shifted->fresh()->full_name);
+        $this->assertSame('Mary Wanjiku', $shifted->fresh()->full_name);
         $this->assertSame('PETER', $untouched->fresh()->full_name);
 
         $this->assertSame($meeting->id, AuditLog::where('action', 'media.details_reparsed')->value('new_values')['event_id']);

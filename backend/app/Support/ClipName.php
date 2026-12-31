@@ -14,10 +14,27 @@ namespace App\Support;
 class ClipName
 {
     /**
+     * A file's name as the person's details. Since 31 December 2026 the name is read by the tag
+     * form's template first (TagForm::readName), so that `MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2`
+     * is Mary Wanjiku, 34, asthma, Nairobi; until then the last three parts were the age, the
+     * condition and the region, so that name read as a person called Mary Wanjiku 34 with no age.
+     * A name the template does not fit is read by the older rule.
+     *
      * @return array{full_name: ?string, age: ?int, condition: ?string, region: ?string}
      */
     public static function read(string $filename): array
     {
+        $byTemplate = TagForm::current()->readName($filename);
+
+        if ($byTemplate !== null) {
+            return [
+                'full_name' => $byTemplate['full_name'] !== '' ? $byTemplate['full_name'] : null,
+                'age' => $byTemplate['age'] !== null ? (int) $byTemplate['age'] : null,
+                'condition' => $byTemplate['condition'] !== '' ? $byTemplate['condition'] : null,
+                'region' => $byTemplate['region'] !== '' ? $byTemplate['region'] : null,
+            ];
+        }
+
         $parts = array_values(array_filter(explode('_', pathinfo($filename, PATHINFO_FILENAME)), 'strlen'));
 
         if (count($parts) < 4) {

@@ -296,6 +296,138 @@ final class TagForm
         return ltrim($name, '_').'.'.ltrim($extension, '.');
     }
 
+    /**
+     * A file's name read back into the form's values, as the template wrote it (02, section 3):
+     * `MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4` is Mary Wanjiku, 34, asthma, Nairobi, clip 7F3A91C2.
+     * A value on a list is spelled as the list spells it; a name's words are capitalised as a person
+     * writes them. `clip_tag` is the tag the name carries, null when it carries none. Null altogether
+     * when the name does not fit the template: until 31 December 2026 a name was read by its last
+     * three parts alone, so a name that fit the template read as a person aged nothing.
+     *
+     * @return array{full_name: string, age: ?string, condition: string, region: string, clip_tag: ?string}|null
+     */
+    public function readName(string $filename): ?array
+    {
+        $stem = pathinfo($filename, PATHINFO_FILENAME);
+        $read = self::byTemplate($this->template(), $stem, $this->config) ?? self::byLegacyPattern($stem);
+
+        if ($read === null) {
+            return null;
+        }
+
+        foreach (self::LISTED as $field) {
+            if (($read[$field] ?? '') !== '') {
+                $read[$field] = $this->spelledAsTheList($field, $read[$field]);
+            }
+        }
+
+        return $read;
+    }
+
+    /**
+     * The name read by the template: each field where the template puts it, between the template's
+     * own signs. As the template writes a name, a value that is empty takes the underline in front
+     * of it with it, so a field but the tag may be absent with its underline. Two passes: first the
+     * lists alone, which reads a name the form wrote exactly; then any words, for a value that was
+     * typed into a field and is on no list.
+     */
+    private static function byTemplate(string $template, string $stem, array $config): ?array
+    {
+        foreach ([true, false] as $listsAlone) {
+            $pattern = self::patternOf($template, $config, $listsAlone);
+
+            if (preg_match('/^'.$pattern.'$/i', $stem, $parts)) {
+                return self::fromParts($parts);
+            }
+        }
+
+        return null;
+    }
+
+    /** The template as a pattern: its signs as themselves, each field a group that may be absent with its underline (but the tag). */
+    private static function patternOf(string $template, array $config, bool $listsAlone): string
+    {
+        $pieces = preg_split('/(\{[A-Z]+\})/', $template, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $pattern = '';
+        $firstOpen = false;
+
+        foreach ($pieces as $at => $piece) {
+            if (preg_match('/^\{([A-Z]+)\}$/', $piece, $token)) {
+                $name = $token[1];
+                $value = '(?<'.$name.'>'.self::valuePattern($name, $config, $listsAlone).')';
+                $mayBeAbsent = $name !== 'CLIPTAG' && ($listsAlone || $name !== 'AGE');
+
+                if ($mayBeAbsent && str_ends_with($pattern, '(?:_)?')) {
+                    // The underline in front of it was made optional by a first field that may be empty: it is this field's now
+                    $pattern = substr($pattern, 0, -6).'(?:_'.$value.')?';
+                } elseif ($mayBeAbsent && str_ends_with($pattern, '\_') && ! str_ends_with($pattern, '\_\_')) {
+                    $pattern = substr($pattern, 0, -2).'(?:_'.$value.')?';
+                } elseif ($mayBeAbsent && $pattern === '' && isset($pieces[$at + 1]) && str_starts_with($pieces[$at + 1], '_') && ! str_starts_with($pieces[$at + 1], '__')) {
+                    // A first field may be empty too, and the underline after it with it
+                    $pattern .= $value.'?';
+                    $firstOpen = true;
+                } else {
+                    $pattern .= $value;
+                }
+
+                continue;
+            }
+
+            // After a first field that may be empty, the underline that follows it may be gone with it
+            $pattern .= $firstOpen ? '(?:_)?'.preg_quote(substr($piece, 1), '/') : preg_quote($piece, '/');
+            $firstOpen = false;
+        }
+
+        return $pattern;
+    }
+
+    /** What a field's value may be in a name: a list's values when the field has one and the pass is the lists alone; else words of letters and digits, a name's first word starting with a letter. */
+    private static function valuePattern(string $token, array $config, bool $listsAlone): string
+    {
+        if ($token === 'CLIPTAG') {
+            return '[A-Za-z0-9]+';
+        }
+
+        if ($token === 'AGE') {
+            return '\d+';
+        }
+
+        // A name's every word starts with a letter, so that the age's digits are never taken for a name's word; in the loose pass the
+        // condition takes its words long and the region short, so that a value of several words stays whole
+        $words = $token === 'FULLNAME' ? '[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z][A-Za-z0-9]*)*?' : ($token === 'CONDITION' ? '[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*' : '[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?');
+        $field = strtolower($token);
+
+        if (! in_array($field, self::LISTED, true) || $config[$field.'s'] === []) {
+            return $words;
+        }
+
+        // The longest first, so that a value that begins as another does not lose its tail
+        $values = array_map(fn ($option) => preg_quote(str_replace(' ', '_', self::slug($option['value'])), '/'), $config[$field.'s']);
+        usort($values, fn ($a, $b) => strlen($b) <=> strlen($a));
+
+        return $listsAlone ? implode('|', $values) : implode('|', [...$values, $words]);
+    }
+
+    /** A name read by the rule before there was a template: the last three parts are the age, the condition and the region, and a tag may follow a double underline. */
+    private static function byLegacyPattern(string $stem): ?array
+    {
+        return preg_match('/^(?<FULLNAME>[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*?)_(?<AGE>\d+)_(?<CONDITION>[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_(?<REGION>[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)(?:__(?<CLIPTAG>[A-Za-z0-9]+))?$/i', $stem, $parts) ? self::fromParts($parts) : null;
+    }
+
+    /** @return array{full_name: string, age: ?string, condition: string, region: string, clip_tag: ?string} */
+    private static function fromParts(array $parts): array
+    {
+        $words = fn (string $value) => ucwords(mb_strtolower(str_replace('_', ' ', $value)));
+
+        return [
+            'full_name' => $words($parts['FULLNAME'] ?? ''),
+            'age' => isset($parts['AGE']) && $parts['AGE'] !== '' ? $parts['AGE'] : null,
+            'condition' => $words($parts['CONDITION'] ?? ''),
+            'region' => $words($parts['REGION'] ?? ''),
+            'clip_tag' => isset($parts['CLIPTAG']) && $parts['CLIPTAG'] !== '' ? strtoupper($parts['CLIPTAG']) : null,
+        ];
+    }
+
     /** What is wrong with a template an administrator wrote; null when it will do. */
     public static function templateError(?string $template): ?string
     {

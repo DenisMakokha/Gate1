@@ -363,6 +363,10 @@ class TaggingService
             'status' => $this->statusOf($clip),
             'revision' => (int) $clip->revision,
             'values' => $clip->latestRevision?->values_json,
+            // Since 31 December 2026: a clip nobody has saved values for yet, whose file already carries a name the tag form
+            // wrote (renamed by hand in the folder, or brought in named), is answered with the values read from that
+            // name, for the editor to confirm; and whether the name's tag is the clip's own
+            'proposed' => $this->proposedOf($clip, $copy),
             'display_filename' => $clip->display_filename,
             'discard' => $clip->tag_status === Media::TAG_DISCARDED ? ['reason' => $clip->discard_reason, 'note' => $clip->extra_metadata['discard_note'] ?? null] : null,
             'ingest_state' => $clip->ingest_state,
@@ -373,6 +377,34 @@ class TaggingService
             'original_filename' => $clip->original_filename,
             'copied_at' => $copy->created_at?->toISOString(),
         ];
+    }
+
+    /**
+     * The values a clip's file name carries, for a clip with no values saved yet and a name the tag
+     * form wrote; null otherwise. The tag the name carries is said too, and whether it is the clip's.
+     *
+     * @return array{values: array, clip_tag: ?string, tag_matches: bool}|null
+     */
+    private function proposedOf(Media $clip, DeviceMediaCopy $copy): ?array
+    {
+        if ($clip->latestRevision !== null || $clip->tag_status !== Media::TAG_PENDING) {
+            return null;
+        }
+
+        $read = TagForm::current()->readName(basename(str_replace('\\', '/', (string) $copy->path)) ?: (string) $clip->original_filename);
+
+        if ($read === null) {
+            return null;
+        }
+
+        $values = array_filter([
+            'full_name' => $read['full_name'] !== '' ? $read['full_name'] : null,
+            'age' => $read['age'],
+            'condition' => $read['condition'] !== '' ? $read['condition'] : null,
+            'region' => $read['region'] !== '' ? $read['region'] : null,
+        ], fn ($value) => $value !== null);
+
+        return ['values' => $values, 'clip_tag' => $read['clip_tag'], 'tag_matches' => $read['clip_tag'] === null || strcasecmp($read['clip_tag'], (string) $clip->clip_tag) === 0];
     }
 
     private function statusOf(Media $clip): string

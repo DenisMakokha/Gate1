@@ -33,10 +33,10 @@ class MediaSyncTest extends ApiTestCase
 
         $this->assertSame($editor->id, $media->editor_id);
         $this->assertSame($event->id, $media->event_id);
-        $this->assertSame('MARY WANJIKU', $media->full_name);
+        $this->assertSame('Mary Wanjiku', $media->full_name);
         $this->assertSame(34, $media->age);
-        $this->assertSame('ASTHMA', $media->condition);
-        $this->assertSame('NAIROBI', $media->region);
+        $this->assertSame('asthma', $media->condition);
+        $this->assertSame('nairobi', $media->region);
         $this->assertNull($media->checksum);
         $this->assertSame('valid', $media->parse_status);
 
@@ -69,7 +69,7 @@ class MediaSyncTest extends ApiTestCase
         // first four parts of the name, so the details are shifted by one
         $this->postJson('/api/media/batch-sync', $this->batch($event, [
             $this->file('MARY_WANJIKU_34_ASTHMA_NAIROBI.mp4', [
-                'parsed_metadata' => ['full_name' => 'MARY', 'condition' => '34', 'region' => 'ASTHMA'],
+                'parsed_metadata' => ['full_name' => 'MARY', 'condition' => '34', 'region' => 'asthma'],
             ]),
             $this->file('JOHN_OTIENO_61_HYPERTENSION_KISUMU.mp4'),
         ]))->assertOk()
@@ -79,16 +79,17 @@ class MediaSyncTest extends ApiTestCase
         $mary = Media::where('filename', 'MARY_WANJIKU_34_ASTHMA_NAIROBI.mp4')->firstOrFail();
         $john = Media::where('filename', 'JOHN_OTIENO_61_HYPERTENSION_KISUMU.mp4')->firstOrFail();
 
-        $this->assertSame('MARY WANJIKU', $mary->full_name);
+        // Since 31 December 2026 a name is read by the tag form's template: a person's name as a person writes it, and a list's value as the list spells it
+        $this->assertSame('Mary Wanjiku', $mary->full_name);
         $this->assertSame(34, $mary->age);
-        $this->assertSame('ASTHMA', $mary->condition);
-        $this->assertSame('NAIROBI', $mary->region);
+        $this->assertSame('asthma', $mary->condition);
+        $this->assertSame('nairobi', $mary->region);
         $this->assertSame('valid', $mary->parse_status);
 
-        $this->assertSame('JOHN OTIENO', $john->full_name);
+        $this->assertSame('John Otieno', $john->full_name);
         $this->assertSame(61, $john->age);
-        $this->assertSame('HYPERTENSION', $john->condition);
-        $this->assertSame('KISUMU', $john->region);
+        $this->assertSame('hypertension', $john->condition);
+        $this->assertSame('kisumu', $john->region);
     }
 
     public function test_a_file_that_was_never_renamed_is_indexed_as_needing_attention(): void
