@@ -437,13 +437,13 @@ journey() { # who method path wanted [curl's arguments]
     token=$(eval "printf '%s' \"\${T_$who}\"")
     reply=$(ask "$method" "$path" "$token" -H 'Accept: application/json' "$@")
     code=$(printf '%s' "$reply" | status)
-    said=$(printf '%s' "$reply" | body | jq -r '.error // .message // empty' 2> /dev/null | head -c 120 | tr '\n' ' ')
+    said=$(printf '%s' "$reply" | body | jq -r '.error // .message // empty' 2> /dev/null | head -c 120 | tr '\n' ' ' || true)
     if [ "$code" = "$want" ]; then
         JOURNEY_PASSED=$((JOURNEY_PASSED + 1))
         note "$who: $method $path, $code"
     else
         JOURNEY_FAILED=$((JOURNEY_FAILED + 1))
-        warn "$who: $method $path gave $code, wanted $want: ${said:-$(printf '%s' "$reply" | body | head -c 160 | tr '\n' ' ')}"
+        warn "$who: $method $path gave $code, wanted $want: ${said:-$(printf '%s' "$reply" | body | head -c 160 | tr '\n' ' ' || true)}"
     fi
     REPLY=$reply
 }
@@ -467,7 +467,7 @@ if [ -z "$EID" ]; then
 fi
 [ -n "$EID" ] || die "The rehearsal's meeting $EVENT was not found for the journeys. The active meeting answered: $(printf '%s' "${FIRST:-}" | head -c 300 | tr '\n' ' ') The list answered: $(printf '%s' "$REPLY" | head -c 300 | tr '\n' ' ')"
 REPLY=$(ask GET /api/auth/me "$TOKEN")
-EDITOR_ID=$(printf '%s' "$REPLY" | body | jq -r '.user.id // empty')
+EDITOR_ID=$(printf '%s' "$REPLY" | body | jq -r '.user.id // empty' 2> /dev/null || true)
 FIRST_CLIP=$(head -n 1 "$PLAN" | cut -d'|' -f4)
 
 # The coordinator: the meeting as it stands, its exceptions, its editors, and the closing begun
@@ -481,13 +481,13 @@ journey leader GET "/api/oversight/editors?event_id=$EID" 200
 journey leader POST "/api/oversight/editors/$EDITOR_ID/nudge?event_id=$EID" 201 -H 'Content-Type: application/json' \
     -d '{"message":"Your clips are all in. Thank you."}'
 journey editor GET /api/notifications 200
-NOTICED=$(printf '%s' "$REPLY" | body | jq -r '(.notifications // .) | length')
+NOTICED=$(printf '%s' "$REPLY" | body | jq -r '(.notifications // .) | length' 2> /dev/null || echo 0)
 [ "${NOTICED:-0}" -ge 1 ] && note "The editor was told: $NOTICED notification(s)." || { warn "The nudge did not reach the editor."; JOURNEY_FAILED=$((JOURNEY_FAILED + 1)); }
 journey editor GET /api/dashboard/my-day 200
 REPLY=$(ask GET "/api/closeout?event_id=$EID" "$T_leader")
 SIGNOFF=$(printf '%s' "$REPLY" | body | jq -r --arg e "$EDITOR_ID" '.editors[]? | select(.user_id == ($e | tonumber)) | .signoff.id // empty' 2> /dev/null || true)
 if [ -z "$SIGNOFF" ]; then
-    warn "The editor has no sign-off on the close-out: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
+    warn "The editor has no sign-off on the close-out: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120 || true)"
     JOURNEY_FAILED=$((JOURNEY_FAILED + 1))
 else
     # Ready when every clip is named, on the server and on a disk; no backup round comes in a rehearsal,
@@ -495,7 +495,7 @@ else
     # meeting where the backup has not reached a desk
     journey leader POST "/api/closeout/signoffs/$SIGNOFF/sign-off" 200
     if [ "$(printf '%s' "$REPLY" | status)" = 409 ]; then
-        note "The editor is not ready to be signed: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
+        note "The editor is not ready to be signed: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120 || true)"
         journey admin POST "/api/closeout/signoffs/$SIGNOFF/exempt" 200 -H 'Content-Type: application/json' \
             -d '{"reason":"Rehearsal: no backup round has come."}'
     fi
@@ -503,7 +503,7 @@ fi
 # QA: an issue on a clip, taken in hand and resolved by the QA lead; the day's quality
 journey qa POST /api/issues/report 201 -H 'Content-Type: application/json' \
     -d "{\"media_id\":\"$FIRST_CLIP\",\"type\":\"blurry\",\"severity\":\"medium\",\"description\":\"Soft at the edges.\"}"
-ISSUE=$(printf '%s' "$REPLY" | body | jq -r '.issue_id // empty')
+ISSUE=$(printf '%s' "$REPLY" | body | jq -r '.issue_id // empty' 2> /dev/null || true)
 journey qalead POST "/api/issues/${ISSUE:-ISS-none}/acknowledge" 200
 journey qalead POST "/api/issues/${ISSUE:-ISS-none}/resolve" 200 -H 'Content-Type: application/json' -d '{"resolution_notes":"Looked at again: as the camera made it."}'
 journey qalead GET "/api/quality-control?event_id=$EID" 200
@@ -514,7 +514,7 @@ journey backuplead POST /api/backup/disks 201 -H 'Content-Type: application/json
 journey backup GET "/api/backup/coverage?event_id=$EID" 200
 # The administrator: the meeting closed
 journey admin POST /api/closeout/finish 200 -H 'Content-Type: application/json' -d "{\"event_id\":$EID}"
-CLOSED=$(printf '%s' "$REPLY" | body | jq -r '.event.closeout_state // empty')
+CLOSED=$(printf '%s' "$REPLY" | body | jq -r '.event.closeout_state // empty' 2> /dev/null || true)
 note "$CLOSED"
 if [ "$JOURNEY_FAILED" = 0 ]; then note "$JOURNEY_PASSED steps of every role's journey passed."; else warn "$JOURNEY_FAILED of $((JOURNEY_PASSED + JOURNEY_FAILED)) steps of the roles' journeys failed."; fi
 
