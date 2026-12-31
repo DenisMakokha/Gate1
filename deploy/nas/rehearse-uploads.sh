@@ -11,12 +11,16 @@
 # Needs curl, jq, openssl, ffmpeg and Docker. What the rehearsal leaves behind
 # has a name of its own, and nothing else is touched: an event
 # REHEARSAL-<time>, an editor rehearsal-<time>@gate1.local and a QA
-# rehearsal-qa-<time>@gate1.local, their clips and the files of those clips.
+# rehearsal-qa-<time>@gate1.local, a card REH-<number>, their clips and the
+# files of those clips.
 #
-# The clips are registered in the database from here, because the route the
-# agent will use for that comes with the tagging work of Phase 3. Everything
-# else is the agent's own sequence of calls over HTTPS
-# (docs/upgrade/03-api.md, sections 6 and 7).
+# The accounts and the event are made here, for the rehearsal has no
+# administrator. Everything after that is the agent's own sequence of calls
+# over HTTPS (docs/upgrade/03-api.md, sections 3 to 7): the card is seen and
+# named, its copy is begun with the files on it and the server makes a record
+# for each, every file is reported copied with its hash and then named, it
+# goes up in pieces, and the copy is said to be over. Until 31 December 2026
+# the clips were written into the database from here instead.
 
 set -euo pipefail
 
@@ -116,8 +120,8 @@ TOTAL_BYTES=$(printf '%s\n' "$MANIFEST" | awk -F'|' '{ sum += $3 } END { print s
 note "$(awk -v b="$TOTAL_BYTES" 'BEGIN { printf "%.1f", b / 1048576 }') MB in $((SECONDS - START)) seconds."
 
 # ---------------------------------------------------------------------------
-# The clips are registered as Phase 3 will leave them: copied, verified and named.
-# This runs in the app container, through tinker.
+# The rehearsal's accounts and its meeting. This runs in the app container,
+# through tinker.
 REGISTER='
 $editor = \App\Models\User::create([
     "name" => "Rehearsal",
@@ -146,45 +150,14 @@ $event = \App\Models\Event::create([
     "created_by" => $editor->id,
     "status" => "active",
 ]);
-foreach (json_decode(getenv("REHEARSAL_CLIPS"), true) as $clip) {
-    $id = "MED-" . \Illuminate\Support\Str::random(8);
-    $name = "REHEARSAL_PATIENT_30_REHEARSAL_NAIROBI__" . substr($id, 4) . ".mp4";
-    \App\Models\Media::create([
-        "media_id" => $id,
-        "clip_tag" => substr($id, 4),
-        "filename" => $name,
-        "original_filename" => $name,
-        "display_filename" => $name,
-        "file_path" => "D:/Gate1/" . $name,
-        "size_bytes" => (int) $clip["size"],
-        "event_id" => $event->id,
-        "editor_id" => $editor->id,
-        "status" => "indexed",
-        "ingest_state" => \App\Models\Media::INGEST_LOCAL_VERIFIED,
-        "tag_status" => \App\Models\Media::TAG_TAGGED,
-        "tagged_at" => now(),
-        "renamed_at" => now(),
-    ]);
-    echo $clip["i"], " ", $id, PHP_EOL;
-}
 '
 
-say "Registering the clips for the editor"
-CLIPS_JSON=$(printf '%s\n' "$MANIFEST" | jq -Rn '[inputs | split("|") | {i: (.[0] | tonumber), sha256: .[1], size: (.[2] | tonumber)}]')
-REGISTERED=$(compose exec -T \
+say "Making the rehearsal's editor, QA and meeting"
+compose exec -T \
     -e REHEARSAL_EDITOR_EMAIL="$EDITOR_EMAIL" -e REHEARSAL_EDITOR_PASSWORD="$EDITOR_PASSWORD" \
     -e REHEARSAL_QA_EMAIL="$QA_EMAIL" -e REHEARSAL_QA_PASSWORD="$QA_PASSWORD" \
-    -e REHEARSAL_EVENT="$EVENT" -e REHEARSAL_CLIPS="$CLIPS_JSON" \
-    app php artisan tinker --execute="$REGISTER" 2> /dev/null) || die "The clips could not be registered."
-[ "$(printf '%s\n' "$REGISTERED" | grep -c '^ *[0-9]* MED-')" = "$COUNT" ] || die "Not every clip was registered:
-$REGISTERED"
-
-# The plan of the rehearsal: number, hash, size, clip, file
-PLAN="$WORK/plan"
-while read -r i media_id; do
-    printf '%s|%s|%s|%s|%s\n' "$i" "$(printf '%s\n' "$MANIFEST" | awk -F'|' -v n="$i" '$1 == n { print $2 }')" \
-        "$(printf '%s\n' "$MANIFEST" | awk -F'|' -v n="$i" '$1 == n { print $3 }')" "$media_id" "$WORK/clip-$i.mp4"
-done < <(printf '%s\n' "$REGISTERED" | sed -n 's/^ *\([0-9]*\) \(MED-[A-Za-z0-9]*\)$/\1 \2/p') > "$PLAN"
+    -e REHEARSAL_EVENT="$EVENT" \
+    app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
 
 # ---------------------------------------------------------------------------
 REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' -d "{\"email\":\"$EDITOR_EMAIL\",\"password\":\"$EDITOR_PASSWORD\"}")
@@ -197,6 +170,51 @@ AGENT=$(printf '%s' "$REPLY" | body | jq -r '.agent_id // empty')
 [ -n "$AGENT" ] || die "The rehearsal's device could not join: $(printf '%s' "$REPLY" | head -c 300)"
 note "Editor $EDITOR_EMAIL, device $AGENT."
 
+# ---------------------------------------------------------------------------
+# The card is seen and named, and its copy is begun with the files on it: the
+# server makes a record for every file, as it does for the app.
+CARD_LABEL="REH-$((STAMP % 100000))"
+VOLUME="rehearsal-$STAMP"
+REPLY=$(ask POST /api/agent/cards/seen "$TOKEN" -H "X-Agent-Id: $AGENT" -H 'Content-Type: application/json' \
+    -d "{\"volume_id\":\"$VOLUME\",\"label\":\"$CARD_LABEL\",\"capacity_bytes\":$TOTAL_BYTES,\"free_bytes\":0,\"mount\":\"/Volumes/REHEARSAL\",\"filesystem\":\"exfat\"}")
+CARD=$(printf '%s' "$REPLY" | body | jq -r '.card.id // empty' 2> /dev/null || true)
+if [ -z "$CARD" ]; then
+    REPLY=$(ask POST /api/agent/cards "$TOKEN" -H "X-Agent-Id: $AGENT" -H 'Content-Type: application/json' \
+        -d "{\"label\":\"$CARD_LABEL\",\"camera_number\":null,\"volume_id\":\"$VOLUME\",\"capacity_bytes\":$TOTAL_BYTES}")
+    CARD=$(printf '%s' "$REPLY" | body | jq -r '.card.id // empty' 2> /dev/null || true)
+fi
+[ -n "$CARD" ] || die "The rehearsal's card could not be named: $(printf '%s' "$REPLY" | head -c 300)"
+
+# Every file by the path it has on the card, as the app lists the card
+FILES=$(printf '%s\n' "$MANIFEST" | jq -Rn \
+    '[inputs | split("|") | {path: ("/Volumes/REHEARSAL/PRIVATE/AVCHD/BMDV/clip-" + .[0] + ".mp4"), name: ("clip-" + .[0] + ".mp4"), size: (.[2] | tonumber), mtime: (now | floor)}]')
+REPLY=$(ask POST /api/agent/ingest-sessions "$TOKEN" -H "X-Agent-Id: $AGENT" -H 'Content-Type: application/json' \
+    -d "{\"sd_card_id\":$CARD,\"files\":$FILES}")
+SESSION=$(printf '%s' "$REPLY" | body | jq -r '.session.id // empty' 2> /dev/null || true)
+[ -n "$SESSION" ] || die "The copy of the card could not be begun: $(printf '%s' "$REPLY" | head -c 300)"
+
+# The plan of the rehearsal: number, hash, size, clip, file. The clip is the one the server
+# made for the file, found by its path on the card.
+PLAN="$WORK/plan"
+: > "$PLAN"
+while IFS='|' read -r i sha size; do
+    media_id=$(printf '%s' "$REPLY" | body | jq -r --arg p "/Volumes/REHEARSAL/PRIVATE/AVCHD/BMDV/clip-$i.mp4" '[.clips[] | select(.source_path == $p)][0].media_id // empty')
+    [ -n "$media_id" ] || die "The server made no clip for clip-$i.mp4: $(printf '%s' "$REPLY" | body | head -c 300)"
+    printf '%s|%s|%s|%s|%s\n' "$i" "$sha" "$size" "$media_id" "$WORK/clip-$i.mp4" >> "$PLAN"
+done < <(printf '%s\n' "$MANIFEST")
+
+# What the person at the desk names each clip with: the form's own first choices, as the
+# server tells it to the app, and what the form asks for
+REPLY=$(ask GET /api/agent/tag-form "$TOKEN" -H "X-Agent-Id: $AGENT")
+VALUES=$(printf '%s' "$REPLY" | body | jq -c '.tag_form
+    | {full_name: "Rehearsal Patient"}
+      + (if .required.age then {age: 30} else {} end)
+      + (if .required.condition then {condition: .conditions[0].value} else {} end)
+      + (if .required.region then {region: .regions[0].value} else {} end)
+      + (if .required.consent then {consent_status: "yes"} else {} end)' 2> /dev/null || true)
+[ -n "$VALUES" ] && [ "$VALUES" != "null" ] || die "The tag form could not be read: $(printf '%s' "$REPLY" | head -c 300)"
+note "Card $CARD_LABEL, its copy session $SESSION, $COUNT clips to bring in."
+
 REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' -d "{\"email\":\"$QA_EMAIL\",\"password\":\"$QA_PASSWORD\"}")
 QA_TOKEN=$(printf '%s' "$REPLY" | body | jq -r '.authorization.token // empty' 2> /dev/null || true)
 [ -n "$QA_TOKEN" ] || die "The rehearsal's QA could not sign in: $(printf '%s' "$REPLY" | head -c 300)"
@@ -208,6 +226,18 @@ upload_one() { # number|hash|size|clip|file
     local i sha size media_id path reply code token chunk offset length wait waits=0
     IFS='|' read -r i sha size media_id path <<<"$1"
     local began=$SECONDS
+
+    # The file is copied to this computer and read back, and the server is told with its hash
+    reply=$(ask POST "/api/agent/clips/$media_id/copied" "$TOKEN" -H "X-Agent-Id: $AGENT" \
+        -H 'Content-Type: application/json' -d "{\"sha256\":\"$sha\",\"size_bytes\":$size,\"local_path\":\"D:/Gate1/working/$media_id.mp4\"}")
+    code=$(printf '%s' "$reply" | status)
+    [ "$code" = 200 ] || { echo "FAIL $i $media_id copied: $code $(printf '%s' "$reply" | body | head -c 200 | tr '\n' ' ')"; return; }
+
+    # And the person at the desk names it
+    reply=$(ask POST "/api/agent/clips/$media_id/tag" "$TOKEN" -H "X-Agent-Id: $AGENT" \
+        -H 'Content-Type: application/json' -d "{\"revision\":1,\"values\":$VALUES}")
+    code=$(printf '%s' "$reply" | status)
+    [ "$code" = 200 ] || { echo "FAIL $i $media_id named: $code $(printf '%s' "$reply" | body | head -c 200 | tr '\n' ' ')"; return; }
 
     while :; do
         reply=$(ask POST "/api/agent/clips/$media_id/upload/init" "$TOKEN" -H "X-Agent-Id: $AGENT" \
@@ -275,7 +305,7 @@ upload_one() { # number|hash|size|clip|file
     fi
 }
 export -f upload_one call ask status body
-export TOKEN AGENT BASE CA
+export TOKEN AGENT BASE CA VALUES
 
 say "Bringing in $COUNT clips, $PARALLEL at a time"
 START=$SECONDS
@@ -285,6 +315,14 @@ BROUGHT=$(grep -c '^ok' "$WORK/brought-in" || true)
 UPLOAD_SECONDS=$((SECONDS - START))
 note "$BROUGHT of $COUNT stored in $UPLOAD_SECONDS seconds ($(awk -v b="$TOTAL_BYTES" -v s="$UPLOAD_SECONDS" 'BEGIN { printf "%.1f", (s > 0 ? b / 1048576 / s : 0) }') MB per second)."
 grep '^FAIL' "$WORK/brought-in" | head -20 | sed 's/^/    /' || true
+
+# ---------------------------------------------------------------------------
+# The copy of the card is said to be over, with what became of every file,
+# as the app says it when the last file is read back.
+REPLY=$(ask POST "/api/agent/ingest-sessions/$SESSION/finish" "$TOKEN" -H "X-Agent-Id: $AGENT" \
+    -H 'Content-Type: application/json' -d "{\"state\":\"$([ "$BROUGHT" = "$COUNT" ] && echo completed || echo partial)\",\"failed\":[]}")
+[ "$(printf '%s' "$REPLY" | status)" = 200 ] || die "The copy of the card could not be said to be over: $(printf '%s' "$REPLY" | head -c 300)"
+note "The copy of $CARD_LABEL is $(printf '%s' "$REPLY" | body | jq -r '.session.state // "?"'): $(printf '%s' "$REPLY" | body | jq -r '"\(.session.files_verified) verified, \(.session.files_failed) failed of \(.session.files_detected)"')."
 
 # ---------------------------------------------------------------------------
 # The previews are made by the stack's own workers, from the queue.

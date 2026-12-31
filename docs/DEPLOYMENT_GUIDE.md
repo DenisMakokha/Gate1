@@ -264,11 +264,16 @@ sudo ./backup.sh
 sudo ./rehearse-uploads.sh --count 20                 # one editor brings twenty clips in end to end
 ```
 
-`rehearse-uploads.sh` plays one editor's computer against the server: clips are
-made with ffmpeg, registered, uploaded over HTTPS as the agent does it, made
-into previews, and watched back. It ends with what was measured: how fast the
-clips came in, and how long the previews took. What it leaves behind has a
-name: an event `REHEARSAL-<time>` and two accounts, nothing else.
+`rehearse-uploads.sh` plays one editor's computer against the server, by the
+agent's own sequence of calls: clips are made with ffmpeg; a card is seen and
+named; its copy is begun with the files on it, and the server makes a record
+for each; every file is reported copied with its hash and then named; the
+clips go up over HTTPS in pieces; the copy is said to be over; the stack's
+workers make the previews; and a QA account watches them back. (Until 31
+December 2026 the clips were written into the database instead of being
+brought in.) It ends with what was measured: how fast the clips came in, and
+how long the previews took. What it leaves behind has a name: an event
+`REHEARSAL-<time>`, a card `REH-<number>` and two accounts, nothing else.
 
 The server certificate lives two years. `upgrade.sh` and `install.sh` make a
 new one when fewer than 90 days remain; a server that runs two years without
