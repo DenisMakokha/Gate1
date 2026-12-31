@@ -122,7 +122,10 @@ unmake_admin() {
 call() { # method path [curl's arguments]
     local method=$1 path=$2 out
     shift 2
-    out=$(curl --cacert "$CA" -sS -X "$method" "$BASE$path" -w '\n%{http_code}' "$@" 2>&1) || out="$out"$'\n''000'
+    # Every answer in JSON, as the agent asks: a refusal then says what is wrong with the ask, where a
+    # client that does not say so is answered with a redirect to the page (Laravel's way with a form
+    # that failed its checks), which says nothing
+    out=$(curl --cacert "$CA" -sS -X "$method" "$BASE$path" -H 'Accept: application/json' -w '\n%{http_code}' "$@" 2>&1) || out="$out"$'\n''000'
     printf '%s' "$out"
 }
 
@@ -309,6 +312,11 @@ done < <(printf '%s\n' "$MANIFEST")
 # What the person at the desk names each clip with: the form's own first choices, as the
 # server tells it to the app, and what the form asks for
 REPLY=$(ask GET /api/agent/tag-form "$TOKEN" -H "X-Agent-Id: $AGENT")
+# The answer must be the form itself, with what is asked for and the lists to choose from: an answer
+# of another kind (a refusal, a page) would still give the name below, and every clip would then be
+# named without the rest and refused, one by one (CI, run 52971709170: twenty redirects)
+[ "$(printf '%s' "$REPLY" | status)" = 200 ] && printf '%s' "$REPLY" | body | jq -e '.tag_form | (.required | type == "object") and (.conditions | type == "array") and (.regions | type == "array")' > /dev/null 2>&1 \
+    || die "The tag form could not be read: $(printf '%s' "$REPLY" | head -c 300)"
 VALUES=$(printf '%s' "$REPLY" | body | jq -c '.tag_form
     | {full_name: "Rehearsal Patient"}
       + (if .required.age then {age: 30} else {} end)
