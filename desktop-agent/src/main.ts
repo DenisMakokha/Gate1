@@ -46,6 +46,7 @@ import { readForm, extensionOf } from './core/tagging/template';
 import { fileResponse } from './core/tagging/serve';
 import { WORKSPACES, workspaceBounds, type Workspace } from './core/tagging/window';
 import { UploadQueue, policyOf } from './core/sync/uploadQueue';
+import { activityOf, sayLeaving } from './core/presence';
 import { Uploads } from './core/sync/resume';
 import { Backup, workerVerifier } from './core/backup';
 import { ReportLine } from './core/ingest/reports';
@@ -244,31 +245,13 @@ let uiStateAutoRevertTimer: NodeJS.Timeout | null = null;
 let lastNotifiedCriticalIssueId: string | null = null;
 
 function getCurrentActivity(): string {
-  switch (uiState) {
-    case 'SD_DETECTED':
-      return 'SD card detected - preparing session';
-    case 'SESSION_ACTIVE':
-      return 'Session active - reviewing clips';
-    case 'COPYING_IN_PROGRESS':
-      return 'Copying files';
-    case 'ATTENTION_REQUIRED':
-      return 'Attention required - action needed';
-    case 'ISSUE_RECORDED':
-      return 'Issue reported';
-    case 'SD_REMOVAL_CHECK':
-      return 'Verifying SD card removal';
-    case 'EARLY_REMOVAL_CONFIRMED':
-      return 'SD removed early - verification needed';
-    case 'BACKUP_IN_PROGRESS':
-      return 'Backup in progress';
-    case 'SESSION_CLOSED':
-      return 'Session completed';
-    case 'RETENTION_PENDING':
-      return 'Retention pending';
-    case 'IDLE':
-    default:
-      return 'Idle - monitoring';
-  }
+  // What is under way now, in the window's own terms (core/presence.ts); the mascot's states are moments of
+  // notice, not what the person is doing
+  return activityOf({
+    session: ingest?.view() ?? null,
+    uploading: sync?.view().counting.uploading ?? 0,
+    toName: tagging?.undecided() ?? 0,
+  });
 }
 
 let lastMascotNet: boolean | null = null;
@@ -838,8 +821,8 @@ async function tick(): Promise<void> {
       sync?.rebuild(listed.clips.map((clip) => ({ mediaId: clip.mediaId, status: clip.status, storageState: clip.storageState })), deviceConfig.meeting()?.code ?? null);
     }
 
-    // Whether the person is at work, for the dashboard's list of who is online: the call of the
-    // earlier agent, kept until that list is rebuilt (Phase 5)
+    // Whether the person is at work and at what, for the dashboard's lists of who is online (Groups,
+    // Shifts, the day's productivity), which the server judges from this word within five minutes
     try {
       await api.userHeartbeat({ activity: getCurrentActivity() });
     } catch {
@@ -1829,6 +1812,8 @@ function registerIpc() {
 
   ipcMain.handle('auth:logout', async () => {
     audit.info('auth.logout');
+    // First, while the sign-in still stands: the person has left, so that no list shows them on
+    if (api.hasToken()) await sayLeaving(() => api.userOffline());
     await clearToken();
     api.setToken(null);
     updateMascotConnectivity();
@@ -1872,10 +1857,19 @@ app.on('window-all-closed', () => {
   // Quitting is only via tray menu.
 });
 
-app.on('before-quit', () => {
+// Said once, at the quit: that the person has left, so that the lists of who is online drop them at once
+// instead of five minutes later. The quit waits for the word to leave, briefly, and never longer
+let leavingSaid = false;
+
+app.on('before-quit', (event) => {
   isQuitting = true;
   // Nothing more goes up, and a wait for the server's word ends now, so that quitting does not hang on it
   sync?.stop();
+  if (!leavingSaid && api.hasToken()) {
+    event.preventDefault();
+    leavingSaid = true;
+    void sayLeaving(() => api.userOffline()).then(() => app.quit());
+  }
 });
 
 app.on('activate', () => {

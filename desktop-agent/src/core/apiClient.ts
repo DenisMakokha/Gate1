@@ -323,4 +323,15 @@ export class ApiClient {
     const res = await this.client.post('/users/heartbeat', payload);
     return res.data;
   }
+
+  /** Says that the person has left, so that the lists of who is online drop them at once (POST /users/offline) */
+  async userOffline(): Promise<any> {
+    const res = await this.client.post('/users/offline');
+    return res.data;
+  }
+
+  /** Whether a sign-in is held */
+  hasToken(): boolean {
+    return Boolean(this.client.defaults.headers.common.Authorization);
+  }
 }
