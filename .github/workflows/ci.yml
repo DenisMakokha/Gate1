@@ -532,9 +532,10 @@ jobs:
             [ "$(sha256sum < "$RUNNER_TEMP/served.bin" | cut -d' ' -f1)" = "$hash" ] || { echo "$file came back changed"; exit 1; }
             [ "$(stat -c %s "$RUNNER_TEMP/served.bin")" = "$size" ] || { echo "$file came back with another size"; exit 1; }
           done < "$RUNNER_TEMP/served.list"
-          # The page with its steps, and the same list through it
+          # The page with its steps, and the same list through it (the page's script is a file of its own since 38e4ce0)
           expect '' 200
-          curl --cacert "$CA" -fsS https://localhost/installers/ | grep -q 'installers/manifest.json'
+          curl --cacert "$CA" -fsS https://localhost/installers/ | grep -q 'src="/gate1.js"'
+          curl --cacert "$CA" -fsS https://localhost/gate1.js | grep -q 'installers/manifest.json'
           # The folder and every file in it, the server's owner and readable by all, as the rest of the welcome page:
           # the folder, the page, the list and six installers
           sudo find "$WWW/installers" -maxdepth 1 -printf '%m %u %f\n' | tee "$RUNNER_TEMP/modes"
