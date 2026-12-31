@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { api, server } from '../../services/api';
 import { AuthProvider } from '../../context/AuthContext';
+import { t } from '../../messages';
 import ForgotPassword from '../ForgotPassword';
 import Register from '../Register';
 import ResetPassword from '../ResetPassword';
@@ -226,6 +227,30 @@ describe('Forgot password', () => {
     expect(screen.getByRole('form')).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toHaveValue('Mary@Example.com');
     expect(sent).toBe(1);
+  });
+
+  it('when the server has no mail set, says so plainly instead of "look for a message", and asks again', async () => {
+    let asks = 0;
+    const asked = outsideServer((call) => (call.url === '/auth/forgot-password' ? { data: { message: 'If an account exists for that email, password reset instructions have been sent to it.', mail_set: false } } : undefined));
+    open('/forgot-password', <ForgotPassword />);
+
+    fill('Email', 'Mary@Example.com');
+    submit('Send the link');
+
+    const done = await screen.findByRole('alert');
+
+    expect(done).toHaveTextContent(t('forgot.doneNoMailTitle'));
+    expect(done).toHaveTextContent('So no link can be sent for Mary@Example.com.');
+    expect(done).not.toHaveTextContent('on its way');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(asked[0]).toMatchObject({ method: 'post', url: '/auth/forgot-password' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send the link again' }));
+
+    expect(screen.getByRole('form')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    asks += 1;
+    expect(asks).toBe(1);
   });
 
   it('says a refusal about the address under it, and a server that cannot be reached in the kit’s words', async () => {

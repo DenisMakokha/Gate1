@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Group;
 use App\Models\User;
 use App\Services\EmailService;
+use App\Models\SystemSetting;
 use Tests\ApiTestCase;
 
 /**
@@ -124,6 +125,54 @@ class ApprovalsTest extends ApiTestCase
         $this->assertFalse($person->hasRole('editor'));
         $this->assertSame(1, AuditLog::where('action', 'user.reject_registration')->count());
         $this->assertSame([['refused', 'mary@example.com', 'Ask the coordinator for an invitation instead.']], $this->mailed(), 'the person is mailed, with the reason');
+    }
+
+    public function test_the_answers_say_whether_the_server_has_mail_and_whether_the_person_was_mailed(): void
+    {
+        $east = $this->group('East');
+        $this->actingAsRole('admin');
+
+        // Until 31 December 2026 the answers said nothing of it, and the page said "they are mailed" of a letter that never left
+        $this->getJson('/api/registrations/pending')->assertOk()->assertJsonPath('mail_set', false);
+        $this->postJson('/api/registrations/'.$this->waiting(['email' => 'peter@example.com'])->id.'/approve', ['group_id' => $east->id])->assertOk()->assertJsonPath('mailed', true);
+        $this->postJson('/api/registrations/'.$this->waiting(['email' => 'mary@example.com'])->id.'/reject', ['reason' => 'Not this time.'])->assertOk()->assertJsonPath('mailed', true);
+    }
+
+    public function test_a_letter_that_did_not_leave_is_said_so_and_the_decision_stands(): void
+    {
+        // A route's controller is built on its first request of a test and holds the service it was given then
+        $this->app->instance(EmailService::class, new class extends EmailService
+        {
+            public function sendRegistrationApproved(string $email, string $name, ?string $groupName = null): bool
+            {
+                return false;
+            }
+
+            public function sendRegistrationRejected(string $email, string $name, ?string $reason = null): bool
+            {
+                return false;
+            }
+        });
+
+        $east = $this->group('East');
+        $this->actingAsRole('admin');
+        $peter = $this->waiting(['email' => 'peter@example.com']);
+        $mary = $this->waiting(['email' => 'mary@example.com']);
+
+        $this->postJson("/api/registrations/{$peter->id}/approve", ['group_id' => $east->id])->assertOk()->assertJsonPath('mailed', false);
+        $this->postJson("/api/registrations/{$mary->id}/reject", ['reason' => 'Not this time.'])->assertOk()->assertJsonPath('mailed', false);
+
+        $this->assertSame('approved', $peter->fresh()->approval_status);
+        $this->assertSame('rejected', $mary->fresh()->approval_status);
+    }
+
+    public function test_with_a_mail_server_named_the_list_says_a_decision_can_be_told(): void
+    {
+        SystemSetting::set('smtp_host', 'smtp.example.com');
+        $this->app->instance(EmailService::class, new EmailService);
+        $this->actingAsRole('admin');
+
+        $this->getJson('/api/registrations/pending')->assertOk()->assertJsonPath('mail_set', true);
     }
 
     public function test_an_invitation_cannot_be_sent_by_mail_and_nothing_is_written(): void

@@ -84,6 +84,8 @@ export default {
     busy: 'Sending…',
     doneTitle: 'If an account exists for {email}, its email is on its way.',
     doneText: 'Look for a message from Gate 1. The link in it works once, for an hour. Nothing came? Check the spam folder, then ask your administrator whether email is set up on the server.',
+    doneNoMailTitle: 'The server has no email set up yet.',
+    doneNoMailText: 'So no link can be sent for {email}. Ask your administrator to set up the server’s mail, then ask for the link again.',
     again: 'Send the link again',
     backToSignIn: 'Back to sign in',
   },

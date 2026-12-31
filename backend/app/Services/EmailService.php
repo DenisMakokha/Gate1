@@ -80,10 +80,18 @@ class EmailService
         }
     }
 
+    /** Whether a letter can leave this server at all: a mail server is named in the settings (Settings, Mail) */
+    public function configured(): bool
+    {
+        return ! empty($this->config['smtp_host']);
+    }
+
     public function send(string $to, string $subject, string $htmlBody, string $textBody = ''): bool
     {
-        if (empty($this->config['smtp_host'])) {
-            Log::warning('SMTP not configured, email not sent to: '.$to);
+        if (! $this->configured()) {
+            // Said at the level every install keeps (LOG_LEVEL=error in .env.example): until 31 December 2026 this
+            // was a warning, and a server without mail dropped every letter with nothing in its log
+            Log::error("A letter was not sent: the server has no mail server set (Settings, Mail). To {$to}: {$subject}");
 
             return false;
         }

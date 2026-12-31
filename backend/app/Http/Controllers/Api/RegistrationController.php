@@ -270,7 +270,8 @@ class RegistrationController extends Controller
 
         $users = $query->orderBy('created_at', 'desc')->paginate(20);
 
-        return response()->json($users);
+        // Whether a decision can reach the person by mail: the page says "they are mailed" only while it can
+        return response()->json(['mail_set' => $this->emailService->configured()] + $users->toArray());
     }
 
     /** The account waiting for approval, among those the list shows; 404 when there is none such */
@@ -333,12 +334,13 @@ class RegistrationController extends Controller
             'group_id' => $request->group_id,
         ]);
 
-        // Send approval email
-        $this->emailService->sendRegistrationApproved($user->email, $user->name, $group?->name);
+        // The letter; the answer says whether it left, so that the page never says "mailed" of a letter that did not
+        $mailed = $this->emailService->sendRegistrationApproved($user->email, $user->name, $group?->name);
 
         return response()->json([
             'message' => 'User approved successfully',
             'user' => $user->fresh()->load('roles', 'groups'),
+            'mailed' => $mailed,
         ]);
     }
 
@@ -374,10 +376,9 @@ class RegistrationController extends Controller
             'reason' => $request->reason,
         ]);
 
-        // Send rejection email
-        $this->emailService->sendRegistrationRejected($user->email, $user->name, $request->reason);
+        $mailed = $this->emailService->sendRegistrationRejected($user->email, $user->name, $request->reason);
 
-        return response()->json(['message' => 'Registration rejected']);
+        return response()->json(['message' => 'Registration rejected', 'mailed' => $mailed]);
     }
 
     public function suspendUser(Request $request, int $id): JsonResponse

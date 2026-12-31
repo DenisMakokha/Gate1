@@ -14,7 +14,7 @@ class PasswordResetTest extends ApiTestCase
         User::factory()->create(['email' => 'jane@example.com']);
         $sentUrl = null;
 
-        $this->mock(EmailService::class)
+        $this->partialMock(EmailService::class)
             ->shouldReceive('sendPasswordReset')
             ->once()
             ->andReturnUsing(function (string $email, string $name, string $url) use (&$sentUrl) {
@@ -36,7 +36,7 @@ class PasswordResetTest extends ApiTestCase
     {
         User::factory()->create(['email' => 'jane@example.com']);
 
-        $this->mock(EmailService::class)->shouldReceive('sendPasswordReset')->once()->andReturnTrue();
+        $this->partialMock(EmailService::class)->shouldReceive('sendPasswordReset')->once()->andReturnTrue();
 
         $known = $this->postJson('/api/auth/forgot-password', ['email' => 'jane@example.com']);
 
@@ -45,6 +45,8 @@ class PasswordResetTest extends ApiTestCase
 
         $known->assertOk()->assertExactJson([
             'message' => 'If an account exists for that email, password reset instructions have been sent to it.',
+            // A fact about the server alone, the same for a known address and an unknown one
+            'mail_set' => false,
         ]);
         $this->assertSame($known->json(), $unknown->json());
     }
@@ -53,7 +55,7 @@ class PasswordResetTest extends ApiTestCase
     {
         User::factory()->create(['email' => 'jane@example.com']);
 
-        $this->mock(EmailService::class)
+        $this->partialMock(EmailService::class)
             ->shouldReceive('sendPasswordReset')
             ->once()
             ->with('jane@example.com', \Mockery::any(), \Mockery::any())
@@ -70,7 +72,7 @@ class PasswordResetTest extends ApiTestCase
         ]);
         $sentUrl = null;
 
-        $this->mock(EmailService::class)
+        $this->partialMock(EmailService::class)
             ->shouldReceive('sendPasswordReset')
             ->once()
             ->andReturnUsing(function (string $email, string $name, string $url) use (&$sentUrl) {

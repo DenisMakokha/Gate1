@@ -50,11 +50,12 @@ export function ApproveDialog({ person, groups, groupsFailed, activeEventId, onC
     setSending(true);
 
     try {
-      await registrationService.approve(person.id, { group_id: Number(group), notes: note.trim() || null });
+      const answer = await registrationService.approve(person.id, { group_id: Number(group), notes: note.trim() || null });
 
       const joined = (groups ?? []).find((one) => String(one.id) === group);
 
-      onDone(person.name, joined?.name ?? '');
+      // What the server said of the letter: the page says "mailed" only of a letter that left
+      onDone(person.name, joined?.name ?? '', answer?.mailed !== false);
     } catch (caught) {
       setError(caught);
     } finally {
@@ -112,8 +113,8 @@ export function RefuseDialog({ person, onClose, onDone }) {
     setError(null);
 
     try {
-      await registrationService.reject(person.id, { reason: reason.trim() || null });
-      onDone(person.name);
+      const answer = await registrationService.reject(person.id, { reason: reason.trim() || null });
+      onDone(person.name, answer?.mailed !== false);
     } catch (caught) {
       setError(caught);
     } finally {

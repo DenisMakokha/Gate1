@@ -188,7 +188,7 @@ class EmailLettersTest extends ApiTestCase
         // Until 31 December 2026 this answered 500
         $this->postJson('/api/auth/forgot-password', ['email' => 'jane@example.com'])
             ->assertOk()
-            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.']);
+            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.', 'mail_set' => false]);
 
         [$letter] = $this->mail->letters;
 
@@ -252,10 +252,11 @@ class EmailLettersTest extends ApiTestCase
 
         $this->postJson('/api/auth/forgot-password', ['email' => 'jane@example.com'])
             ->assertOk()
-            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.']);
+            ->assertExactJson(['message' => 'If an account exists for that email, password reset instructions have been sent to it.', 'mail_set' => false]);
 
-        // The arguments go with the ask: a spy counts the calls made before it against the first expectation it is given
-        Log::shouldHaveReceived('warning', ['SMTP not configured, email not sent to: jane@example.com'])->once();
-        Log::shouldHaveReceived('warning', ['Password reset email could not be sent: email is not configured on this server.'])->once();
+        // The arguments go with the ask: a spy counts the calls made before it against the first expectation it is given.
+        // Said at the level every install keeps (LOG_LEVEL=error): until 31 December 2026 it was a warning, which no real server wrote
+        Log::shouldHaveReceived('error', ['A letter was not sent: the server has no mail server set (Settings, Mail). To jane@example.com: Reset Your Password - Gate 1 System'])->once();
+        Log::shouldNotHaveReceived('warning');
     }
 }

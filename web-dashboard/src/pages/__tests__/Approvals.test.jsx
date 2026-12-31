@@ -36,7 +36,8 @@ const WAITING = () => [
 ];
 
 /** The server for the page: the people waiting, the groups, and each decision, each overridable. */
-function approvalsServer({ who = ADMIN, waiting = WAITING(), groups = GROUPS, onRequest } = {}) {
+/** `mailSet` false: the server has no mail set; `mailed` false: a decision's letter did not leave */
+function approvalsServer({ who = ADMIN, waiting = WAITING(), groups = GROUPS, mailSet, mailed, onRequest } = {}) {
   const asked = [];
   let rows = waiting;
 
@@ -64,7 +65,7 @@ function approvalsServer({ who = ADMIN, waiting = WAITING(), groups = GROUPS, on
       const pageNumber = Number(call.params.page ?? 1);
       const found = rows.slice((pageNumber - 1) * perPage, pageNumber * perPage);
 
-      return answer(config, 200, { data: found, current_page: pageNumber, last_page: Math.max(1, Math.ceil(rows.length / perPage)), total: rows.length, per_page: perPage });
+      return answer(config, 200, { data: found, current_page: pageNumber, last_page: Math.max(1, Math.ceil(rows.length / perPage)), total: rows.length, per_page: perPage, ...(mailSet === undefined ? {} : { mail_set: mailSet }) });
     }
     if (call.url === '/groups') {
       // A group leader's list holds the groups they lead (the server's rule)
@@ -75,12 +76,12 @@ function approvalsServer({ who = ADMIN, waiting = WAITING(), groups = GROUPS, on
     if (/^\/registrations\/\d+\/approve$/.test(call.url)) {
       rows = rows.filter((one) => String(one.id) !== call.url.split('/')[2]);
 
-      return answer(config, 200, { message: 'User approved successfully', user: {} });
+      return answer(config, 200, { message: 'User approved successfully', user: {}, ...(mailed === undefined ? {} : { mailed }) });
     }
     if (/^\/registrations\/\d+\/reject$/.test(call.url)) {
       rows = rows.filter((one) => String(one.id) !== call.url.split('/')[2]);
 
-      return answer(config, 200, { message: 'Registration rejected' });
+      return answer(config, 200, { message: 'Registration rejected', ...(mailed === undefined ? {} : { mailed }) });
     }
 
     throw new Error(`No answer for ${call.method} ${call.url}`);
@@ -104,6 +105,68 @@ describe('the helpers of Approvals', () => {
     expect(groupName(GROUPS[0], 7)).toBe('G-01 · East');
     expect(groupName(GROUPS[1], 7)).toBe('G-08 · Lakeside · Kisumu 2026');
     expect(groupName({ id: 9, name: 'North', event_id: 8, event: { id: 8, name: 'Nairobi 2027' } }, undefined)).toBe('North · Nairobi 2027');
+  });
+});
+
+describe('Approvals, when the server has no mail set', () => {
+  it('the page says so before any decision, and after one it says the person was not mailed; an administrator is led to Settings', async () => {
+    const { asked } = approvalsServer({ mailSet: false, mailed: false });
+    renderAt();
+
+    const table = await screen.findByRole('table', { name: say('title') });
+    const notice = screen.getByRole('alert');
+
+    expect(notice).toHaveTextContent(say('mailNotSet'));
+    expect(within(notice).getByRole('button', { name: say('toSettings') })).toBeInTheDocument();
+    expect(screen.getByText(say('lead.staff'))).toBeInTheDocument();
+
+    fireEvent.click(within(rowOf(table, 'Peter Ouma')).getByRole('button', { name: say('actions.approve') }));
+    const dialog = await screen.findByRole('dialog', { name: say('approve.title', { name: 'Peter Ouma' }) });
+
+    fireEvent.change(within(dialog).getByLabelText(/^Group/), { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: say('approve.confirm') }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(say('approve.doneNotMailed', { name: 'Peter Ouma', group: 'East' }))).toBeInTheDocument();
+    expect(screen.queryByText(/They are mailed/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(rowOf(table, 'Mary Wanjiku')).getByRole('button', { name: say('actions.refuse') }));
+    const refusing = await screen.findByRole('dialog', { name: say('refuse.title', { name: 'Mary Wanjiku' }) });
+
+    fireEvent.click(within(refusing).getByRole('button', { name: say('refuse.confirm') }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(say('refuse.doneNotMailed', { name: 'Mary Wanjiku' }))).toBeInTheDocument();
+    noRawWords();
+  });
+
+  it('a leader is told to ask an administrator, with no way to Settings', async () => {
+    approvalsServer({ who: LEADER, mailSet: false });
+    renderAt();
+
+    await screen.findByRole('table', { name: say('title') });
+
+    const notice = screen.getByRole('alert');
+
+    expect(notice).toHaveTextContent(say('mailNotSetAsk'));
+    expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('a letter that did not leave is not said to have left, even where mail is set', async () => {
+    approvalsServer({ mailSet: true, mailed: false });
+    renderAt();
+
+    const table = await screen.findByRole('table', { name: say('title') });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.click(within(rowOf(table, 'Mary Wanjiku')).getByRole('button', { name: say('actions.refuse') }));
+    const refusing = await screen.findByRole('dialog', { name: say('refuse.title', { name: 'Mary Wanjiku' }) });
+
+    fireEvent.click(within(refusing).getByRole('button', { name: say('refuse.confirm') }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(say('refuse.doneNotMailed', { name: 'Mary Wanjiku' }))).toBeInTheDocument();
   });
 });
 

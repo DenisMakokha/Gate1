@@ -641,7 +641,12 @@ A screen is not finished until all of these exist for it.
   route that could not succeed (the account would have no password, which the
   table refuses) and that the server no longer has (31 December 2026);
   invitations are the links made in Users, and the page sends nobody anywhere
-  but there. Two defects of the server were found with the
+  but there. While the server has no mail set the page says so before any
+  decision, with the way to Settings for an administrator and *ask an
+  administrator* for the others, and after a decision it says the person was not
+  mailed: until 31 December 2026 it said *they are mailed* whatever the server had
+  done, and a server without mail dropped the letter with nothing in its log. Two
+  defects of the server were found with the
   page and closed with tests, the first these routes have had: a group leader
   could refuse, by the id, a person of another group whom the list hid from
   them; and the list answered every column of an account. Help gains an answer
@@ -955,7 +960,15 @@ mail, which the page that *Approvals* replaces offered, is gone from the server.
 wear the design's own look, read from the tokens file as the dashboard and the agent window
 read it (section 4): the kit's mark and the server's name, ink, the one action in primary,
 the note in primary soft, a card as the kit draws one; in tables, which a mail program that
-draws nothing else still shows. Seen in a browser at 1280 and at 390.
+draws nothing else still shows. Seen in a browser at 1280 and at 390. Found
+next (31 December 2026), reading the install's defaults: every install keeps
+`LOG_LEVEL=error`, and the line for a server with no mail set was a warning, so
+such a server dropped every letter with nothing in its log while *Approvals*
+said *they are mailed* and the forgotten-password page said *look for a message*.
+The line is an error now, and the answers say whether mail is set and whether the
+letter left; *Approvals* says so before a decision and after it, and the
+forgotten-password page says that the server has no mail and to ask an
+administrator.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

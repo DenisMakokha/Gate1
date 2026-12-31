@@ -10,6 +10,10 @@ export default {
 
   refresh: 'Read again',
   loadFailed: 'The people waiting could not be read.',
+  // Said when the server has no mail set (its answer says so): a decision stands, but nobody is told by mail
+  mailNotSet: 'The server has no mail set, so nobody is told of a decision by mail. Set it in Settings, under Mail.',
+  mailNotSetAsk: 'The server has no mail set, so nobody is told of a decision by mail. Ask an administrator to set it.',
+  toSettings: 'Go to Settings',
   groupsFailed: 'The groups could not be read, so no group can be chosen.',
   countOne: '1 person waiting',
   countMany: '{n} people waiting',
@@ -39,6 +43,7 @@ export default {
     confirm: 'Approve',
     busy: 'Approving…',
     done: '{name} is approved into {group}. They are mailed.',
+    doneNotMailed: '{name} is approved into {group}. They were not mailed.',
     refused: 'They could not be approved.',
     needGroup: 'Choose the group they join.',
     noGroups: 'There is no group to put them in yet. Make the group in Groups first.',
@@ -52,6 +57,7 @@ export default {
     confirm: 'Refuse',
     busy: 'Refusing…',
     done: '{name} is refused. They are mailed.',
+    doneNotMailed: '{name} is refused. They were not mailed.',
     refused: 'They could not be refused.',
   },
 

@@ -103,6 +103,8 @@ export default function Approvals() {
   const rows = answer?.data ?? [];
   const total = answer?.total ?? 0;
   const pages = answer?.last_page ?? 1;
+  // Only an administrator sets the server's mail; the others are told to ask for it
+  const mailWords = roles.includes('admin') ? 'mailNotSet' : 'mailNotSetAsk';
 
   // The groups a person may join, the meeting in progress first; each with the name it goes by in a list
   const groupOptions = useMemo(() => [...(groups ?? [])]
@@ -148,6 +150,13 @@ export default function Approvals() {
 
       {failed && <InlineNotice tone="danger">{say('loadFailed')}</InlineNotice>}
 
+      {/* Until 31 December 2026 the page said "they are mailed" whatever the server had done; the server now says whether mail is set */}
+      {answer && answer.mail_set === false && (
+        <InlineNotice role="alert" tone="warning" action={roles.includes('admin') ? <Button size="sm" variant="quiet" onClick={() => navigate('/settings')}>{say('toSettings')}</Button> : null}>
+          {say(mailWords)}
+        </InlineNotice>
+      )}
+
       {loading && answer === null && <Loading><Skeleton kind="card" /></Loading>}
 
       {answer && rows.length === 0 && (
@@ -173,8 +182,8 @@ export default function Approvals() {
         </>
       )}
 
-      <ApproveDialog person={approving} groups={groupOptions} groupsFailed={groupsFailed} activeEventId={activeEvent?.id} onClose={() => setApproving(null)} onDone={(name, group) => { setApproving(null); changed(say('approve.done', { name, group })); }} />
-      <RefuseDialog person={refusing} onClose={() => setRefusing(null)} onDone={(name) => { setRefusing(null); changed(say('refuse.done', { name })); }} />
+      <ApproveDialog person={approving} groups={groupOptions} groupsFailed={groupsFailed} activeEventId={activeEvent?.id} onClose={() => setApproving(null)} onDone={(name, group, mailed) => { setApproving(null); changed(say(mailed ? 'approve.done' : 'approve.doneNotMailed', { name, group })); }} />
+      <RefuseDialog person={refusing} onClose={() => setRefusing(null)} onDone={(name, mailed) => { setRefusing(null); changed(say(mailed ? 'refuse.done' : 'refuse.doneNotMailed', { name })); }} />
     </div>
   );
 }

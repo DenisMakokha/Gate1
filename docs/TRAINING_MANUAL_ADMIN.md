@@ -158,7 +158,10 @@ The page has two parts, chosen by a tab.
 password, from address, from name). A password that is kept is never shown; type
 a new one to change it, leave the field empty to keep it. **Send the test mail**
 to your own address before every meeting: the server connects with what was
-saved and writes to the address you give.
+saved and writes to the address you give. Until a mail server is set, no letter
+leaves: **Approvals** then says so at its top, and a person who asks for a new
+password is told the server has no mail. Set the mail, then tell the person by
+word of mouth or ask for the link again.
 
 Every change is in **Audit**.
 
@@ -270,7 +273,9 @@ group leader decides (a leader for the people of their own groups, into their
 own groups). **Approve…** names the group they join as an editor, any group,
 with a note kept on their account if you write one; **Refuse…** refuses them
 with a reason. The server mails them either way, and the decision is in the
-record. A refused address stays taken, so the person cannot ask again with it
+record. While the server has no mail set, the page says so at its top (with the
+way to Settings): the decision stands, but nobody is told by mail, so tell the
+person another way, and set the mail (3.4). A refused address stays taken, so the person cannot ask again with it
 (D-27). To bring someone in without waiting, make an invitation in **Users**.
 
 ### 4.5 Who is on when, in Shifts

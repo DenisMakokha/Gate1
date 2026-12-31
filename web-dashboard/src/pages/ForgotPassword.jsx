@@ -18,6 +18,8 @@ export default function ForgotPassword() {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(null);
   const [sent, setSent] = useState(null);
+  // The server has no mail set: said plainly instead of "look for a message" that cannot come
+  const [noMail, setNoMail] = useState(false);
   const emailField = useRef(null);
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -40,7 +42,9 @@ export default function ForgotPassword() {
     setBusy(true);
 
     try {
-      await authService.forgotPassword(email.trim());
+      const answer = await authService.forgotPassword(email.trim());
+
+      setNoMail(answer?.mail_set === false);
       setSent(email.trim());
     } catch (error) {
       setRefused(refusalOf(error));
@@ -51,6 +55,7 @@ export default function ForgotPassword() {
 
   const again = () => {
     setSent(null);
+    setNoMail(false);
     setRefused(null);
   };
 
@@ -58,7 +63,7 @@ export default function ForgotPassword() {
     <OutsidePage title={t('forgot.title')}>
       {sent ? (
         <>
-          <Banner className="mt-4" tone="success" title={t('forgot.doneTitle', { email: sent })}>{t('forgot.doneText')}</Banner>
+          <Banner className="mt-4" tone={noMail ? 'warning' : 'success'} title={t(noMail ? 'forgot.doneNoMailTitle' : 'forgot.doneTitle', { email: sent })}>{t(noMail ? 'forgot.doneNoMailText' : 'forgot.doneText', { email: sent })}</Banner>
           <Button variant="secondary" className="mt-6 w-full" onClick={again}>{t('forgot.again')}</Button>
         </>
       ) : (

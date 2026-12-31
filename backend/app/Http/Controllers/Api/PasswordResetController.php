@@ -10,7 +10,6 @@ use App\Support\Frontend;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class PasswordResetController extends Controller
@@ -42,15 +41,16 @@ class PasswordResetController extends Controller
                 Frontend::url() . '/reset-password?token=' . $token,
             );
 
-            if (! $sent) {
-                Log::warning('Password reset email could not be sent: email is not configured on this server.');
-            }
+            // A letter that did not leave is said by the service, with its cause; the answer is the same below
 
             AuditLog::log('auth.password_reset_requested', null, 'User', $user->id);
         }
 
+        // The same whether or not the account exists, so that this cannot be used to discover addresses; whether the
+        // server has mail is a fact about the server alone, which the page needs to tell a person why nothing came
         return response()->json([
             'message' => 'If an account exists for that email, password reset instructions have been sent to it.',
+            'mail_set' => $this->emailService->configured(),
         ]);
     }
 
