@@ -91,10 +91,11 @@ Leave `GATE1_ADMIN_PASSWORD` out unless the machine is thrown away afterwards:
 what is typed on a command line stays in the shell's history. Without it the
 installer makes one up and prints it **once**.
 
-In order, `install.sh` writes `.env` with a secret for each of `APP_KEY`,
+In order, `install.sh` loads the bundle's images into Docker when the server
+has none of them; writes `.env` with a secret for each of `APP_KEY`,
 `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD` (an existing `.env` is
-kept); checks the server; makes the folders and gives each to the service that
-writes in it; makes **Gate 1 CA**, the certificate authority (10 years), and the
+kept); checks the server, and that the volume of every folder is on it; makes
+the folders and gives each to the service that writes in it; makes **Gate 1 CA**, the certificate authority (10 years), and the
 server certificate it signs (2 years); prints two fingerprints; starts the
 stack, waits until it is healthy, runs the migrations and the role seeder, and
 caches the configuration and the routes; and creates the first administrator.
@@ -108,7 +109,10 @@ Authority's public key:   sha256/SpoBwa3Ne89Z…  (what the app for computers as
 ```
 
 *Proven:* CI's `install` job does all of this on every push, on a generic Linux
-machine, and signs in as the first administrator over HTTPS.
+machine from which the images are taken away first, so the bundle's are
+loaded as on a new server (until 31 December 2026 the installer only looked
+for the image, and CI's machine still had the ones it had built: the real NAS
+showed it), and signs in as the first administrator over HTTPS.
 *Not proven:* the real NAS — its Docker, its volumes, its permissions. That is
 the cutover rehearsal, work package 1.7.
 

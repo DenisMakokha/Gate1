@@ -86,24 +86,26 @@ Without it the installer makes one up and prints it once.
 
 In order, `install.sh`:
 
-1. Writes `.env` from the template, with a secret for each of `APP_KEY`,
+1. Loads the bundle's images (`images.tar`) into Docker when the server has
+   none of them, and stops if any is still missing.
+2. Writes `.env` from the template, with a secret for each of `APP_KEY`,
    `JWT_SECRET`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD`. An existing `.env`
    is kept. On a Synology a fresh `.env` is given `GATE1_HTTP_PORT=8080` and
    `GATE1_HTTPS_PORT=8443`; one that names 80 or 443 there is refused, for
    DSM keeps them.
-2. Checks the server: Docker, the processors, the memory, how fast it hashes.
+3. Checks the server: the processors, the memory, how fast it hashes.
    Fewer than 480 MB per second of hashing is a warning, not a stop.
-3. Checks that the volume of every folder in `.env` is on the server (a path
+4. Checks that the volume of every folder in `.env` is on the server (a path
    under `/volumeNVMe` on a NAS without one would be made on the system disk),
    then makes the folders and gives each to the service that writes in it.
-4. Makes **Gate 1 CA**, the certificate authority (10 years), and the server
+5. Makes **Gate 1 CA**, the certificate authority (10 years), and the server
    certificate it signs (2 years) for the site's name, `gate1.local`,
    `localhost`, the server's address and `127.0.0.1`.
-5. Prints two fingerprints and puts the welcome page, the authority's
+6. Prints two fingerprints and puts the welcome page, the authority's
    certificate and the fingerprint where the server hands them out.
-6. Starts the stack, waits until it is healthy, runs the migrations and the
+7. Starts the stack, waits until it is healthy, runs the migrations and the
    role seeder, and caches the configuration and the routes.
-7. Creates the first administrator. Without `GATE1_ADMIN_PASSWORD` it makes up
+8. Creates the first administrator. Without `GATE1_ADMIN_PASSWORD` it makes up
    a password and prints it **once**.
 
 Write the two fingerprints down before the window closes:

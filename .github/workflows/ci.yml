@@ -397,7 +397,11 @@ jobs:
           sudo mkdir -p "$STACK"
           sudo cp -a "$RUNNER_TEMP/release/." "$STACK/"
           sudo chmod +x "$STACK"/*.sh
-          cd "$STACK"
+          # A new server has none of the images: they are taken away here, so that the installer brings the
+          # bundle's into Docker, as it must on the NAS (until 31 December 2026 it only looked for them, and
+          # this machine still held the images it had built, so nothing showed it)
+          sudo docker rmi "gate1-app:$VERSION" caddy:2-alpine postgres:15-alpine redis:7-alpine > /dev/null 2>&1 || true
+          cd $STACK
           # The settings are named for the installer explicitly: sudo does not carry an environment on every machine.
           # On the loopback's port 443 of a GitHub machine a proxy of the machine's own listens
           # (outbound-proxy), so the server is opened on 127.0.0.1 here, where the checks look for it

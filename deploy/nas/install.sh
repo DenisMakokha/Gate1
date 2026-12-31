@@ -87,7 +87,21 @@ fi
 # ---------------------------------------------------------------------------
 say "Checking this server"
 
-for image in gate1-app:"$VERSION"; do
+# The images the stack needs. A new server has none: the bundle's are loaded into Docker here, as
+# upgrade.sh loads a release's (until 31 December 2026 this script only looked for the image and
+# stopped without it, which CI never saw, for its machine still held the images it had built)
+IMAGES="gate1-app:$VERSION caddy:2-alpine postgres:15-alpine redis:7-alpine"
+have_images() {
+    local image
+    for image in $IMAGES; do
+        docker image inspect "$image" > /dev/null 2>&1 || return 1
+    done
+}
+if ! have_images && [ -s "$STACK_DIR/images.tar" ]; then
+    say "Loading the images of the bundle"
+    docker load -i "$STACK_DIR/images.tar" > /dev/null
+fi
+for image in $IMAGES; do
     docker image inspect "$image" > /dev/null 2>&1 || die "The image $image is not on this server and the bundle has none."
 done
 
