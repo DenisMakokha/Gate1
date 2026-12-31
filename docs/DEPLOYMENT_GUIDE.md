@@ -222,7 +222,9 @@ answer for the name.
    name it at the installation: `GATE1_ADDRESS=192.168.1.50`. The welcome page
    shows the address it was opened at, with a Copy button, and that address
    works on every device with nothing else done. It is the way that cannot
-   fail, and the one for phones where no name does.
+   fail, and the one for phones where no name does. (Until 31 December 2026
+   the reverse proxy answered by name only, and the handshake failed by
+   address; the real NAS showed it, and the proxy now answers by both.)
 2. **The name, `gate1.local`, for people rather than numbers.** A name ending
    in `.local` is answered by mDNS (Bonjour), not by the network's DNS alone;
    devices differ in what they ask: Apple's ask mDNS only, Windows and Linux
