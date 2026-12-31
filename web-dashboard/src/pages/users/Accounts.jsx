@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import { Pencil, RefreshCw, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import { api, userService } from '../../services/api';
 import users from '../../messages/users';
 import { rolesNamed, t, words } from '../../messages';
 import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, InlineNotice, Loading, Select, Skeleton, StatusPill, TextInput, calendarDay, cx, useToast } from '../../ui';
 import { fieldError, refusalOf } from '../refusal';
+import { ApproveDialog } from '../approvals/Dialogs';
+import { say as approvalsSay } from '../approvals/shared';
+import { eventService, groupService } from '../../services/api';
 
 const say = words(users);
 
@@ -21,8 +24,17 @@ const roleOptions = (roles, { every = false } = {}) => [
  * administrator's alone: the server refuses the list to anyone else. Read again after every
  * change, so what is shown is what the server holds.
  */
-export default function Accounts({ roles, me }) {
+export default function Accounts({ roles, me, groups }) {
   const toast = useToast();
+
+  // An account that asked for itself and waits: approved from here as on Approvals (until 31 December 2026 this
+  // page offered only to switch it on or change it, neither of which approves, and said nothing; the venue's
+  // administrator met it on the NAS)
+  const [approving, setApproving] = useState(null);
+  const [ownGroups, setOwnGroups] = useState(null);
+  const [groupsFailed, setGroupsFailed] = useState(false);
+  const [activeEventId, setActiveEventId] = useState(null);
+  const groupsAsked = useRef(false);
 
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
@@ -82,9 +94,29 @@ export default function Accounts({ roles, me }) {
     setPage(1);
   };
 
+  // The groups a person may be approved into, read once, when the first approval is begun: the page's own when it
+  // has them, else read here
+  useEffect(() => {
+    if (!approving || groupsAsked.current) return;
+
+    groupsAsked.current = true;
+    if (groups && groups.length > 0) { setOwnGroups(groups); } else {
+      groupService.getAll({ per_page: 100 })
+        .then((found) => setOwnGroups(found?.data ?? []))
+        .catch(() => setGroupsFailed(true));
+    }
+    eventService.getActive()
+      .then((found) => setActiveEventId(found?.event?.id ?? null))
+      .catch(() => undefined);
+  }, [approving, groups]);
+
+  const waiting = (row) => row.approval_status === 'pending';
   const rows = answer?.data ?? [];
   const pages = answer?.last_page ?? 1;
   const total = answer?.total ?? 0;
+  const groupOptions = useMemo(() => [...(ownGroups ?? [])]
+    .sort((a, b) => (String(a.event_id) === String(activeEventId) ? -1 : 0) - (String(b.event_id) === String(activeEventId) ? -1 : 0))
+    .map((one) => ({ ...one, label: `${one.group_code ? `${one.group_code} · ` : ''}${one.name}${one.event_id != null && String(one.event_id) !== String(activeEventId) && one.event?.name ? ` · ${one.event.name}` : ''}` })), [ownGroups, activeEventId]);
 
   const columns = useMemo(() => [
     { key: 'person', header: say('form.name'), render: (row) => (
@@ -97,15 +129,20 @@ export default function Accounts({ roles, me }) {
       </span>
     ) },
     { key: 'roles', header: say('form.role'), render: (row) => <span className="text-ink">{rolesNamed((row.roles ?? []).map((one) => one.slug))}</span> },
-    { key: 'standing', header: say('standing.label'), render: (row) => <StatusPill tone={row.is_active ? 'success' : 'neutral'}>{say(row.is_active ? 'state.active' : 'state.inactive')}</StatusPill> },
+    { key: 'standing', header: say('standing.label'), render: (row) => (waiting(row)
+      ? <StatusPill tone="warning">{say('state.pending')}</StatusPill>
+      : <StatusPill tone={row.is_active ? 'success' : 'neutral'}>{say(row.is_active ? 'state.active' : 'state.inactive')}</StatusPill>) },
     { key: 'since', header: '', align: 'end', render: (row) => <span className="text-caption text-ink-secondary">{row.created_at ? say('since', { day: calendarDay(row.created_at) }) : ''}</span> },
     { key: 'actions', header: '', width: 'w-56', render: (row) => (
       <span className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
-        {row.is_active ? (
+        {waiting(row) && (
+          <Button size="sm" variant="secondary" icon={UserCheck} onClick={() => setApproving(row)}>{say('accounts.approve')}</Button>
+        )}
+        {!waiting(row) && (row.is_active ? (
           <Button size="sm" variant="quiet" disabled={row.id === me?.id} onClick={() => setSwitching(row)}>{say('accounts.switchOff')}</Button>
         ) : (
           <Button size="sm" variant="quiet" onClick={() => setSwitching(row)}>{say('accounts.switchOn')}</Button>
-        )}
+        ))}
         <Button size="sm" variant="quiet" icon={Pencil} onClick={() => setEditing(row)}>{say('accounts.edit')}</Button>
         <Button size="sm" variant="quiet" icon={Trash2} disabled={row.id === me?.id} onClick={() => setRemoving(row)}>{say('accounts.remove')}</Button>
       </span>
@@ -159,6 +196,7 @@ export default function Accounts({ roles, me }) {
       <AccountDialog open={Boolean(editing)} roles={roles} user={editing} onClose={() => setEditing(null)} onSaved={(name) => { setEditing(null); changed(say('form.savedEdit', { name })); }} />
       <SwitchDialog user={switching} me={me} onClose={() => setSwitching(null)} onDone={(name, on) => { setSwitching(null); changed(say(on ? 'switchOn.done' : 'switchOff.done', { name })); }} />
       <RemoveDialog user={removing} onClose={() => setRemoving(null)} onDone={(name) => { setRemoving(null); changed(say('remove.done', { name })); }} />
+      <ApproveDialog person={approving} groups={groupOptions} groupsFailed={groupsFailed} activeEventId={activeEventId} onClose={() => setApproving(null)} onDone={(name, group, mailed) => { setApproving(null); groupsAsked.current = false; changed(approvalsSay(mailed ? 'approve.done' : 'approve.doneNotMailed', { name, group })); }} />
     </div>
   );
 }

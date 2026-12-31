@@ -34,7 +34,6 @@ export default function Approvals() {
   // The groups a person may be approved into, read once, when the first approval is begun
   const [groups, setGroups] = useState(null);
   const [groupsFailed, setGroupsFailed] = useState(false);
-  const groupsAsked = useRef(false);
 
   const [approving, setApproving] = useState(null);
   const [refusing, setRefusing] = useState(null);
@@ -85,13 +84,17 @@ export default function Approvals() {
     void read();
   }, [read]);
 
+  // Read every time a dialog opens, not once a visit: until 31 December 2026 the list was read once, and a
+  // group made while the page was open (another tab, the Groups page) never appeared among the choices
   useEffect(() => {
-    if (!approving || groupsAsked.current) return;
+    if (!approving) return;
 
-    groupsAsked.current = true;
+    let live = true;
     groupService.getAll({ per_page: 100 })
-      .then((found) => setGroups(found?.data ?? []))
-      .catch(() => setGroupsFailed(true));
+      .then((found) => { if (live) { setGroups(found?.data ?? []); setGroupsFailed(false); } })
+      .catch(() => { if (live) setGroupsFailed(true); });
+
+    return () => { live = false; };
   }, [approving]);
 
   // After a decision the list is read again, so what is shown is what the server holds

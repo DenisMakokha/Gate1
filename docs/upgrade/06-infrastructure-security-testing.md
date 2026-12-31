@@ -82,7 +82,7 @@ The image is built from the repository root, because the dashboard lives next to
 | Chunk uploads | `location ~ ^/api/agent/clips/[^/]+/upload(/|$)` → FPM pool `uploads` (port 9001); `client_max_body_size 32m` (chunk 16 MB plus headroom); bodies larger than the buffer land on disk before PHP reads them |
 | Downloads | `location ^~ /gate1-files/ { internal; alias /srv/gate1/; }` with `X-Accel-Redirect`; Laravel issues the signed link and sends the header. Files never pass through PHP |
 | Timeouts | `fastcgi_read_timeout 120s` for the API (300 s until now), 300 s for the upload calls |
-| Logging | A `log_format` with `$uri` and not `$request`: what follows the `?` is not written down, because links to clip files are signed there |
+| Logging | A `log_format` with the path as asked for and not `$request`: what follows the `?` is not written down, because links to clip files are signed there. Since 31 December 2026 the path is `$request_uri` cut at its `?` (`$gate1_path`, a `map`), not `$uri`: `$uri` is `/index.php` for every call of the API once rewritten, so the log of the venue's NAS said `POST /index.php 422` eight times and not which call was refused |
 | Dashboard | `location /dashboard/` falls back to the page itself, so a path inside the single page is answered |
 | Headers | `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in nginx; `Strict-Transport-Security` and the Content-Security-Policy for the dashboard where TLS ends (Caddy), the policy having been tried in a browser against the built dashboard |
 

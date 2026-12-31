@@ -228,7 +228,7 @@ shown.
 | **Meeting** | Group board, Editor board, Clip list, Exceptions, Close-out | Admin, team lead, group leader |
 | **Review** | Review queue, Issue detail, Sample sets, Broadcast library (Phase 5) | Admin, team lead, group leader, QA lead, QA |
 | **Storage** | Backup, Data protection (the local cleanup, the removal requests, the retention report), Forecast | Admin, team lead, backup lead, backup; Data protection: admin and team lead, and its tab *Retention* for the backup lead and backup too, since the masters leave the server by their hands |
-| **People** | Users, Groups, Shifts, Approvals | Those who manage them. Users: the accounts for administrators; invitations and many at once for every manager, for the roles the server lets them give |
+| **People** | Users, Groups, Shifts, Approvals | Those who manage them. Users: the accounts for administrators, and an account waiting for approval says so there, with an Approve action of the Approvals page's own (since 31 December 2026); invitations and many at once for every manager, for the roles the server lets them give |
 | **System** | Devices, Activity, Audit, Reports, Tag form, Settings | Admin; reports also team lead and group leader |
 
 Page templates, so that a new screen is assembled rather than invented:
@@ -703,7 +703,10 @@ A screen is not finished until all of these exist for it.
   *Approvals*: the people who asked for their own account and are waiting, the
   newest first, each with their name, address and phone, the groups they are
   in already, when they asked and why; approved into a group, chosen in a
-  dialog with an optional note, or refused with a reason, asked for first,
+  dialog with an optional note (the groups are read again each time the
+  dialog opens, since 31 December 2026: read once a visit, a group made while
+  the page was open never appeared, and the venue's administrator found no
+  group of the new meeting to choose), or refused with a reason, asked for first,
   since the server mails the person either way. An administrator and the
   coordinator decide for everyone; a group leader for the people of their
   groups and those of no group, into their own groups, which is what the lead

@@ -30,6 +30,7 @@ export default {
     you: 'You',
     switchOff: 'Switch off',
     switchOn: 'Switch on',
+    approve: 'Approve',
     edit: 'Change',
     remove: 'Remove',
     page: 'Page {page} of {pages}',

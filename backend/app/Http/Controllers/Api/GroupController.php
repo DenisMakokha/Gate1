@@ -83,6 +83,10 @@ class GroupController extends Controller
             $eventId = $activeEvent->id;
         }
 
+        if ($request->filled('leader_id') && ($refusal = $this->refuseLeaderNotYetLetIn($request->integer('leader_id')))) {
+            return $refusal;
+        }
+
         $group = Group::create([
             'group_code' => $this->nextGroupCode(),
             'name' => $request->name,
@@ -122,6 +126,36 @@ class GroupController extends Controller
         } while (Group::withTrashed()->where('group_code', $code)->exists());
 
         return $code;
+    }
+
+    /**
+     * A leader must be let in: an account approved and on. Until 31 December 2026 the server made a person
+     * who had asked for an account and was still waiting into a group leader, with the leading role; the
+     * venue's administrator did it by accident on the NAS that day, looking for a way to approve them.
+     * Returns the refusal, or null when the person may lead.
+     */
+    private function refuseLeaderNotYetLetIn(int $leaderId): ?JsonResponse
+    {
+        $leader = User::find($leaderId);
+
+        if ($leader && $leader->approval_status === 'approved' && $leader->is_active) {
+            return null;
+        }
+
+        $standing = match (true) {
+            $leader === null => 'is not known',
+            $leader->approval_status === 'pending' => 'is still waiting for approval',
+            $leader->approval_status === 'rejected' => 'was refused an account',
+            default => 'is switched off',
+        };
+        $named = $leader?->name ?? 'This person';
+        $sentence = "{$named} {$standing}, so they cannot lead a group. Approve them first, on Approvals.";
+
+        return response()->json([
+            'error' => $sentence,
+            'code' => 'LEADER_NOT_APPROVED',
+            'errors' => ['leader_id' => [$sentence]],
+        ], 422);
     }
 
     /** A group's leader leads: the role comes with the group, and with a change of leader (the one before keeps it: they may lead another group). */
@@ -190,6 +224,10 @@ class GroupController extends Controller
 
         $group = Group::findOrFail($id);
         $oldValues = $group->toArray();
+
+        if ($request->filled('leader_id') && ($refusal = $this->refuseLeaderNotYetLetIn($request->integer('leader_id')))) {
+            return $refusal;
+        }
 
         $group->update($request->only(['name', 'description', 'leader_id', 'leader_phone', 'is_active']));
 

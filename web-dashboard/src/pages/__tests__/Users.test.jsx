@@ -9,6 +9,10 @@ import usersWords from '../../messages/users';
 import { MAY_GIVE, mayGiveOf } from '../Users';
 import { peopleOf } from '../users/Many';
 import Users from '../Users';
+import approvalsWords from '../../messages/approvals';
+import { words } from '../../messages';
+
+const approvalsSay = words(approvalsWords);
 
 const say = (path, params) => {
   const found = path.split('.').reduce((node, part) => (node == null ? node : node[part]), usersWords);
@@ -24,7 +28,7 @@ const ROLES = [
   { id: 4, name: 'QA lead', slug: 'qa-lead' }, { id: 5, name: 'QA', slug: 'qa' }, { id: 6, name: 'Backup lead', slug: 'backup-lead' }, { id: 7, name: 'Backup', slug: 'backup' },
   { id: 8, name: 'Editor', slug: 'editor' }, { id: 9, name: 'Broadcast', slug: 'broadcast' },
 ];
-const GROUPS = [{ id: 3, name: 'East', code: 'EAST' }, { id: 4, name: 'West', code: 'WEST' }];
+const GROUPS = [{ id: 3, name: 'East', group_code: 'G-01', event_id: 7, event: { id: 7, name: 'Nairobi 2026' } }, { id: 4, name: 'West', group_code: 'G-02', event_id: 7, event: { id: 7, name: 'Nairobi 2026' } }];
 const AT = '2026-11-02T08:00:00.000000Z';
 
 const aPerson = (over) => ({ id: 50, name: 'Rose Awiti', email: 'rose@example.com', phone: '', is_active: true, approval_status: 'approved', created_at: AT, roles: [{ id: 8, name: 'Editor', slug: 'editor' }], ...over });
@@ -32,6 +36,7 @@ const aPerson = (over) => ({ id: 50, name: 'Rose Awiti', email: 'rose@example.co
 const ADMIN = { id: 5, name: 'Administrator', email: 'who@example.com', roles: ['admin'], is_active: true };
 const people = [
   aPerson({ id: 5, name: 'Administrator', email: 'who@example.com', roles: [{ id: 1, name: 'Administrator', slug: 'admin' }] }),
+  aPerson({ id: 50, name: 'Joe Wafula', email: 'joe@example.com', phone: '+254 700 000 009', is_active: true, approval_status: 'pending', roles: [] }),
   aPerson({ id: 51, name: 'John Kariuki', email: 'john@example.com', phone: '+254 700 000 001', is_active: false }),
   aPerson({ id: 52, name: 'Mary Wanjiku', email: 'mary@example.com', roles: [{ id: 8, name: 'Editor', slug: 'editor' }, { id: 4, name: 'QA lead', slug: 'qa-lead' }] }),
 ];
@@ -62,6 +67,13 @@ function usersServer({ who = ADMIN, onRequest } = {}) {
     if (call.url === '/events/active') return answer(config, 200, { event: null });
     if (call.url === '/users/roles') return answer(config, 200, ROLES);
     if (call.url === '/groups') return answer(config, 200, { data: GROUPS });
+    if (/^\/registrations\/\d+\/approve$/.test(call.url)) {
+      const one = accounts.find((account) => String(account.id) === call.url.split('/')[2]);
+
+      accounts = accounts.map((account) => (account === one ? { ...account, approval_status: 'approved', roles: [ROLES.find((role) => role.slug === 'editor')] } : account));
+
+      return answer(config, 200, { message: 'User approved successfully', user: one, mailed: false });
+    }
     if (call.url === '/users' && call.method === 'get') {
       const search = (call.params.search ?? '').toLowerCase();
       const role = call.params.role ?? '';
@@ -160,7 +172,11 @@ describe('Users, for an administrator', () => {
 
     const table = await screen.findByRole('table', { name: say('accounts.caption') });
 
-    expect(within(table).getAllByRole('row')).toHaveLength(4);
+    expect(within(table).getAllByRole('row')).toHaveLength(5);
+    // Someone who asked for an account and waits says so, and is approved from here as on Approvals (until 31 December 2026
+    // the page showed them only as on or off, and offered nothing that approved)
+    expect(within(table).getByText('Joe Wafula').closest('tr')).toHaveTextContent(say('state.pending'));
+    expect(within(table).getByText('Joe Wafula').closest('tr')).toHaveTextContent(say('accounts.approve'));
     expect(within(table).getByText('John Kariuki').closest('tr')).toHaveTextContent('+254 700 000 001');
     expect(within(table).getByText('Mary Wanjiku').closest('tr')).toHaveTextContent('Editor · QA lead');
     expect(within(table).getByText('Switched off')).toBeInTheDocument();
@@ -262,6 +278,39 @@ describe('Users, for an administrator', () => {
 
     expect(await within(again).findByText(say('form.needRole'))).toBeInTheDocument();
     expect(asked.filter((call) => call.method === 'put')).toHaveLength(1);
+  });
+
+  it('someone waiting for an account is approved from here, into a group of the meeting, as on Approvals', async () => {
+    const { asked } = usersServer({ onRequest: (call) => (/\/events\/active$/.test(call.url) ? { status: 200, data: { event: { id: 7, name: 'Nairobi 2026' } } } : null) });
+    renderAt();
+    await settled();
+
+    const table = await screen.findByRole('table', { name: say('accounts.caption') });
+
+    // Only the waiting one is offered approval; the others are switched on or off as before
+    expect(within(table).getAllByRole('button', { name: say('accounts.approve') })).toHaveLength(1);
+
+    const joe = within(table).getByText('Joe Wafula').closest('tr');
+
+    expect(within(joe).queryByRole('button', { name: say('accounts.switchOff') })).not.toBeInTheDocument();
+
+    fireEvent.click(within(joe).getByRole('button', { name: say('accounts.approve') }));
+    const dialog = await screen.findByRole('dialog', { name: approvalsSay('approve.title', { name: 'Joe Wafula' }) });
+
+    // The groups are the meeting's, with the name they go by on Approvals
+    expect(await within(dialog).findByRole('option', { name: 'G-01 · East' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', { name: 'G-01 · East' })).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByLabelText(/^Group/), { target: { value: '3' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: approvalsSay('approve.confirm') }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(asked.find((call) => /\/registrations\/50\/approve$/.test(call.url)).body).toEqual({ group_id: 3, notes: null });
+    // Said as Approvals says it, without the claim of a letter that the server has no mail for
+    expect(screen.getByText(approvalsSay('approve.doneNotMailed', { name: 'Joe Wafula', group: 'East' }))).toBeInTheDocument();
+    // Read again: no longer waiting, so approved, an editor
+    await waitFor(() => expect(within(table).queryByRole('button', { name: say('accounts.approve') })).not.toBeInTheDocument());
+    expect(within(table).getByText('Joe Wafula').closest('tr')).toHaveTextContent('Editor');
   });
 
   it('switching an account off asks first, and the server’s refusal of one’s own is said in the dialog', async () => {

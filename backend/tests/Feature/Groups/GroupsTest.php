@@ -19,7 +19,7 @@ class GroupsTest extends ApiTestCase
     private function meeting(array $over = []): Event
     {
         return Event::create($over + [
-            'name' => 'Nairobi 2027', 'code' => 'TEST-' . Str::random(6), 'start_date' => today(),
+            'name' => 'Nairobi 2027', 'code' => 'TEST-'.Str::random(6), 'start_date' => today(),
             'created_by' => User::factory()->create()->id, 'status' => 'draft',
         ]);
     }
@@ -115,5 +115,45 @@ class GroupsTest extends ApiTestCase
 
         $this->deleteJson("/api/groups/{$east}/members", ['user_id' => $editor->id])->assertOk();
         $this->assertSame(0, Group::findOrFail($east)->members()->count());
+    }
+
+    public function test_only_someone_let_in_may_lead_a_group(): void
+    {
+        // Until 31 December 2026 a person still waiting for an account could be made a leader, and was given the leading role
+        $this->actingAsRole('admin');
+        $meeting = $this->meeting(['status' => 'active']);
+        $waiting = User::factory()->unapproved()->create(['name' => 'Joe Wafula']);
+        $refused = User::factory()->create(['name' => 'Refused Person', 'approval_status' => 'rejected']);
+        $off = User::factory()->inactive()->create(['name' => 'Off Person']);
+        $approved = User::factory()->create(['name' => 'Rose Awiti']);
+
+        // A group cannot be made with a waiting person as its leader, and nothing is made
+        $this->postJson('/api/groups', ['name' => 'Test Group', 'event_id' => $meeting->id, 'leader_id' => $waiting->id])
+            ->assertStatus(422)
+            ->assertJsonPath('code', 'LEADER_NOT_APPROVED')
+            ->assertJsonPath('errors.leader_id.0', 'Joe Wafula is still waiting for approval, so they cannot lead a group. Approve them first, on Approvals.');
+        $this->assertSame(0, Group::where('event_id', $meeting->id)->count());
+        $this->assertFalse($waiting->fresh()->hasRole('group-leader'));
+
+        $this->postJson('/api/groups', ['name' => 'Test Group', 'event_id' => $meeting->id, 'leader_id' => $refused->id])->assertStatus(422)->assertJsonPath('code', 'LEADER_NOT_APPROVED');
+        $this->postJson('/api/groups', ['name' => 'Test Group', 'event_id' => $meeting->id, 'leader_id' => $off->id])->assertStatus(422)->assertJsonPath('code', 'LEADER_NOT_APPROVED');
+
+        // Nor can a waiting person become the leader of a group that exists
+        $group = $this->postJson('/api/groups', ['name' => 'Test Group', 'event_id' => $meeting->id])->assertCreated()->json('group.id');
+
+        $this->putJson("/api/groups/{$group}", ['leader_id' => $waiting->id])->assertStatus(422)->assertJsonPath('code', 'LEADER_NOT_APPROVED');
+        $this->assertNull(Group::findOrFail($group)->leader_id);
+        $this->assertFalse($waiting->fresh()->hasRole('group-leader'));
+
+        // Someone let in can, and leads
+        $this->putJson("/api/groups/{$group}", ['leader_id' => $approved->id])->assertOk();
+        $this->assertSame($approved->id, Group::findOrFail($group)->leader_id);
+        $this->assertTrue($approved->fresh()->hasRole('group-leader'));
+
+        // Once the waiting person is approved, they may lead as well
+        $waiting->update(['approval_status' => 'approved', 'is_active' => true]);
+
+        $this->putJson("/api/groups/{$group}", ['leader_id' => $waiting->id])->assertOk();
+        $this->assertSame($waiting->id, Group::findOrFail($group)->leader_id);
     }
 }

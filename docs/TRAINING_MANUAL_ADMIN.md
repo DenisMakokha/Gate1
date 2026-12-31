@@ -101,6 +101,13 @@ dashboard, because an editor's work is in the app.
   new password is set only if you type one.
 - **Switch off** stops an account at once, everywhere; **Switch on** lets it
   back. **Remove** deletes it. Both ask you first.
+- An account that asked for itself and is **Waiting for approval** has an
+  **Approve** action in its row: it opens the same dialog as *Approvals*
+  (section 4.4), where you choose the group the person joins. Switching such
+  an account on does not approve it, and changing its roles does not either;
+  an approval is always into a group.
+- A group's leader must be an account that is approved and on. The server
+  refuses a leader who is still waiting, and says so.
 - You cannot switch your own account off or remove it, and nobody can give
   themselves a role.
 

@@ -347,6 +347,13 @@ jobs:
           docker exec gate1-smoke curl -fsS http://localhost/dashboard/ | grep -q '<div id="root">'
           docker exec gate1-smoke sh -c 'curl -s -o /dev/null -w "%{http_code}\n" http://localhost/dashboard/some/page | grep -q 200'
           docker exec gate1-smoke sh -c 'curl -sI http://localhost/dashboard/ | grep -qi "^cache-control: no-cache"'
+          # The access log names the call that was asked for, by its path and never by what follows its "?":
+          # until 31 December 2026 every call of the API was written as /index.php, so a refusal on the venue's
+          # NAS could not be told from another (eight "POST /index.php 422" and no path)
+          docker exec gate1-smoke sh -c 'curl -s -o /dev/null -X POST "http://localhost/api/registrations/34/approve?token=SECRET" -H "Content-Type: application/json" -d "{}"; sleep 1; grep "registrations/34/approve" /var/log/nginx/access.log | tail -1' > "$RUNNER_TEMP/line.txt"
+          grep -q '"POST /api/registrations/34/approve HTTP' "$RUNNER_TEMP/line.txt"
+          ! grep -q "SECRET" "$RUNNER_TEMP/line.txt"
+          ! grep -q '? ' "$RUNNER_TEMP/line.txt"
           # The API needs the database and Redis, which a bare container does not have:
           # its answers are checked by the job that installs the whole stack
           docker logs gate1-smoke 2>&1 | grep -i "error" | grep -v "Connection refused\|Redis\|database" || true

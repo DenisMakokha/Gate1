@@ -244,6 +244,34 @@ describe('Approvals, for an administrator', () => {
     noRawWords();
   });
 
+  it('the groups are read again each time a decision is begun, so a group made while the page was open is among the choices', async () => {
+    // Until 31 December 2026 they were read once a visit: on the venue's NAS a group made in another tab never appeared,
+    // and the administrator had no group of the meeting to choose
+    let groups = [GROUPS[2]];
+    const { asked } = approvalsServer({ onRequest: (call) => (call.url === '/groups' ? { status: 200, data: { data: groups } } : null) });
+    renderAt();
+
+    const table = await screen.findByRole('table', { name: say('title') });
+
+    fireEvent.click(within(rowOf(table, 'Peter Ouma')).getByRole('button', { name: say('actions.approve') }));
+    const dialog = await screen.findByRole('dialog', { name: say('approve.title', { name: 'Peter Ouma' }) });
+
+    expect(await within(dialog).findByRole('option', { name: 'G-02 · West' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('option', { name: 'G-08 · Lakeside · Kisumu 2026' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: say('cancel') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // A group is made elsewhere meanwhile
+    groups = [...groups, GROUPS[1]];
+
+    fireEvent.click(within(rowOf(table, 'Peter Ouma')).getByRole('button', { name: say('actions.approve') }));
+    const again = await screen.findByRole('dialog', { name: say('approve.title', { name: 'Peter Ouma' }) });
+
+    expect(await within(again).findByRole('option', { name: 'G-08 · Lakeside · Kisumu 2026' })).toBeInTheDocument();
+    expect(asked.filter((call) => call.url === '/groups')).toHaveLength(2);
+  });
+
   it('a person is refused with a reason that is mailed to them, asked for first', async () => {
     const { asked } = approvalsServer();
     renderAt();

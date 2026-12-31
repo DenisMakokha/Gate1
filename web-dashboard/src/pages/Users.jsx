@@ -109,7 +109,7 @@ export default function Users() {
 
       {ready && !failed && (
         <>
-          {tab === 'accounts' && admin && <Accounts roles={roles} me={user} />}
+          {tab === 'accounts' && admin && <Accounts roles={roles} me={user} groups={groups} />}
           {tab === 'invitations' && giver && <Invitations roles={roles} groups={groups} mayGive={MAY_GIVE[giver]} />}
           {tab === 'many' && giver && <Many roles={roles} groups={groups} mayGive={MAY_GIVE[giver]} />}
         </>
