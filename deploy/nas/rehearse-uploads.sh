@@ -191,8 +191,11 @@ for WHO in editor qa leader teamlead qalead backuplead backup admin; do
     eval "EMAIL=\${${V}_EMAIL}; PASSWORD=\${${V}_PASSWORD}"
     ENV_ARGS+=(-e "REHEARSAL_${KEY}_EMAIL=$EMAIL" -e "REHEARSAL_${KEY}_PASSWORD=$PASSWORD")
 done
-compose exec -T "${ENV_ARGS[@]}" app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
+compose exec -T "${ENV_ARGS[@]}" -e REHEARSAL_EVENT="$EVENT" app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
 ADMIN_UNMADE=1
+# The meeting must carry the rehearsal's code, for everything later finds it by that
+MADE=$(compose exec -T -e REHEARSAL_EVENT="$EVENT" app php artisan tinker --execute='echo \App\Models\Event::where("code", getenv("REHEARSAL_EVENT"))->count();' 2> /dev/null | tr -d '[:space:]')
+[ "$MADE" = 1 ] || die "The rehearsal's meeting $EVENT was not made with its code ($MADE found)."
 
 # ---------------------------------------------------------------------------
 REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' -d "{\"email\":\"$EDITOR_EMAIL\",\"password\":\"$EDITOR_PASSWORD\"}")
