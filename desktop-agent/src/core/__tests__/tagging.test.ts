@@ -220,6 +220,43 @@ describe('tagging the clips this computer holds', () => {
     expect(asked('clips')).toHaveLength(1);
   });
 
+  it('a clip whose file is already named as the form names a clip opens with the values the server read from the name; a draft comes first', async () => {
+    const folder = await place();
+    const read = { full_name: 'Mary Wanjiku', age: '34', condition: 'asthma', region: 'nairobi' };
+    const { api } = server({ list: [told({ proposed: { values: read, clip_tag: '7F3A91C2', tag_matches: true } })] });
+    const { tagging, drafts } = await setup(folder, api);
+
+    const listed = await tagging.list();
+
+    expect(listed.ok && listed.clips[0]).toMatchObject({ mediaId: 'MED-7F3A91C2', proposed: read, values: null });
+
+    // What was typed before comes first: then nothing is proposed
+    await drafts.set('MED-7F3A91C2', { full_name: 'Typed before' });
+    const withDraft = await tagging.list();
+
+    expect(withDraft.ok && withDraft.clips[0]).toMatchObject({ proposed: null, values: { full_name: 'Typed before' } });
+  });
+
+  it('while the server is away, the name is read here by the same rule, from the copy’s path', async () => {
+    const name = 'MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4';
+    const folder = await place(name);
+    const { api } = server({ list: offline() });
+    const { tagging } = await setup(folder, api, [held(folder, { name, path: `DCIM/100MEDIA/${name}`, localPath: path.join(folder, name) })]);
+
+    const listed = await tagging.list();
+
+    expect(listed).toMatchObject({ ok: true, from: 'this-computer' });
+    expect(listed.ok && listed.clips[0]?.proposed).toEqual({ full_name: 'Mary Wanjiku', age: '34', condition: 'asthma', region: 'nairobi' });
+
+    // A file with a camera's name carries nothing
+    const plain = await place('C0001.MP4');
+    const away = server({ list: offline() });
+    const { tagging: plainTagging } = await setup(plain, away.api, [held(plain)]);
+    const plainList = await plainTagging.list();
+
+    expect(plainList.ok && plainList.clips[0]?.proposed).toBeNull();
+  });
+
   it('when the server is away, says what this computer keeps of its clips, by what was done with them here', async () => {
     const folder = await place('C0001.MP4');
     const { api } = server({ list: offline() });

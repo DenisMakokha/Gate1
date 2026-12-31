@@ -43,6 +43,8 @@ export type ClipView = {
   revision: number;
   /** The values of the latest save, or of the draft when none was saved yet */
   values: TagValues | null;
+  /** The values the file's name carries, read by the tag form's template, for a clip not saved yet: the form opens with them, for the editor to confirm (since 31 December 2026) */
+  proposed: TagValues | null;
   displayFilename: string | null;
   discard: { reason: string | null; note: string | null } | null;
   storageState: string;

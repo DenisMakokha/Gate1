@@ -4,7 +4,7 @@ import { onComputer, type ClipRegistry, type HeldClip, type HeldSidecar } from '
 import { refusal } from '../refusal';
 import { Drafts } from './drafts';
 import { renameClip } from './rename';
-import { validate, validateDiscard, type FieldErrors, type TagForm, type TagValues, settled } from './template';
+import { validate, validateDiscard, type FieldErrors, type TagForm, type TagValues, settled, readName } from './template';
 
 // Tagging the clips this computer holds (04, section 7; 03, section 5): the list of them, what is
 // typed for one before it is saved, a save with the revision it was made against (after which the
@@ -21,6 +21,8 @@ export type ServerClip = {
   status: string;
   revision: number;
   values?: TagValues | null;
+  /** Since 31 December 2026: the values the file's name carries, for a clip not saved yet whose file is already named as the tag form names a clip (03, the device's list) */
+  proposed?: { values?: TagValues | null; clip_tag?: string | null; tag_matches?: boolean } | null;
   display_filename?: string | null;
   discard?: { reason: string | null; note: string | null } | null;
   ingest_state?: string;
@@ -45,6 +47,8 @@ export type ClipView = {
   revision: number;
   /** The values of the latest save, or of the draft when none was saved yet */
   values: TagValues | null;
+  /** The values the file's name carries, read by the tag form's template, for a clip not saved yet and not typed into: the form opens with them, for the editor to confirm */
+  proposed: TagValues | null;
   displayFilename: string | null;
   discard: { reason: string | null; note: string | null } | null;
   storageState: string;
@@ -60,6 +64,23 @@ export type ClipView = {
 };
 
 export type NameFileAnswer = { ok: true; clip: ClipView } | { ok: false; reason: 'unknown' | 'taken'; message: string };
+
+/**
+ * The values a clip's file name carries, for the form to open with: the server's word when it gave
+ * one (it reads the name by the tag form's template, 02 section 3), else the name read here from
+ * the copy's path. Only the values; nothing when the file carries no name of the form's.
+ */
+function proposedFrom(form: TagForm, clip: ServerClip | null, localPath: string | null): TagValues | null {
+  if (clip?.proposed?.values && typeof clip.proposed.values === 'object') return clip.proposed.values;
+
+  const name = String(localPath ?? '').replaceAll('\\', '/').split('/').pop();
+
+  if (!name) return null;
+
+  const read = readName(form, name);
+
+  return read ? { full_name: read.full_name, age: read.age, condition: read.condition, region: read.region } : null;
+}
 
 export type ListAnswer =
   | { ok: true; clips: ClipView[]; /** Who knows the list: the server now, or this computer because the server is away */ from: 'server' | 'this-computer'; atIso: string }
@@ -499,7 +520,7 @@ export class Tagging {
   }
 
   private emptyView(mediaId: string): ClipView {
-    return { mediaId, clipTag: null, eventName: null, cardLabel: null, status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: null, sidecars: [], sizeBytes: 0, originalFilename: null, hasDraft: false, needsName: false };
+    return { mediaId, clipTag: null, eventName: null, cardLabel: null, status: 'undecided', revision: 1, values: null, proposed: null, displayFilename: null, discard: null, storageState: 'not_queued', localPath: null, sidecars: [], sizeBytes: 0, originalFilename: null, hasDraft: false, needsName: false };
   }
 
   /** Writes down that an administrator kept the clip without a name; said once, as the server last said it */
@@ -525,8 +546,9 @@ export class Tagging {
       cardLabel: clip.card?.label ?? null,
       status: statusOf(clip),
       revision: Number(clip.revision ?? 1),
-      // What the form shows: the latest save, or what was typed since for a clip not saved yet
+      // What the form shows: the latest save, or what was typed since for a clip not saved yet, or what the file's name carries
       values: undecided && draft ? draft : clip.values ?? null,
+      proposed: undecided && draft === null && clip.values == null ? proposedFrom(this.form(), clip, held?.localPath ?? clip.local_path ?? null) : null,
       displayFilename: clip.display_filename ?? null,
       discard: clip.status === 'discarded' ? { reason: clip.discard?.reason ?? null, note: clip.discard?.note ?? null } : null,
       storageState: clip.storage_state ?? 'not_queued',
@@ -579,6 +601,8 @@ export class Tagging {
       status: discarded ? 'discarded' : tagged ? 'tagged' : kept ? 'untagged' : 'undecided',
       revision: held.tag?.revision ?? 1,
       values: tagged ? (held.tag?.values as TagValues | undefined) ?? null : draft,
+      // While the server is away the name is read here, by the same rule
+      proposed: !tagged && !kept && draft === null ? proposedFrom(this.form(), null, held.localPath) : null,
       displayFilename: held.tag?.displayFilename ?? null,
       discard: discarded ? { reason: null, note: null } : null,
       storageState: 'not_queued',

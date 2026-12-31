@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_TEMPLATE, accepts, defaultForm, extensionOf, filename, kindOf, labelOf, readForm, settled, slug, validate, validateDiscard,
+  DEFAULT_TEMPLATE, accepts, defaultForm, extensionOf, filename, kindOf, labelOf, readForm, readName, settled, slug, validate, validateDiscard,
   type TagForm, type TagValues,
 } from '../tagging/template';
 
@@ -138,6 +138,39 @@ describe('what is wrong with setting a clip aside', () => {
     expect(validateDiscard(form(), 'bored').reason).toEqual(['That reason is not on the list.']);
     expect(validateDiscard(form(), 'duplicate', 'a'.repeat(501)).note).toEqual(['Keep this under 500 characters.']);
     expect(validateDiscard(form(), 'duplicate', 'The same clip is on SD-015.')).toEqual({});
+  });
+});
+
+describe('a file\'s name read back into the form\'s values', () => {
+  // The same cases as the server's own (backend/tests/Unit/Support/ClipNameTest.php): the two must read a name alike.
+  it('a name the form wrote, each field where the template puts it, the lists\' values as the lists spell them', () => {
+    expect(readName(form(), 'MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4')).toEqual({ full_name: 'Mary Wanjiku', age: '34', condition: 'asthma', region: 'nairobi', clip_tag: '7F3A91C2' });
+    expect(readName(form(), 'peter_otieno_ochieng_56_DIABETES_mombasa__9F2C1A7E.mp4')).toEqual({ full_name: 'Peter Otieno Ochieng', age: '56', condition: 'diabetes', region: 'mombasa', clip_tag: '9F2C1A7E' });
+    // From a path, and with no tag
+    expect(readName(form(), 'D:\\Gate1\\MARY_WANJIKU_34_ASTHMA_NAIROBI.MP4')).toEqual({ full_name: 'Mary Wanjiku', age: '34', condition: 'asthma', region: 'nairobi', clip_tag: null });
+  });
+
+  it('an empty field is read as empty, as the template writes it', () => {
+    expect(readName(form(), 'MARY_WANJIKU_ASTHMA_NAIROBI__7F3A91C2.MP4')).toEqual({ full_name: 'Mary Wanjiku', age: null, condition: 'asthma', region: 'nairobi', clip_tag: '7F3A91C2' });
+    expect(readName(form(), '34_ASTHMA_NAIROBI__7F3A91C2.MP4')?.full_name).toBe('');
+  });
+
+  it('a value typed into a field and on no list is read too', () => {
+    expect(readName(form(), 'MARY_WANJIKU_34_TYPE_2_DIABETES_NAIROBI__ABC12345.MP4')).toEqual({ full_name: 'Mary Wanjiku', age: '34', condition: 'Type 2 Diabetes', region: 'nairobi', clip_tag: 'ABC12345' });
+    expect(readName(form(), 'MARY_WANJIKU_34_ASTHMA_KWALE_1__7F3A91C2.MP4')?.region).toBe('Kwale 1');
+  });
+
+  it('a name that fits nothing is not read', () => {
+    expect(readName(form(), 'C0002.MP4')).toBeNull();
+    expect(readName(form(), 'MARY WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4')).toBeNull();
+    expect(readName(form(), 'mary_wanjiku__asthma_nairobi__7f3a91c2.MP4')).toBeNull();
+    expect(readName(form(), '')).toBeNull();
+  });
+
+  it('an administrator\'s template is followed', () => {
+    const custom = form({ filename_template: '{REGION}-{FULLNAME}-{CLIPTAG}', conditions: [], regions: [] });
+
+    expect(readName(custom, 'NAIROBI-MARY_WANJIKU-7F3A91C2.MP4')).toEqual({ full_name: 'Mary Wanjiku', age: null, condition: '', region: 'Nairobi', clip_tag: '7F3A91C2' });
   });
 });
 

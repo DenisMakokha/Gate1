@@ -264,9 +264,11 @@ export function TaggingPage({ tagging, platform, onLeave, floating = false }: { 
       actions={floating ? undefined : <>{around}{decision}</>}
       bar={floating ? decision : undefined}
     >
-      {(tagging.from === 'this-computer' || readOnly || tagging.notice) && (
+      {(tagging.from === 'this-computer' || tagging.fromName || readOnly || tagging.notice) && (
         <div className="flex shrink-0 flex-col gap-2 px-4 pt-3">
           {tagging.from === 'this-computer' && <InlineNotice role="status" tone="warning">{t('tagging.offline')}</InlineNotice>}
+          {/* The file was already named as the form names a clip: its values are read from the name and wait to be checked */}
+          {tagging.fromName && !tagging.dirty && !readOnly && <InlineNotice role="status" tone="primary">{t('tagging.fromName')}</InlineNotice>}
           {readOnly && <InlineNotice role="alert" tone="warning">{tagging.closed}</InlineNotice>}
           {tagging.notice && (
             <InlineNotice

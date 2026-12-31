@@ -262,6 +262,102 @@ export function validate(form: TagForm, asked: TagValues): FieldErrors {
   return errors;
 }
 
+/** A file's name read back into the form's values, as the server reads it (TagForm::readName): null when the name fits nothing */
+export type ReadName = { full_name: string; age: string | null; condition: string; region: string; clip_tag: string | null };
+
+const words = (value: string): string => value.replaceAll('_', ' ').toLowerCase().replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+
+/**
+ * A file's name read back into the form's values by the template (02, section 3), as the server
+ * reads it: `MARY_WANJIKU_34_ASTHMA_NAIROBI__7F3A91C2.MP4` is Mary Wanjiku, 34, asthma, nairobi,
+ * clip 7F3A91C2. Each field where the template puts it; the lists' values first, then any words
+ * (a value typed into a field and on no list); an empty field absent with its underline, as the
+ * template writes it; a value on a list spelled as the list spells it; a name's words capitalised
+ * as a person writes them. Null when the name fits nothing. Since 31 December 2026: until then
+ * nothing read a name here, and the form opened empty for a file already renamed by hand.
+ */
+export function readName(form: TagForm, filename: string): ReadName | null {
+  const stem = filename.replaceAll('\\', '/').split('/').pop() ?? filename;
+  const withoutExtension = stem.replace(/\.[A-Za-z0-9]+$/, '');
+  const passes = [true, false];
+
+  for (const listsAlone of passes) {
+    const found = withoutExtension.match(new RegExp(`^${patternOf(form, listsAlone)}$`, 'i'));
+
+    if (found?.groups) return fromParts(found.groups, form);
+  }
+
+  // The rule before there was a template: the last three parts are the age, the condition and the region, a tag may follow
+  const legacy = withoutExtension.match(/^(?<FULLNAME>[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*?)_(?<AGE>\d+)_(?<CONDITION>[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_(?<REGION>[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)(?:__(?<CLIPTAG>[A-Za-z0-9]+))?$/i);
+
+  return legacy?.groups ? fromParts(legacy.groups, form) : null;
+}
+
+/** The template as a pattern: its signs as themselves, each field a group that may be absent with its underline (but the tag). */
+function patternOf(form: TagForm, listsAlone: boolean): string {
+  const pieces = form.filename_template.split(/(\{[A-Z]+\})/).filter((piece) => piece !== '');
+  let pattern = '';
+  let firstOpen = false;
+
+  pieces.forEach((piece, at) => {
+    const token = piece.match(/^\{([A-Z]+)\}$/);
+
+    if (token) {
+      const name = token[1];
+      const value = `(?<${name}>${valuePattern(form, name, listsAlone)})`;
+      const mayBeAbsent = name !== 'CLIPTAG' && (listsAlone || name !== 'AGE');
+      const singleUnderline = pattern.endsWith('\\_') && !pattern.endsWith('\\_\\_');
+
+      if (mayBeAbsent && pattern.endsWith('(?:_)?')) {
+        pattern = `${pattern.slice(0, -6)}(?:_${value})?`;
+      } else if (mayBeAbsent && singleUnderline) {
+        pattern = `${pattern.slice(0, -2)}(?:_${value})?`;
+      } else if (mayBeAbsent && pattern === '' && typeof pieces[at + 1] === 'string' && pieces[at + 1]!.startsWith('_') && !pieces[at + 1]!.startsWith('__')) {
+        pattern += `${value}?`;
+        firstOpen = true;
+      } else {
+        pattern += value;
+      }
+
+      return;
+    }
+
+    // After a first field that may be empty, the underline that follows it may be gone with it
+    pattern += firstOpen ? `(?:_)?${escape(piece.slice(1))}` : escape(piece);
+    firstOpen = false;
+  });
+
+  return pattern;
+}
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** What a field's value may be in a name: a list's values when the field has one and the pass is the lists alone; else words of letters and digits, a name's every word starting with a letter. */
+function valuePattern(form: TagForm, token: string, listsAlone: boolean): string {
+  if (token === 'CLIPTAG') return '[A-Za-z0-9]+';
+  if (token === 'AGE') return '\\d+';
+
+  // In the loose pass the condition takes its words long and the region short, so that a value of several words stays whole
+  const words = token === 'FULLNAME' ? '[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z][A-Za-z0-9]*)*?' : token === 'CONDITION' ? '[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*' : '[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?';
+  const field = token.toLowerCase();
+  const list = field === 'condition' ? form.conditions : field === 'region' ? form.regions : [];
+
+  if (list.length === 0) return words;
+
+  // The longest first, so that a value that begins as another does not lose its tail
+  const values = list.map((option) => escape(slug(option.value).toLowerCase())).sort((a, b) => b.length - a.length);
+
+  return listsAlone ? values.join('|') : [...values, words].join('|');
+}
+
+/** The name's parts as the form's values, each list's value spelled as the list spells it */
+function fromParts(parts: Record<string, string | undefined>, form: TagForm): ReadName {
+  const read = { full_name: words(parts.FULLNAME ?? ''), age: parts.AGE ?? null, condition: words(parts.CONDITION ?? ''), region: words(parts.REGION ?? ''), clip_tag: parts.CLIPTAG ? parts.CLIPTAG.toUpperCase() : null };
+  const settledValues = settled(form, read);
+
+  return { ...read, condition: String(settledValues.condition ?? read.condition), region: String(settledValues.region ?? read.region) };
+}
+
 /** What is wrong with setting a clip aside; nothing when all is well. A reason from the list is required. */
 export function validateDiscard(form: TagForm, reason: string, note?: string | null): FieldErrors {
   const errors: FieldErrors = {};

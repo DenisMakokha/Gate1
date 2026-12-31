@@ -24,7 +24,7 @@ const saved: TagValues = { full_name: 'Amina Otieno', age: '34', condition: 'sta
 
 function clip(at: number, over: Partial<ClipView> = {}): ClipView {
   return {
-    mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null,
+    mediaId: `MED-${at}`, clipTag: `C000${at}`, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, proposed: null, displayFilename: null, discard: null,
     storageState: 'not_queued', localPath: `/copies/C000${at}.MP4`, sizeBytes: 10, originalFilename: `C000${at}.MP4`, hasDraft: false, needsName: false, ...over,
   };
 }
@@ -89,6 +89,41 @@ describe('the tagging screen', () => {
 
     expect(hook.result.current.values).toEqual({ full_name: 'Amina' });
     expect(hook.result.current.dirty).toBe(true);
+  });
+
+  it('opens the form with the values read from a file already named as the form names a clip, and says so; a draft or a save comes first', async () => {
+    const read = { full_name: 'Mary Wanjiku', age: '34', condition: 'asthma', region: 'nairobi' };
+    const named = bridge([clip(1, { proposed: read }), clip(2)]);
+    const { hook } = await opened(named);
+
+    expect(hook.result.current.values).toEqual(read);
+    expect(hook.result.current.fromName).toBe(true);
+    expect(hook.result.current.dirty).toBe(false);
+
+    // A draft typed before comes first, and a save too
+    const drafted = bridge([clip(1, { proposed: read })]);
+
+    drafted.tagging.get = vi.fn(async () => ({ ok: true, clip: clip(1, { proposed: read }), form, draft: { full_name: 'Amina' }, playback: plays, src: 'gate1-clip://clip/MED-1' }));
+    const typed = await opened(drafted);
+
+    expect(typed.hook.result.current.values).toEqual({ full_name: 'Amina' });
+    expect(typed.hook.result.current.fromName).toBe(false);
+
+    cleanup();
+    const savedClip = clip(1, { status: 'undecided', values: saved, proposed: read });
+    const savedApi = bridge([savedClip]);
+    const savedHook = renderHook(() => useTagging(savedApi));
+
+    await act(async () => { await savedHook.result.current.open(); });
+    expect(savedHook.result.current.values).toEqual(saved);
+    expect(savedHook.result.current.fromName).toBe(false);
+
+    // A file with a camera's name: nothing to propose, nothing said
+    cleanup();
+    const plain = await opened(bridge([clip(1), clip(2)]));
+
+    expect(plain.hook.result.current.values).toEqual({});
+    expect(plain.hook.result.current.fromName).toBe(false);
   });
 
   it('keeps what is typed at once, and writes it as the clip’s draft a moment after the typing stops', async () => {

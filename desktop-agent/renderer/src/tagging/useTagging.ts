@@ -25,6 +25,8 @@ export type TaggingState = {
   values: TagValues;
   /** Whether anything was typed for this clip since it came on screen (or was in its draft) */
   dirty: boolean;
+  /** The form was opened with the values read from the file's name (since 31 December 2026): said, so that they are checked before the save */
+  fromName: boolean;
   errors: FieldErrors | null;
   playback: Playback | null;
   src: string | null;
@@ -70,7 +72,7 @@ type Action =
   | { type: 'floating'; open: boolean };
 
 const initial: TaggingState = {
-  phase: 'listing', from: null, order: [], clips: {}, at: 0, form: null, values: {}, dirty: false, errors: null, playback: null, src: null,
+  phase: 'listing', from: null, order: [], clips: {}, at: 0, form: null, values: {}, dirty: false, fromName: false, errors: null, playback: null, src: null,
   busy: null, notice: null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false, named: 0, floating: false,
 };
 
@@ -102,7 +104,7 @@ function reduce(state: TaggingState, action: Action): TaggingState {
     }
     case 'show':
       // What was said of a save is kept while the clip it was said of gives way to the next one
-      return { ...state, at: action.at, values: {}, dirty: false, errors: null, notice: action.keepNotice ? state.notice : null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false };
+      return { ...state, at: action.at, values: {}, dirty: false, fromName: false, errors: null, notice: action.keepNotice ? state.notice : null, dialog: null, dialogError: null, conflict: null, closed: null, openedExternal: false };
     case 'opening':
       return { ...state, phase: 'opening', busy: 'opening', errors: null, conflict: null, closed: null, openedExternal: false };
     case 'opened':
@@ -112,9 +114,10 @@ function reduce(state: TaggingState, action: Action): TaggingState {
         busy: null,
         clips: { ...state.clips, [action.answer.clip.mediaId]: action.answer.clip },
         form: action.answer.form,
-        // What the form shows: the draft, else the latest save, else nothing
-        values: action.answer.draft ?? action.answer.clip.values ?? {},
+        // What the form shows: the draft, else the latest save, else what the file's name carries (to be confirmed), else nothing
+        values: action.answer.draft ?? action.answer.clip.values ?? action.answer.clip.proposed ?? {},
         dirty: action.answer.draft !== null,
+        fromName: action.answer.draft === null && action.answer.clip.values === null && action.answer.clip.proposed !== null,
         playback: action.answer.playback,
         src: action.answer.src,
       };

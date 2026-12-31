@@ -34,7 +34,7 @@ function clip(at: number, over: Partial<ClipView> = {}): ClipView {
   const tag = `C000${at}`;
 
   return {
-    mediaId: `MED-${at}`, clipTag: tag, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, displayFilename: null, discard: null,
+    mediaId: `MED-${at}`, clipTag: tag, eventName: 'Nairobi 2027', cardLabel: 'SD-014', status: 'undecided', revision: 1, values: null, proposed: null, displayFilename: null, discard: null,
     storageState: 'not_queued', localPath: `/Users/mary/Movies/Gate1/SD-014/${tag}.MP4`, sizeBytes: 52_180_800, originalFilename: `${tag}.MP4`, hasDraft: false, needsName: false, ...over,
   };
 }

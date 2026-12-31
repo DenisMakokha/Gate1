@@ -278,6 +278,7 @@ export default {
     nameNotGiven: 'The file could not be given its name: {problem}',
     nameNotGivenTaken: 'Another file has that name, so this file keeps its own. Move or rename the other one, then try again.',
     clearTyping: 'Clear what I typed',
+    fromName: 'This file was already named. Its details were read from the name: check them, then save.',
     discard: {
       title: 'Set this clip aside?',
       body: 'The file stays on this computer and is never uploaded. The reason is kept with the clip.',
