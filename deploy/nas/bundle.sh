@@ -65,9 +65,18 @@ printf '%s\n' "$VERSION" > "$STAGE/VERSION"
     rm "$STAGE/files"
 )
 
+# Everything in the bundle is root's and plainly readable, whoever made it: a server unpacks it as
+# root, and the maker's account (a CI machine's runner) owned what it had written into it until
+# 31 December 2026, as the real NAS showed
+chmod 755 "$STAGE"
+chmod 644 "$STAGE/images.tar"
 mkdir -p "$OUT"
 BUNDLE="$OUT/gate1-release-$VERSION.tar.gz"
-tar czf "$BUNDLE" -C "$STAGE" .
+if tar --version 2> /dev/null | grep -q GNU; then
+    tar czf "$BUNDLE" --owner=0 --group=0 -C "$STAGE" .
+else
+    tar czf "$BUNDLE" --uid 0 --gid 0 -C "$STAGE" .
+fi
 
 echo "Made $BUNDLE ($(du -h "$BUNDLE" | cut -f1))"
 echo "On the server, in the folder where it was unpacked: sudo ./install.sh (the first time) or sudo ./upgrade.sh . (after)"
