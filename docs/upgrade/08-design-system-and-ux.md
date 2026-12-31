@@ -968,7 +968,12 @@ said *they are mailed* and the forgotten-password page said *look for a message*
 The line is an error now, and the answers say whether mail is set and whether the
 letter left; *Approvals* says so before a decision and after it, and the
 forgotten-password page says that the server has no mail and to ask an
-administrator.
+administrator. The letters' words are the pages' own too since that day, saying
+only what the server knows, in the roles the dashboard names (*Choose a new
+password*, *We have your ask for an account*, *Your account is ready*, *About
+your ask for an account*, *A test letter*), and each subject is its title and
+the server's name from Settings, where until then every subject said *Gate 1
+System* whatever the administrator had named the server.
 
 **Order** (a page is rebuilt when its phase touches it; no page is restyled twice)
 

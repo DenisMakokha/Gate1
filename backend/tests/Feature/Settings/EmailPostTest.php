@@ -144,9 +144,9 @@ class EmailPostTest extends ApiTestCase
 
         $letter = quoted_printable_decode($this->theLetter());
 
-        $this->assertMatchesRegularExpression('/^Subject: Test Email - Gate 1 System/m', $letter);
+        $this->assertMatchesRegularExpression('/^Subject: A test letter - Gate 1 System/m', $letter);
         $this->assertStringContainsString("<td class='mark'>G1</td>", $letter, 'a letter as the others, in the design\'s look');
-        $this->assertStringContainsString('the mail settings are configured correctly!', $letter);
+        $this->assertStringContainsString('the server can send mail.', $letter);
         $this->assertSame(1, AuditLog::where('action', 'settings.smtp_test')->count());
     }
 

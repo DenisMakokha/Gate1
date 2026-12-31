@@ -143,8 +143,8 @@ The page has two parts, chosen by a tab.
 
 **General**:
 
-- **The name in the server's mails**: what the server calls itself when it
-  writes to people.
+- **The name in the server's mails**: what the server calls itself at the head
+  of every letter it sends, in its subject as on its page.
 - **The dashboard's address**: leave it empty to keep the one the installer set;
   the address in use is written under the field. The links in the server's mails
   (a password reset, an approval, an invitation) lead there.

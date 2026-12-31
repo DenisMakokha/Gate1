@@ -80,6 +80,12 @@ class EmailService
         }
     }
 
+    /** What the server calls itself in its letters (Settings, General); the installer's name until it is set */
+    protected function appName(): string
+    {
+        return (string) SystemSetting::get('app_name', 'Gate 1 System');
+    }
+
     /** Whether a letter can leave this server at all: a mail server is named in the settings (Settings, Mail) */
     public function configured(): bool
     {
@@ -122,7 +128,7 @@ class EmailService
 
     public function sendPasswordReset(string $email, string $name, string $resetUrl): bool
     {
-        return $this->deliver($email, 'Reset Your Password - Gate 1 System', 'password_reset', [
+        return $this->deliver($email, 'Choose a new password', 'password_reset', [
             'name' => $name,
             'reset_url' => $resetUrl,
             'expires' => '1 hour',
@@ -131,14 +137,14 @@ class EmailService
 
     public function sendRegistrationPending(string $email, string $name): bool
     {
-        return $this->deliver($email, 'Registration Received - Gate 1 System', 'registration_pending', [
+        return $this->deliver($email, 'We have your ask for an account', 'registration_pending', [
             'name' => $name,
         ]);
     }
 
     public function sendRegistrationApproved(string $email, string $name, ?string $groupName = null): bool
     {
-        return $this->deliver($email, 'Your Account Has Been Approved - Gate 1 System', 'registration_approved', [
+        return $this->deliver($email, 'Your account is ready', 'registration_approved', [
             'name' => $name,
             'group_name' => $groupName,
             'login_url' => Frontend::url().'/login',
@@ -147,7 +153,7 @@ class EmailService
 
     public function sendRegistrationRejected(string $email, string $name, ?string $reason = null): bool
     {
-        return $this->deliver($email, 'Registration Update - Gate 1 System', 'registration_rejected', [
+        return $this->deliver($email, 'About your ask for an account', 'registration_rejected', [
             'name' => $name,
             'reason' => $reason,
         ]);
@@ -156,16 +162,20 @@ class EmailService
     /** The Settings page's test letter: a letter as the others, in the same look, saying that the post is reached */
     public function sendTestMail(string $email): bool
     {
-        return $this->deliver($email, 'Test Email - Gate 1 System', 'test_mail', []);
+        return $this->deliver($email, 'A test letter', 'test_mail', []);
     }
 
-    /** The letter built in its two forms and handed to the post; one that cannot be built is said in the log, as one that cannot be sent is */
-    protected function deliver(string $to, string $subject, string $template, array $data): bool
+    /**
+     * The letter built in its two forms and handed to the post; one that cannot be built is said in the log, as one
+     * that cannot be sent is. The subject is the letter's title and the server's name (Settings, General): until 31
+     * December 2026 every subject said "Gate 1 System" whatever the administrator had named the server.
+     */
+    protected function deliver(string $to, string $title, string $template, array $data): bool
     {
         try {
             [$page, $words] = $this->letter($template, $data);
 
-            return $this->send($to, $subject, $page, $words);
+            return $this->send($to, $title.' - '.$this->appName(), $page, $words);
         } catch (Throwable $e) {
             Log::error("Email letter {$template} could not be built for {$to}: ".$e->getMessage());
 
@@ -200,7 +210,7 @@ class EmailService
      */
     protected function letter(string $template, array $data): array
     {
-        $appName = (string) SystemSetting::get('app_name', 'Gate 1 System');
+        $appName = $this->appName();
         $appUrl = Frontend::url();
 
         // A letter is built when it is asked for, from what its own caller passes, and says what it was given as it
@@ -213,42 +223,42 @@ class EmailService
         $action = $this->action(...);
 
         $content = match ($template) {
+            // The words are the pages' own (since 31 December 2026): what the server knows to be true, in the roles the
+            // dashboard names, and nothing of "we regret to inform you"
             'password_reset' => "
-                <h1>Reset Your Password</h1>
+                <h1>Choose a new password</h1>
                 <p>Hi {$said['name']},</p>
-                <p>We received a request to reset your password. Click the button below to create a new password:</p>
-                {$action('Reset Password', $said['reset_url'])}
-                <p class='highlight'>This link will expire in {$said['expires']}. If you didn't request this, you can safely ignore this email.</p>
+                <p>Someone asked for a new password for your account. If it was you, choose it here:</p>
+                {$action('Choose a new password', $said['reset_url'])}
+                <p class='highlight'>The link works once, for an hour. If you did not ask for this, ignore this letter: your password stays as it is.</p>
             ",
 
             'registration_pending' => "
-                <h1>Registration Received</h1>
+                <h1>We have your ask for an account</h1>
                 <p>Hi {$said['name']},</p>
-                <p>Thank you for registering with Gate 1 System. Your application has been received and is pending approval.</p>
-                <p class='highlight'>An administrator will review your application shortly. You'll receive an email once your account has been approved.</p>
-                <p>If you have any questions, please contact your supervisor or the system administrator.</p>
+                <p>An administrator, the coordinator or a group leader looks at it next. There is nothing for you to do until then.</p>
+                <p class='highlight'>When your account is ready, you get another letter from us. In a hurry? Ask an administrator.</p>
             ",
 
             'registration_approved' => "
-                <h1>Welcome to Gate 1 System!</h1>
+                <h1>Your account is ready</h1>
                 <p>Hi {$said['name']},</p>
-                <p>Great news! Your account has been approved and you can now access the system.</p>
-                ".($said['group_name'] !== '' ? "<p class='highlight'>You have been assigned to: <strong>{$said['group_name']}</strong></p>" : '')."
-                {$action('Login Now', $said['login_url'])}
-                <p>If you have any questions, please contact your group leader or the system administrator.</p>
+                <p>You can sign in from now on, as an editor.".($said['group_name'] !== '' ? " You are in <strong>{$said['group_name']}</strong>." : '')."</p>
+                {$action('Sign in', $said['login_url'])}
+                <p>The Help page on the dashboard answers most questions.</p>
             ",
 
             'registration_rejected' => "
-                <h1>Registration Update</h1>
+                <h1>About your ask for an account</h1>
                 <p>Hi {$said['name']},</p>
-                <p>We regret to inform you that your registration request could not be approved at this time.</p>
-                ".($said['reason'] !== '' ? "<p class='highlight'><strong>Reason:</strong> {$said['reason']}</p>" : '').'
-                <p>If you believe this was a mistake or have questions, please contact the system administrator.</p>
+                <p>Your account has not been given.</p>
+                ".($said['reason'] !== '' ? "<p class='highlight'>The reason: <strong>{$said['reason']}</strong></p>" : '').'
+                <p>Think this is a mistake? Talk to a group leader or an administrator.</p>
             ',
 
             'test_mail' => '
-                <h1>Test Email</h1>
-                <p>This is a test email from Gate 1 System. If you received this, the mail settings are configured correctly!</p>
+                <h1>This is a test letter</h1>
+                <p>It was sent from the Mail part of Settings. Since it reached you, the server can send mail.</p>
             ',
 
             default => '<p>Email content not found.</p>',

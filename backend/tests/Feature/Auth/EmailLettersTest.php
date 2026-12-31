@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\Event;
 use App\Models\Group;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\EmailService;
 use App\Support\Design;
@@ -75,15 +76,15 @@ class EmailLettersTest extends ApiTestCase
 
         // And each carries its words alone, for a reader that shows no page: no style, each link spelled out
         $words = <<<'WORDS'
-        Reset Your Password
+        Choose a new password
 
         Hi Jane Wanjiru,
 
-        We received a request to reset your password. Click the button below to create a new password:
+        Someone asked for a new password for your account. If it was you, choose it here:
 
-        Reset Password: HOME/reset-password?token=abc
+        Choose a new password: HOME/reset-password?token=abc
 
-        This link will expire in 1 hour. If you didn't request this, you can safely ignore this email.
+        The link works once, for an hour. If you did not ask for this, ignore this letter: your password stays as it is.
 
         Gate 1 System
         HOME
@@ -91,34 +92,41 @@ class EmailLettersTest extends ApiTestCase
 
         $this->assertSame(str_replace('HOME', $home, $words)."\n", $reset['text']);
         $this->assertStringNotContainsString('{', $pending['text']);
-        $this->assertStringContainsString("Login Now: {$home}/login", $intoGroup['text']);
-        $this->assertStringContainsString('You have been assigned to: Nairobi East', $intoGroup['text']);
+        $this->assertStringContainsString("Sign in: {$home}/login", $intoGroup['text']);
+        $this->assertStringContainsString('You are in Nairobi East.', $intoGroup['text']);
 
-        $this->assertSame('Reset Your Password - Gate 1 System', $reset['subject']);
+        // The subjects say what the letter is about, and the server's name as the administrator set it (Settings, General)
+        $this->assertSame('Choose a new password - Gate 1 System', $reset['subject']);
         $this->assertStringContainsString('<p>Hi Jane Wanjiru,</p>', $reset['html']);
-        $this->assertMatchesRegularExpression("~<a href='".preg_quote($home.'/reset-password?token=abc', '~')."' style='[^']*'>Reset Password</a>~", $reset['html']);
-        $this->assertStringContainsString('This link will expire in 1 hour.', $reset['html']);
+        $this->assertMatchesRegularExpression("~<a href='".preg_quote($home.'/reset-password?token=abc', '~')."' style='[^']*'>Choose a new password</a>~", $reset['html']);
+        $this->assertStringContainsString('The link works once, for an hour.', $reset['html']);
 
-        $this->assertSame('Registration Received - Gate 1 System', $pending['subject']);
+        $this->assertSame('We have your ask for an account - Gate 1 System', $pending['subject']);
         $this->assertStringContainsString('<p>Hi Jane Wanjiru,</p>', $pending['html']);
-        $this->assertStringContainsString('pending approval', $pending['html']);
-        $this->assertStringNotContainsString('assigned to', $pending['html']);
+        $this->assertStringContainsString('looks at it next', $pending['html']);
+        $this->assertStringNotContainsString('You are in', $pending['html']);
 
-        $this->assertSame('Your Account Has Been Approved - Gate 1 System', $intoGroup['subject']);
+        $this->assertSame('Your account is ready - Gate 1 System', $intoGroup['subject']);
         $this->assertStringContainsString('<p>Hi Peter Kamau,</p>', $intoGroup['html']);
-        $this->assertStringContainsString('You have been assigned to: <strong>Nairobi East</strong>', $intoGroup['html']);
-        $this->assertMatchesRegularExpression("~<a href='".preg_quote($home.'/login', '~')."' style='[^']*'>Login Now</a>~", $intoGroup['html']);
+        $this->assertStringContainsString('You are in <strong>Nairobi East</strong>.', $intoGroup['html']);
+        $this->assertMatchesRegularExpression("~<a href='".preg_quote($home.'/login', '~')."' style='[^']*'>Sign in</a>~", $intoGroup['html']);
 
         $this->assertSame('peter@example.com', $intoGroup['to']);
         $this->assertStringContainsString('<p>Hi Mary Naliaka,</p>', $noGroup['html']);
-        $this->assertStringNotContainsString('assigned to', $noGroup['html'], 'a person approved into no group is told nothing about a group');
+        $this->assertStringNotContainsString('You are in', $noGroup['html'], 'a person approved into no group is told nothing about a group');
 
-        $this->assertSame('Registration Update - Gate 1 System', $withReason['subject']);
+        $this->assertSame('About your ask for an account - Gate 1 System', $withReason['subject']);
         $this->assertStringContainsString('<p>Hi Sam Otieno,</p>', $withReason['html']);
-        $this->assertStringContainsString('<strong>Reason:</strong> The meeting is full', $withReason['html']);
+        $this->assertStringContainsString('The reason: <strong>The meeting is full</strong>', $withReason['html']);
 
         $this->assertStringContainsString('<p>Hi Ann Achieng,</p>', $noReason['html']);
-        $this->assertStringNotContainsString('Reason:', $noReason['html'], 'a refusal without a reason says nothing about one');
+        $this->assertStringNotContainsString('The reason:', $noReason['html'], 'a refusal without a reason says nothing about one');
+
+        // What the administrator named the server is what its subjects say
+        SystemSetting::set('app_name', 'Gate Nine');
+        $this->mail->sendTestMail('jane@example.com');
+
+        $this->assertSame('A test letter - Gate Nine', $this->mail->letters[6]['subject']);
     }
 
     public function test_what_a_letter_says_is_as_it_was_typed_whatever_characters_it_holds(): void
@@ -131,7 +139,7 @@ class EmailLettersTest extends ApiTestCase
         $this->assertStringContainsString('<p>Hi O&#039;Brien &amp; &lt;b&gt;Sons&lt;/b&gt;,</p>', $approved['html']);
         $this->assertStringContainsString('<strong>Nairobi &lt;East&gt;</strong>', $approved['html']);
         $this->assertStringNotContainsString('<b>Sons</b>', $approved['html']);
-        $this->assertStringContainsString('<strong>Reason:</strong> Not &lt;this&gt; &amp; that', $refused['html']);
+        $this->assertStringContainsString('<strong>Not &lt;this&gt; &amp; that</strong>', $refused['html']);
         $this->assertStringNotContainsString('<this>', $refused['html']);
     }
 
@@ -177,7 +185,7 @@ class EmailLettersTest extends ApiTestCase
         $this->assertStringNotContainsString('background-color: #', $letter['html']);
         $this->assertStringNotContainsString('bgcolor=', $letter['html']);
         $this->assertStringContainsString("<a href='https://dashboard.test/reset-password?token=abc'", $letter['html'], 'the link is there all the same');
-        $this->assertStringContainsString('Reset Password: https://dashboard.test/reset-password?token=abc', $letter['text']);
+        $this->assertStringContainsString('Choose a new password: https://dashboard.test/reset-password?token=abc', $letter['text']);
         Log::shouldHaveReceived('error', ['design/tokens.json was not found beside the server nor one level above it: a letter goes out uncoloured.'])->once();
     }
 
@@ -216,9 +224,9 @@ class EmailLettersTest extends ApiTestCase
         [$letter] = $this->mail->letters;
 
         $this->assertSame('mary@example.com', $letter['to']);
-        $this->assertSame('Registration Received - Gate 1 System', $letter['subject']);
+        $this->assertSame('We have your ask for an account - Gate 1 System', $letter['subject']);
         $this->assertStringContainsString('<p>Hi Mary Wanjiku,</p>', $letter['html']);
-        $this->assertStringContainsString('pending approval', $letter['html']);
+        $this->assertStringContainsString('looks at it next', $letter['html']);
     }
 
     public function test_approving_and_refusing_are_answered_and_the_person_is_told(): void
@@ -237,9 +245,9 @@ class EmailLettersTest extends ApiTestCase
 
         $this->assertSame('peter@example.com', $approved['to']);
         $this->assertStringContainsString('<p>Hi Peter Kamau,</p>', $approved['html']);
-        $this->assertStringContainsString('You have been assigned to: <strong>Nairobi East</strong>', $approved['html']);
+        $this->assertStringContainsString('You are in <strong>Nairobi East</strong>.', $approved['html']);
         $this->assertSame('mary@example.com', $refused['to']);
-        $this->assertStringContainsString('<strong>Reason:</strong> The meeting is full.', $refused['html']);
+        $this->assertStringContainsString('The reason: <strong>The meeting is full.</strong>', $refused['html']);
     }
 
     public function test_where_no_mail_is_configured_the_letters_are_built_and_the_person_is_answered_all_the_same(): void
@@ -256,7 +264,7 @@ class EmailLettersTest extends ApiTestCase
 
         // The arguments go with the ask: a spy counts the calls made before it against the first expectation it is given.
         // Said at the level every install keeps (LOG_LEVEL=error): until 31 December 2026 it was a warning, which no real server wrote
-        Log::shouldHaveReceived('error', ['A letter was not sent: the server has no mail server set (Settings, Mail). To jane@example.com: Reset Your Password - Gate 1 System'])->once();
+        Log::shouldHaveReceived('error', ['A letter was not sent: the server has no mail server set (Settings, Mail). To jane@example.com: Choose a new password - Gate 1 System'])->once();
         Log::shouldNotHaveReceived('warning');
     }
 }
