@@ -579,6 +579,8 @@ jobs:
       # host's jq and ffmpeg taken out of its way, through the image's
       - name: On a Synology the server takes other ports, nothing goes to a volume that is not there, and the rehearsal lends the image's tools
         run: |
+          # The installer's and the rehearsal's words are kept in a file through tee: their own exit must count
+          set -o pipefail
           cd $STACK
           CA=$RUNNER_TEMP/gate1-ca.crt
           MARK=$RUNNER_TEMP/synoinfo.conf
@@ -610,7 +612,7 @@ jobs:
           sudo rm -rf /volume1/gate1/{masters,landing,proxies,thumbs,db-backups,postgres,redis,tls,www}
           sudo mv .env "$RUNNER_TEMP/env-first"
           sudo env "PATH=$PATH" SYNOLOGY_MARK="$MARK" GATE1_SITE=localhost GATE1_ADDRESS=127.0.0.1 GATE1_BIND_ADDRESS=127.0.0.1 \
-            ./install.sh | tee "$RUNNER_TEMP/synology.log"
+            GATE1_ADMIN_NAME="CI" GATE1_ADMIN_EMAIL="$ADMIN_EMAIL" GATE1_ADMIN_PASSWORD="$ADMIN_PASSWORD" ./install.sh | tee "$RUNNER_TEMP/synology.log"
           grep -q 'so the settings were given 8080 and 8443' "$RUNNER_TEMP/synology.log"
           grep -q 'Dashboard:   https://localhost:8443/dashboard/' "$RUNNER_TEMP/synology.log"
           grep -q 'The port is part of the address' "$RUNNER_TEMP/synology.log"
@@ -626,10 +628,12 @@ jobs:
           # An administrator's invitation leads to the port: the server knows its own address with it
           sudo docker compose exec -T app php artisan tinker --execute='echo \App\Support\Frontend::url();' 2> /dev/null | tail -1 | grep -qx 'https://localhost:8443/dashboard'
 
-          # The rehearsal on 8443, with no jq and no ffmpeg for it on the host: the image's are used
+          # The rehearsal on 8443, with no jq and no ffmpeg for it on the host: the image's are used.
+          # Every tool of the host is linked into a folder of its own but those two (/bin and /usr/bin
+          # name the same files on this machine, so a second link takes the first's place)
           mkdir -p "$RUNNER_TEMP/without"
           for folder in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
-            [ -d "$folder" ] && find "$folder" -maxdepth 1 \( -type f -o -type l \) -exec ln -s -t "$RUNNER_TEMP/without" {} +
+            [ -d "$folder" ] && find "$folder" -maxdepth 1 \( -type f -o -type l \) -exec ln -sf -t "$RUNNER_TEMP/without" {} +
           done
           rm -f "$RUNNER_TEMP/without/jq" "$RUNNER_TEMP/without/ffmpeg"
           sudo env "PATH=$RUNNER_TEMP/without" ./rehearse-uploads.sh --count 3 --parallel 1 | tee "$RUNNER_TEMP/rehearsal-synology.log"
