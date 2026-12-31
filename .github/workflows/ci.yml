@@ -594,14 +594,14 @@ jobs:
           health https://localhost
 
           # A folder under a volume that is not on the server: refused before anything is made
-          sudo cp .env "$RUNNER_TEMP/env-kept"
+          sudo cp -p .env "$RUNNER_TEMP/env-kept"
           sudo sed -i 's#^GATE1_LANDING_PATH=.*#GATE1_LANDING_PATH=/volumeNVMe/gate1/landing#' .env
           if sudo env "PATH=$PATH" ./install.sh > "$RUNNER_TEMP/paths.log" 2>&1; then
             echo "The installer took a path under a volume that is not on the server"; exit 1
           fi
           grep -q '/volumeNVMe/gate1/landing is not on this server: /volumeNVMe does not exist' "$RUNNER_TEMP/paths.log"
           if sudo ls -d /volumeNVMe > /dev/null 2>&1; then echo "The folder was made all the same"; exit 1; fi
-          sudo cp "$RUNNER_TEMP/env-kept" .env
+          sudo cp -p "$RUNNER_TEMP/env-kept" .env
 
           # A Synology as it came: no stack and no folders of Gate 1, a fresh settings file. It is given 8080 and
           # 8443, and the server answers there (a settings file cannot be made fresh beside data that was made with
@@ -615,6 +615,8 @@ jobs:
           grep -q 'Dashboard:   https://localhost:8443/dashboard/' "$RUNNER_TEMP/synology.log"
           grep -q 'The port is part of the address' "$RUNNER_TEMP/synology.log"
           [ "$(sudo grep -cE '^GATE1_HTTP_PORT=8080$|^GATE1_HTTPS_PORT=8443$' .env)" = 2 ]
+          # A fresh authority was made with the fresh settings: the checks get that one
+          sudo cp /volume1/gate1/tls/ca.crt "$CA" && sudo chmod 644 "$CA"
           health https://localhost:8443
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost:8443/dashboard/)" = 200
           curl --cacert $CA -fsS https://localhost:8443/ | grep -q 'Gate 1 is on this server'
