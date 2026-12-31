@@ -184,7 +184,9 @@ $group = \App\Models\Group::create([
 ENV_ARGS=()
 for WHO in editor qa leader teamlead qalead backuplead backup admin; do
     KEY=$(printf '%s' "$WHO" | tr '[:lower:]' '[:upper:]')
-    eval "EMAIL=\${${WHO}_EMAIL}; PASSWORD=\${${WHO}_PASSWORD}"
+    # The editor's and QA's variables were named first, in upper case
+    case "$WHO" in editor) V=EDITOR ;; qa) V=QA ;; *) V=$WHO ;; esac
+    eval "EMAIL=\${${V}_EMAIL}; PASSWORD=\${${V}_PASSWORD}"
     ENV_ARGS+=(-e "REHEARSAL_${KEY}_EMAIL=$EMAIL" -e "REHEARSAL_${KEY}_PASSWORD=$PASSWORD")
 done
 compose exec -T "${ENV_ARGS[@]}" app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
