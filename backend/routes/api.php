@@ -49,8 +49,16 @@ Route::get('/health', function () {
     return response()->json([
         'status' => 'healthy',
         'app' => config('app.name'),
-        // The name the administrator gave this server (Settings, General) for the welcome page; the app's own until one is set
-        'name' => trim((string) \App\Models\SystemSetting::get('app_name', '')) ?: config('app.name'),
+        // The name the administrator gave this server (Settings, General) for the welcome page; the app's own
+        // until one is set. This answer is what a new server is waited on, before its migrations have run,
+        // so it must stand without the settings table
+        'name' => value(function () {
+            try {
+                return trim((string) \App\Models\SystemSetting::get('app_name', '')) ?: config('app.name');
+            } catch (\Throwable) {
+                return config('app.name');
+            }
+        }),
         'version' => '1.0.0',
         'timestamp' => now()->toISOString(),
         'services' => [
