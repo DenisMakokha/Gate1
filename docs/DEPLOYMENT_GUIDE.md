@@ -271,9 +271,21 @@ for each; every file is reported copied with its hash and then named; the
 clips go up over HTTPS in pieces; the copy is said to be over; the stack's
 workers make the previews; and a QA account watches them back. (Until 31
 December 2026 the clips were written into the database instead of being
-brought in.) It ends with what was measured: how fast the clips came in, and
-how long the previews took. What it leaves behind has a name: an event
-`REHEARSAL-<time>`, a card `REH-<number>` and two accounts, nothing else.
+brought in.) Then every role's journey is walked through the calls the
+dashboard's pages make, since the same day: the coordinator's oversight of the
+meeting and the closing begun; a group leader's nudge, which reaches the
+editor as a notification, and the sign-off; QA's report of an issue and the
+QA lead's taking it in hand and resolving it; the backup board, a disk put in
+service and the coverage; and the administrator's closing of the meeting.
+Where the sign-off is refused (the backup has not come), the administrator
+exempts the editor, as in a meeting. It ends with what was measured: how
+fast the clips came in, and how long the previews took, and it fails when a
+step of any journey fails. What it leaves behind has a name: an event
+`REHEARSAL-<time>`, a group and a card `REH-<number>`, a disk `REH-<time>`,
+and an account of each role, `rehearsal-<role>-<time>@gate1.local`, nothing
+else. One account more, `rehearsal-admin-<time>`, is made for the rehearsal
+alone and loses its role the moment the rehearsal ends, however it ends;
+should the machine stop it outright, take its role away on Users.
 
 The server certificate lives two years. `upgrade.sh` and `install.sh` make a
 new one when fewer than 90 days remain; a server that runs two years without

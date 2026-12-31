@@ -12,7 +12,7 @@ sections 3 and 4.
 | `upgrade.sh` | Brings a new release: a database copy first, then the new version; goes back if that fails |
 | `rollback.sh` | Returns to a version that ran on this server before |
 | `backup.sh` | One copy of the database and of the settings |
-| `rehearse-uploads.sh` | Tries the whole chain by the agent's own sequence of calls: a card seen and named, its copy begun, each file reported copied and named, the clips brought in, previews made, watched back |
+| `rehearse-uploads.sh` | Tries the whole chain by the agent's own sequence of calls: a card seen and named, its copy begun, each file reported copied and named, the clips brought in, previews made, watched back; then every role's journey by the calls the dashboard's pages make: oversight, a nudge, QA's report and its resolution, the backup board and a disk, the sign-off and the closing of the meeting |
 | `bundle-installers.sh` | Makes the bundle of the agent's installers from a folder that holds those of one version, as CI keeps them, with the list the welcome page reads. Run it on a machine with the repository and Node.js, like `bundle.sh` |
 | `publish-installers.sh` | Puts an unpacked bundle of the installers on this server, after checking every file against the bundle's list |
 | `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |

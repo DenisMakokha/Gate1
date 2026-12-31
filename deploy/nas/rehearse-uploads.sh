@@ -10,17 +10,26 @@
 #
 # Needs curl, jq, openssl, ffmpeg and Docker. What the rehearsal leaves behind
 # has a name of its own, and nothing else is touched: an event
-# REHEARSAL-<time>, an editor rehearsal-<time>@gate1.local and a QA
-# rehearsal-qa-<time>@gate1.local, a card REH-<number>, their clips and the
-# files of those clips.
+# REHEARSAL-<time>; a group REH-<number> of it; accounts rehearsal-<time>,
+# rehearsal-qa-<time>, rehearsal-leader-<time>, rehearsal-teamlead-<time>,
+# rehearsal-qalead-<time>, rehearsal-backuplead-<time> and
+# rehearsal-backup-<time> at gate1.local; a card REH-<number>; their clips and
+# the files of those clips. One account more is made for the rehearsal alone,
+# rehearsal-admin-<time>, and loses its role the moment the rehearsal ends,
+# however it ends.
 #
 # The accounts and the event are made here, for the rehearsal has no
-# administrator. Everything after that is the agent's own sequence of calls
-# over HTTPS (docs/upgrade/03-api.md, sections 3 to 7): the card is seen and
-# named, its copy is begun with the files on it and the server makes a record
-# for each, every file is reported copied with its hash and then named, it
-# goes up in pieces, and the copy is said to be over. Until 31 December 2026
-# the clips were written into the database from here instead.
+# administrator of its own. Everything after that is the agent's own sequence
+# of calls over HTTPS (docs/upgrade/03-api.md, sections 3 to 7): the card is
+# seen and named, its copy is begun with the files on it and the server makes
+# a record for each, every file is reported copied with its hash and then
+# named, it goes up in pieces, and the copy is said to be over. Until 31
+# December 2026 the clips were written into the database from here instead.
+# Then every role's journey is walked through the calls the dashboard's pages
+# make (web-dashboard/src): the coordinator's oversight and the closing of the
+# meeting, a leader's nudge and sign-off, QA's report and the QA lead's
+# correction, the backup team's settings and disk, the editor's own day, and
+# the administrator's finish.
 
 set -euo pipefail
 
@@ -52,7 +61,19 @@ CA=$(env_get GATE1_TLS_PATH)/ca.crt
 BASE="https://$SITE"
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"; unmake_admin' EXIT
+
+# The rehearsal's administrator loses its role when the rehearsal ends, however it ends
+ADMIN_UNMADE=0
+unmake_admin() {
+    [ "$ADMIN_UNMADE" = 1 ] || return 0
+    ADMIN_UNMADE=0
+    compose exec -T -e REHEARSAL_ADMIN_EMAIL="$ADMIN_EMAIL" \
+        app php artisan tinker --execute='
+            $user = \App\Models\User::where("email", getenv("REHEARSAL_ADMIN_EMAIL"))->first();
+            if ($user) { $user->roles()->detach(); $user->update(["is_active" => false, "approval_status" => "rejected"]); }
+        ' > /dev/null 2>&1 || warn "The rehearsal's administrator $ADMIN_EMAIL could not be unmade: take its role away on Users."
+}
 
 # ---------------------------------------------------------------------------
 # Calls
@@ -94,6 +115,10 @@ EDITOR_PASSWORD=$(openssl rand -hex 16)
 # Whoever checks the footage itself may take it out; an editor may not, by design
 QA_EMAIL="rehearsal-qa-$STAMP@gate1.local"
 QA_PASSWORD=$(openssl rand -hex 16)
+# The other roles, whose journeys are walked once the clips are in
+for WHO in leader teamlead qalead backuplead backup admin; do
+    eval "${WHO}_EMAIL=\$(printf 'rehearsal-%s-%s@gate1.local' "$WHO" "$STAMP"); ${WHO}_PASSWORD=\$(openssl rand -hex 16)"
+done
 
 # ---------------------------------------------------------------------------
 say "Making $COUNT clips (thirteen seconds each: a piece and a little more)"
@@ -120,44 +145,50 @@ TOTAL_BYTES=$(printf '%s\n' "$MANIFEST" | awk -F'|' '{ sum += $3 } END { print s
 note "$(awk -v b="$TOTAL_BYTES" 'BEGIN { printf "%.1f", b / 1048576 }') MB in $((SECONDS - START)) seconds."
 
 # ---------------------------------------------------------------------------
-# The rehearsal's accounts and its meeting. This runs in the app container,
-# through tinker.
+# The rehearsal's accounts, its group and its meeting, through tinker in the app container.
+say "Making the rehearsal's accounts, group and meeting"
 REGISTER='
-$editor = \App\Models\User::create([
-    "name" => "Rehearsal",
-    "email" => getenv("REHEARSAL_EDITOR_EMAIL"),
-    "password" => \Illuminate\Support\Facades\Hash::make(getenv("REHEARSAL_EDITOR_PASSWORD")),
-    "email_verified_at" => now(),
-    "is_active" => true,
-    "approval_status" => "approved",
-    "approved_at" => now(),
-]);
-$editor->roles()->attach(\App\Models\Role::where("slug", "editor")->value("id"));
-$qa = \App\Models\User::create([
-    "name" => "Rehearsal QA",
-    "email" => getenv("REHEARSAL_QA_EMAIL"),
-    "password" => \Illuminate\Support\Facades\Hash::make(getenv("REHEARSAL_QA_PASSWORD")),
-    "email_verified_at" => now(),
-    "is_active" => true,
-    "approval_status" => "approved",
-    "approved_at" => now(),
-]);
-$qa->roles()->attach(\App\Models\Role::where("slug", "qa")->value("id"));
+$people = [];
+foreach (["editor", "qa", "leader", "teamlead", "qalead", "backuplead", "backup", "admin"] as $who) {
+    $slug = ["teamlead" => "team-lead", "qalead" => "qa-lead", "backuplead" => "backup-lead"][$who] ?? $who;
+    $key = "REHEARSAL_" . strtoupper($who);
+    $user = \App\Models\User::create([
+        "name" => "Rehearsal " . $who,
+        "email" => getenv($key . "_EMAIL"),
+        "password" => \Illuminate\Support\Facades\Hash::make(getenv($key . "_PASSWORD")),
+        "email_verified_at" => now(),
+        "is_active" => true,
+        "approval_status" => "approved",
+        "approved_at" => now(),
+    ]);
+    $user->roles()->attach(\App\Models\Role::where("slug", $slug)->value("id"));
+    $people[$who] = $user;
+}
 $event = \App\Models\Event::create([
     "name" => "Rehearsal of " . now()->toDateTimeString(),
     "code" => getenv("REHEARSAL_EVENT"),
     "start_date" => today(),
-    "created_by" => $editor->id,
+    "created_by" => $people["editor"]->id,
     "status" => "active",
 ]);
+$group = \App\Models\Group::create([
+    "group_code" => "REH-" . substr(getenv("REHEARSAL_EVENT"), -6),
+    "name" => "Rehearsal " . now()->toDateTimeString(),
+    "event_id" => $event->id,
+    "leader_id" => $people["leader"]->id,
+]);
+\Illuminate\Support\Facades\DB::table("group_members")->insert([
+    "group_id" => $group->id, "user_id" => $people["editor"]->id, "created_at" => now(), "updated_at" => now(),
+]);
 '
-
-say "Making the rehearsal's editor, QA and meeting"
-compose exec -T \
-    -e REHEARSAL_EDITOR_EMAIL="$EDITOR_EMAIL" -e REHEARSAL_EDITOR_PASSWORD="$EDITOR_PASSWORD" \
-    -e REHEARSAL_QA_EMAIL="$QA_EMAIL" -e REHEARSAL_QA_PASSWORD="$QA_PASSWORD" \
-    -e REHEARSAL_EVENT="$EVENT" \
-    app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
+ENV_ARGS=()
+for WHO in editor qa leader teamlead qalead backuplead backup admin; do
+    KEY=$(printf '%s' "$WHO" | tr '[:lower:]' '[:upper:]')
+    eval "EMAIL=\${${WHO}_EMAIL}; PASSWORD=\${${WHO}_PASSWORD}"
+    ENV_ARGS+=(-e "REHEARSAL_${KEY}_EMAIL=$EMAIL" -e "REHEARSAL_${KEY}_PASSWORD=$PASSWORD")
+done
+compose exec -T "${ENV_ARGS[@]}" app php artisan tinker --execute="$REGISTER" > /dev/null 2>&1 || die "The rehearsal's accounts could not be made."
+ADMIN_UNMADE=1
 
 # ---------------------------------------------------------------------------
 REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' -d "{\"email\":\"$EDITOR_EMAIL\",\"password\":\"$EDITOR_PASSWORD\"}")
@@ -385,6 +416,91 @@ note "$WATCHED of $COUNT watched back in $((SECONDS - START)) seconds."
 grep '^FAIL' "$WORK/watched" | head -20 | sed 's/^/    /' || true
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Every role's journey through what the rehearsal made, by the calls the
+# dashboard's pages make: what fails is said here, and the rehearsal fails with it.
+say "Every role's journey"
+JOURNEY_PASSED=0; JOURNEY_FAILED=0
+journey() { # who method path wanted [curl's arguments]
+    local who=$1 method=$2 path=$3 want=$4 reply code token said
+    shift 4
+    token=$(eval "printf '%s' \"\${T_$who}\"")
+    reply=$(ask "$method" "$path" "$token" -H 'Accept: application/json' "$@")
+    code=$(printf '%s' "$reply" | status)
+    said=$(printf '%s' "$reply" | body | jq -r '.error // .message // empty' 2> /dev/null | head -c 120 | tr '\n' ' ')
+    if [ "$code" = "$want" ]; then
+        JOURNEY_PASSED=$((JOURNEY_PASSED + 1))
+        note "$who: $method $path, $code"
+    else
+        JOURNEY_FAILED=$((JOURNEY_FAILED + 1))
+        warn "$who: $method $path gave $code, wanted $want: ${said:-$(printf '%s' "$reply" | body | head -c 160 | tr '\n' ' ')}"
+    fi
+    REPLY=$reply
+}
+T_editor=$TOKEN; T_qa=$QA_TOKEN
+for WHO in leader teamlead qalead backuplead backup admin; do
+    REPLY=$(call POST /api/auth/login -H 'Content-Type: application/json' \
+        -d "{\"email\":\"$(eval "printf '%s' \"\${${WHO}_EMAIL}\"")\",\"password\":\"$(eval "printf '%s' \"\${${WHO}_PASSWORD}\"")\"}")
+    eval "T_$WHO=\$(printf '%s' \"\$REPLY\" | body | jq -r '.authorization.token // empty')"
+done
+
+# The rehearsal's meeting, by its code, so that another meeting's is never touched
+REPLY=$(ask GET /api/events/active "$TOKEN")
+EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '.event | select(.code == $c) | .id // empty')
+if [ -z "$EID" ]; then
+    REPLY=$(ask GET /api/events "$T_teamlead")
+    EID=$(printf '%s' "$REPLY" | body | jq -r --arg c "$EVENT" '(.events // .data // .)[] | select(.code == $c) | .id')
+fi
+[ -n "$EID" ] || die "The rehearsal's meeting $EVENT was not found for the journeys."
+REPLY=$(ask GET /api/auth/me "$TOKEN")
+EDITOR_ID=$(printf '%s' "$REPLY" | body | jq -r '.user.id // empty')
+FIRST_CLIP=$(head -n 1 "$PLAN" | cut -d'|' -f4)
+
+# The coordinator: the meeting as it stands, its exceptions, its editors, and the closing begun
+journey teamlead GET "/api/oversight/overview?event_id=$EID" 200
+journey teamlead GET "/api/oversight/exceptions?event_id=$EID" 200
+journey teamlead GET "/api/oversight/editors?event_id=$EID" 200
+journey teamlead GET "/api/closeout?event_id=$EID" 200
+journey teamlead POST /api/closeout/start 200 -H 'Content-Type: application/json' -d "{\"event_id\":$EID}"
+# The group leader: their editors, a nudge that reaches the editor, and the sign-off
+journey leader GET "/api/oversight/editors?event_id=$EID" 200
+journey leader POST "/api/oversight/editors/$EDITOR_ID/nudge?event_id=$EID" 201 -H 'Content-Type: application/json' \
+    -d '{"message":"Your clips are all in. Thank you."}'
+journey editor GET /api/notifications 200
+NOTICED=$(printf '%s' "$REPLY" | body | jq -r '(.notifications // .) | length')
+[ "${NOTICED:-0}" -ge 1 ] && note "The editor was told: $NOTICED notification(s)." || { warn "The nudge did not reach the editor."; JOURNEY_FAILED=$((JOURNEY_FAILED + 1)); }
+journey editor GET /api/dashboard/my-day 200
+REPLY=$(ask GET "/api/closeout?event_id=$EID" "$T_leader")
+SIGNOFF=$(printf '%s' "$REPLY" | body | jq -r --arg e "$EDITOR_ID" '.editors[] | select(.user_id == ($e | tonumber)) | .signoff.id // empty')
+[ -n "$SIGNOFF" ] || { warn "The editor has no sign-off on the close-out."; JOURNEY_FAILED=$((JOURNEY_FAILED + 1)); }
+# Ready when every clip is named, on the server and on a disk; no backup round comes in a rehearsal,
+# so where the leader's sign-off is refused for that, the administrator exempts the editor, as in a
+# meeting where the backup has not reached a desk
+journey leader POST "/api/closeout/signoffs/${SIGNOFF:-0}/sign-off" 200
+if [ "$(printf '%s' "$REPLY" | status)" = 409 ]; then
+    note "The editor is not ready to be signed: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
+    journey admin POST "/api/closeout/signoffs/${SIGNOFF:-0}/exempt" 200 -H 'Content-Type: application/json' \
+        -d '{"reason":"Rehearsal: no backup round has come."}'
+fi
+# QA: an issue on a clip, taken in hand and resolved by the QA lead; the day's quality
+journey qa POST /api/issues/report 201 -H 'Content-Type: application/json' \
+    -d "{\"media_id\":\"$FIRST_CLIP\",\"type\":\"blurry\",\"severity\":\"medium\",\"description\":\"Soft at the edges.\"}"
+ISSUE=$(printf '%s' "$REPLY" | body | jq -r '.issue_id // empty')
+journey qalead POST "/api/issues/${ISSUE:-ISS-none}/acknowledge" 200
+journey qalead POST "/api/issues/${ISSUE:-ISS-none}/resolve" 200 -H 'Content-Type: application/json' -d '{"resolution_notes":"Looked at again: as the camera made it."}'
+journey qalead GET "/api/quality-control?event_id=$EID" 200
+# The backup team: the board, a disk in service, the coverage
+journey backuplead GET "/api/backup?event_id=$EID" 200
+journey backuplead POST /api/backup/disks 201 -H 'Content-Type: application/json' \
+    -d "{\"label\":\"REH-$STAMP\",\"capacity_bytes\":4000000000000,\"location\":\"Rehearsal\"}"
+journey backup GET "/api/backup/coverage?event_id=$EID" 200
+# The administrator: the meeting closed
+journey admin POST /api/closeout/finish 200 -H 'Content-Type: application/json' -d "{\"event_id\":$EID}"
+CLOSED=$(printf '%s' "$REPLY" | body | jq -r '.event.closeout_state // empty')
+note "$CLOSED"
+if [ "$JOURNEY_FAILED" = 0 ]; then note "$JOURNEY_PASSED steps of every role's journey passed."; else warn "$JOURNEY_FAILED of $((JOURNEY_PASSED + JOURNEY_FAILED)) steps of the roles' journeys failed."; fi
+
+# ---------------------------------------------------------------------------
 # The records must name the person who asked, not the proxy that passed them on:
 # the server believes the proxy about who asked, and nobody else.
 PROXY_ADDRESS=$(compose exec -T caddy hostname -i 2> /dev/null | tr ' ' '\n' | head -1)
@@ -401,9 +517,9 @@ fi
 # ---------------------------------------------------------------------------
 say "The rehearsal is over"
 note "Event $EVENT, editor $EDITOR_EMAIL: the clips stay, named, until the meeting's own work removes them."
-if [ "$BROUGHT" = "$COUNT" ] && [ "$READY" = "$COUNT" ] && [ "$WATCHED" = "$COUNT" ] && [ "$NAMED" = 1 ]; then
-    note "All $COUNT clips came in, were made into previews, and were watched back."
+if [ "$BROUGHT" = "$COUNT" ] && [ "$READY" = "$COUNT" ] && [ "$WATCHED" = "$COUNT" ] && [ "$NAMED" = 1 ] && [ "$JOURNEY_FAILED" = 0 ]; then
+    note "All $COUNT clips came in, were made into previews, and were watched back; every role's journey passed."
 else
-    warn "Not every clip made it: $BROUGHT stored, $READY previews ready, $WATCHED watched back."
+    warn "Not every clip made it: $BROUGHT stored, $READY previews ready, $WATCHED watched back; $JOURNEY_FAILED steps of the roles' journeys failed."
     exit 1
 fi
