@@ -170,16 +170,16 @@ describe('the fifth screen: this computer', () => {
       // And what was found about the disk is kept with the folder, for every heartbeat to say
       expect(settings.get()).toMatchObject({ workingRoot: folder, autoStart: true, diskFacts: { type: 'unknown', encryption: 'unknown' } });
       expect(api.devices).toEqual(['EDT-042']);
+      // In the server's names (DeviceController::enrol): until 31 December 2026 these were the agent's own, and the server refused every computer
       expect(api.enrols[0]).toEqual({
-        deviceId: 'G1-1',
-        deviceName: "Mary's Mac",
+        device_id: 'G1-1',
+        device_name: "Mary's Mac",
         os: 'macos',
-        osVersion: 'macOS 26.5.2',
-        appVersion: '3.0.0',
-        workingRoot: folder,
-        diskType: 'unknown',
-        encryptionEnabled: undefined,
-        pinnedCaFp: 'sha256/abc=',
+        os_version: 'macOS 26.5.2',
+        app_version: '3.0.0',
+        working_root: folder,
+        disk_type: 'unknown',
+        pinned_ca_fp: 'sha256/abc=',
       });
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -201,7 +201,8 @@ describe('the fifth screen: this computer', () => {
       }), { name: '', startAtLogin: false, workingFolder: folder, applyAutoStart: async () => ({ ok: true as const }) });
 
       expect(result.enrolment).toEqual({ state: 'pending', agentId: 'EDT-043' });
-      expect(api.enrols[0]).toMatchObject({ deviceName: expect.not.stringMatching(/^$/), osVersion: 'macOS 26.5.2', diskType: 'ssd', encryptionEnabled: false });
+      expect(api.enrols[0]).toMatchObject({ device_name: expect.not.stringMatching(/^$/), os_version: 'macOS 26.5.2', disk_type: 'ssd', encryption_enabled: false });
+      expect(api.enrols[0]).not.toHaveProperty('deviceId');
       expect(api.devices).toEqual(['EDT-043']);
     } finally {
       rmSync(folder, { recursive: true, force: true });
@@ -242,7 +243,7 @@ describe('the folder changed from Settings', () => {
     expect(change).toEqual({ folder: looked(), kept: true, said: true });
     expect(settings.get().workingRoot).toBe('/Volumes/Video/Gate1');
     expect(settings.get().diskFacts).toEqual({ type: 'hdd', encryption: 'off' });
-    expect(api.enrols[0]).toMatchObject({ workingRoot: '/Volumes/Video/Gate1', diskType: 'hdd', encryptionEnabled: false, deviceName: expect.any(String) });
+    expect(api.enrols[0]).toMatchObject({ working_root: '/Volumes/Video/Gate1', disk_type: 'hdd', encryption_enabled: false, device_name: expect.any(String) });
   });
 
   it('is not kept, and the server is not told, when something is the matter with it', async () => {

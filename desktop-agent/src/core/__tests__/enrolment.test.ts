@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AxiosError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { ApiClient } from '../apiClient';
-import { enrol, waitForApproval, type DeviceDescription, type Enrolment } from '../device/enrolment';
+import { enrol, enrolmentBody, waitForApproval, type DeviceDescription, type Enrolment } from '../device/enrolment';
 
 const device: DeviceDescription = {
   deviceId: 'G1-1',
@@ -11,11 +11,32 @@ const device: DeviceDescription = {
   appVersion: '3.0.0',
 };
 
-function server(answer: (url?: string) => { status: number; data: unknown }) {
+/** What the server takes on POST /agent/enrol (DeviceController::enrol): the one field it requires, and the rest it knows. */
+const SERVER_TAKES = ['device_id', 'device_name', 'os', 'os_version', 'app_version', 'working_root', 'disk_type', 'encryption_enabled', 'device_type', 'pinned_ca_fp'];
+
+function server(answer: (url?: string) => { status: number; data: unknown }, { strict = false }: { strict?: boolean } = {}) {
   const calls: Array<{ url?: string; body: unknown; device: unknown }> = [];
 
   const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
-    calls.push({ url: config.url, body: config.data ? JSON.parse(String(config.data)) : null, device: config.headers['X-Agent-Id'] });
+    const body = config.data ? JSON.parse(String(config.data)) : null;
+    calls.push({ url: config.url, body, device: config.headers['X-Agent-Id'] });
+
+    // As the real server (DeviceController::enrol): a missing device_id, or a name it does not know, is refused with 422
+    if (strict && config.url === '/agent/enrol') {
+      const sent = body as Record<string, unknown>;
+      const missing = !sent.device_id || typeof sent.device_id !== 'string';
+      const unknown = Object.keys(sent).filter((key) => !SERVER_TAKES.includes(key));
+
+      if (missing || unknown.length > 0) {
+        const errors: Record<string, string[]> = {};
+
+        if (missing) errors.device_id = ['The device id field is required.'];
+        for (const key of unknown) errors[key] = [`The ${key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)} field is not accepted.`];
+        const response: AxiosResponse = { data: { message: 'The device id field is required.', errors }, status: 422, statusText: '', headers: {}, config };
+
+        throw new AxiosError('Request failed with status code 422', '422', config, {}, response);
+      }
+    }
 
     const { status, data } = answer(config.url);
     const response: AxiosResponse = { data, status, statusText: '', headers: {}, config };
@@ -29,6 +50,10 @@ function server(answer: (url?: string) => { status: number; data: unknown }) {
 }
 
 describe('a computer joining its server', () => {
+  const joined = { body: {
+    device_id: 'G1-1', device_name: 'DESKTOP-A17', os: 'windows', os_version: 'Windows 11 23H2', app_version: '3.0.0',
+  } };
+
   it.each([
     ['a device that joins', 201, { agent_id: 'EDT-042', enrollment_state: 'approved' }, { state: 'approved', agentId: 'EDT-042' }],
     ['a device known and still waiting', 200, { agent_id: 'EDT-043', enrollment_state: 'pending' }, { state: 'pending', agentId: 'EDT-043' }],
@@ -37,7 +62,40 @@ describe('a computer joining its server', () => {
     const api = new ApiClient('https://gate1.local/api', adapter);
 
     expect(await enrol(api, device)).toEqual(expected);
-    expect(calls[0]).toEqual({ url: '/agent/enrol', body: device, device: undefined });
+    expect(calls[0]).toEqual({ url: '/agent/enrol', ...joined, device: undefined });
+  });
+
+  // The server's names, not the agent's own: until 31 December 2026 the agent sent deviceId and the rest in
+  // camelCase, the server's one required field never arrived, and no computer could join (a real computer showed it)
+  it('is described in the names the server validates', () => {
+    expect(enrolmentBody(device)).toEqual(joined.body);
+    expect(enrolmentBody({ ...device, workingRoot: 'D:/Gate1/working', diskType: 'ssd', encryptionEnabled: true, deviceType: 'editor', pinnedCaFp: 'sha256/abc' })).toEqual({
+      ...joined.body, working_root: 'D:/Gate1/working', disk_type: 'ssd', encryption_enabled: true, device_type: 'editor', pinned_ca_fp: 'sha256/abc',
+    });
+    expect(enrolmentBody({ ...device, encryptionEnabled: undefined })).not.toHaveProperty('encryption_enabled');
+    // No name of the agent's own is left in what goes out
+    const full = enrolmentBody({ ...device, workingRoot: 'D:/x', diskType: 'hdd', encryptionEnabled: true, deviceType: 'editor', pinnedCaFp: 'sha256/abc' });
+
+    expect(Object.keys(full).filter((key) => !SERVER_TAKES.includes(key))).toEqual([]);
+    expect(Object.keys(full).sort()).toEqual([...SERVER_TAKES].sort());
+  });
+
+  // What went out until 31 December 2026: the description in the agent's own names. The server requires device_id,
+  // so this was refused on every computer, and no unit test saw it, for their fake server looked at no name
+  it('is refused by a server like the real one when the description goes out in the agent\'s own names', async () => {
+    const { adapter } = server(() => ({ status: 201, data: { agent_id: 'EDT-042', enrollment_state: 'approved' } }), { strict: true });
+    const api = new ApiClient('https://gate1.local/api', adapter);
+
+    expect(await enrol(api, { ...device, workingRoot: 'D:/Gate1/working' })).toEqual({ state: 'approved', agentId: 'EDT-042' });
+    await expect(api.enrolDevice({ ...device, workingRoot: 'D:/Gate1/working' })).rejects.toMatchObject({ response: { status: 422, data: { errors: { device_id: ['The device id field is required.'] } } } });
+  });
+
+  it('joins a server that refuses, as the real one does, a name it does not know', async () => {
+    const { adapter, calls } = server(() => ({ status: 201, data: { agent_id: 'EDT-042', enrollment_state: 'approved' } }), { strict: true });
+    const api = new ApiClient('https://gate1.local/api', adapter);
+
+    expect(await enrol(api, { ...device, workingRoot: 'D:/Gate1/working', diskType: 'ssd', encryptionEnabled: false, pinnedCaFp: 'sha256/abc' })).toEqual({ state: 'approved', agentId: 'EDT-042' });
+    expect(calls[0].body).toEqual({ ...joined.body, working_root: 'D:/Gate1/working', disk_type: 'ssd', encryption_enabled: false, pinned_ca_fp: 'sha256/abc' });
   });
 
   it.each([

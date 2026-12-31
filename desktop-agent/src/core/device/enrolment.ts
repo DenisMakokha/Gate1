@@ -27,13 +27,38 @@ export type Enrolment =
   | { state: 'refused'; reason: 'not-signed-in' | 'unreachable' | 'identity' | 'server'; message: string };
 
 /**
+ * The description in the server's own names (03, section 2). The server validates `device_id` and
+ * its kind; until 31 December 2026 the agent sent its own camelCase names, so the one field the
+ * server requires never arrived and no computer could join any server. The rehearsal on the server
+ * wrote the names by hand and never saw it; a real computer on the venue's network showed it.
+ * Nothing is sent that is not set: the server keeps what it was told about a disk that is not looked at.
+ */
+export function enrolmentBody(device: DeviceDescription): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    device_id: device.deviceId,
+    device_name: device.deviceName,
+    os: device.os,
+    os_version: device.osVersion,
+    app_version: device.appVersion,
+  };
+
+  if (device.workingRoot !== undefined) body.working_root = device.workingRoot;
+  if (device.diskType !== undefined) body.disk_type = device.diskType;
+  if (device.encryptionEnabled !== undefined) body.encryption_enabled = device.encryptionEnabled;
+  if (device.deviceType !== undefined) body.device_type = device.deviceType;
+  if (device.pinnedCaFp !== undefined) body.pinned_ca_fp = device.pinnedCaFp;
+
+  return body;
+}
+
+/**
  * Registers the device, or finds it again. The server answers `approved` or `pending` for a
  * device that joins or is known, 409 for a device that belongs to someone else, 403 for one an
  * administrator has withdrawn. Everything else is a refusal with its reason.
  */
 export async function enrol(api: ApiClient, device: DeviceDescription): Promise<Enrolment> {
   try {
-    const answer = await api.enrolDevice({ ...device });
+    const answer = await api.enrolDevice(enrolmentBody(device));
     const state = answer?.enrollment_state;
 
     if (state === 'approved' || state === 'pending') {
