@@ -3,139 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gate 1</title>
-<style>
-  :root { color-scheme: light; --ink: #1c2430; --muted: #5b6675; --line: #d9dee6; --paper: #ffffff; --bg: #f3f5f8; --accent: #1f5fbf; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 17px/1.55 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
-  main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
-  header { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.5rem; }
-  .mark { width: 2.6rem; height: 2.6rem; border-radius: .7rem; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; letter-spacing: .02em; }
-  h1 { font-size: 1.75rem; margin: 0; line-height: 1.2; }
-  .lead { color: var(--muted); margin: .3rem 0 0; }
-  .status { display: inline-flex; align-items: center; gap: .5rem; margin: 1rem 0 2rem; padding: .45rem .9rem; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: .95rem; }
-  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: #b9c1cc; }
-  .dot.ok { background: #1d9a6c; } .dot.bad { background: #c7433c; }
-  section { background: var(--paper); border: 1px solid var(--line); border-radius: .9rem; padding: 1.4rem 1.5rem; margin-bottom: 1.25rem; }
-  h2 { font-size: 1.2rem; margin: 0 0 .6rem; }
-  p { margin: .5rem 0; }
-  ol { padding-left: 1.4rem; margin: .5rem 0; } li { margin: .3rem 0; }
-  code, .print { font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #eef1f5; padding: .15rem .4rem; border-radius: .35rem; word-break: break-all; }
-  .print { display: block; padding: .6rem .8rem; margin: .5rem 0; user-select: all; }
-  a { color: var(--accent); }
-  .button { display: inline-block; margin: .3rem .6rem .3rem 0; padding: .65rem 1.1rem; border-radius: .6rem; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
-  .button.secondary { background: #e8edf5; color: var(--ink); }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; margin-top: .8rem; }
-  .card { border: 1px solid var(--line); border-radius: .7rem; padding: .9rem 1rem; }
-  .card h3 { margin: 0 0 .35rem; font-size: 1rem; }
-  .card p, .card ol { font-size: .95rem; color: var(--muted); margin: .3rem 0; }
-  details { border-top: 1px solid var(--line); padding: .7rem 0; } details:first-of-type { border-top: 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  footer { color: var(--muted); font-size: .9rem; margin-top: 2rem; }
-</style>
+<title>Welcome — Gate 1</title>
+<link rel="stylesheet" href="/gate1.css">
+<script src="/gate1.js" defer></script>
 </head>
-<body>
-<main>
-  <header>
+<body data-page="welcome">
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <div class="shell">
     <div class="mark" aria-hidden="true">G1</div>
-    <div>
-      <h1>Gate 1 is on this server</h1>
-      <p class="lead">The media chain of the meeting, on this network. No internet is needed.</p>
+    <div class="who">
+      <strong id="name">Gate 1</strong>
+      <span>The media chain of the meeting, on this network. No internet is needed.</span>
     </div>
-  </header>
+    <div class="right">
+      <span class="pill" id="status" role="status"><span class="dot" id="status-dot"></span><span id="status-text">Checking the server&hellip;</span></span>
+      <a class="button" href="/dashboard/">Open the dashboard</a>
+    </div>
+  </div>
+</header>
 
-  <div class="status" id="status" role="status"><span class="dot" id="status-dot"></span><span id="status-text">Checking the server&hellip;</span></div>
-
-  <section>
-    <h2>Open the dashboard</h2>
-    <p>Sign in with the account an administrator gave you.</p>
-    <a class="button" href="/dashboard/">Open the dashboard</a>
-    <a class="button secondary" href="/installers/">Get the app for your computer</a>
+<main class="shell" id="main">
+  <section class="hero" aria-labelledby="title">
+    <h1 id="title">Everything for the meeting, from this one page.</h1>
+    <p><strong>Gate 1 is on this server</strong>: the media chain of the meeting, on this network, with no internet needed. Sign in to the dashboard, get the app for your computer, and &mdash; the first time only &mdash; tell your device to trust this server. Each part below says how, step by step.</p>
+    <nav class="nav" aria-label="What is on this page">
+      <a href="#dashboard">1. Sign in</a>
+      <a href="#app">2. Get the app</a>
+      <a href="#trust">3. Trust this server</a>
+      <a href="#address">4. This server&rsquo;s address</a>
+      <a href="#manuals" id="nav-manuals" hidden>5. Manuals</a>
+    </nav>
   </section>
 
-  <section>
-    <h2>First time here? Trust this server</h2>
-    <p>The address bar says the certificate is not known, because this server issues its own.
-       Tell your device once that it trusts Gate 1, and the warning goes away.</p>
-    <p><a class="button" href="/gate1-ca.crt" download="gate1-ca.crt">Save the Gate 1 certificate</a></p>
-    <p>When a device shows a fingerprint, it should be this one:</p>
-    <span class="print" id="fingerprint">Reading the fingerprint&hellip;</span>
-    <details>
-      <summary>Windows</summary>
-      <ol>
-        <li>Open the saved file, then <strong>Install Certificate</strong>.</li>
-        <li>Choose <strong>Local Machine</strong>, then <strong>Place all certificates in the following store</strong>, <strong>Browse</strong>, <strong>Trusted Root Certification Authorities</strong>.</li>
-        <li>Finish, and answer <strong>Yes</strong> to the question. Close and open the browser again.</li>
-      </ol>
-    </details>
-    <details>
-      <summary>macOS</summary>
-      <ol>
-        <li>Open the saved file. Keychain Access opens with <strong>Gate 1 CA</strong> in it.</li>
-        <li>Double-click it, open <strong>Trust</strong>, and set <strong>When using this certificate</strong> to <strong>Always Trust</strong>.</li>
-        <li>Close the window and give your password. Close and open the browser again.</li>
-      </ol>
-    </details>
-    <details>
-      <summary>iPhone and iPad</summary>
-      <ol>
-        <li>Open the saved file, then <strong>Allow</strong>.</li>
-        <li>Go to <strong>Settings</strong> &rarr; <strong>General</strong> &rarr; <strong>VPN &amp; Device Management</strong>, tap <strong>Gate 1 CA</strong> and <strong>Install</strong>.</li>
-        <li>Then <strong>Settings</strong> &rarr; <strong>General</strong> &rarr; <strong>About</strong> &rarr; <strong>Certificate Trust Settings</strong>, and turn on <strong>Gate 1 CA</strong>.</li>
-      </ol>
-    </details>
-    <details>
-      <summary>Android</summary>
-      <ol>
-        <li>Open <strong>Settings</strong> &rarr; <strong>Security</strong> &rarr; <strong>Encryption &amp; credentials</strong> &rarr; <strong>Install a certificate</strong> &rarr; <strong>CA certificate</strong>.</li>
-        <li>Choose the saved file, <strong>gate1-ca.crt</strong>. The name of these menus differs a little between phones.</li>
-      </ol>
-    </details>
-  </section>
-
-  <section>
-    <h2>The app for computers</h2>
-    <p>The app copies cards, helps with naming, and brings the named clips to this server. When it starts the first time it shows a fingerprint: it should be the one above. If it is not, stop and tell the coordinator.</p>
-    <div class="cards">
-      <div class="card"><h3>Windows</h3><p>From <a href="/installers/">the installers</a>.</p></div>
-      <div class="card"><h3>macOS</h3><p>From <a href="/installers/">the installers</a>.</p></div>
-      <div class="card"><h3>Linux</h3><p>From <a href="/installers/">the installers</a>.</p></div>
+  <section class="facts" aria-label="This server at a glance">
+    <div class="fact">
+      <span class="label">This server&rsquo;s address</span>
+      <div class="row">
+        <span class="value" id="address">&hellip;</span>
+        <button type="button" class="button quiet small" id="copy-address">Copy</button>
+      </div>
+      <span class="note">Use it in the app and in the browser on any computer of this network.</span>
+    </div>
+    <div class="fact">
+      <span class="label">The server&rsquo;s fingerprint</span>
+      <div class="row">
+        <span class="value" id="fingerprint">Reading&hellip;</span>
+        <button type="button" class="button quiet small" id="copy-fingerprint">Copy</button>
+      </div>
+      <span class="note">The app shows one when it starts the first time. It must be this one.</span>
+    </div>
+    <div class="fact">
+      <span class="label">Version</span>
+      <span class="value" id="version">&hellip;</span>
+      <span class="note">Of the server and of the app to download below.</span>
     </div>
   </section>
 
-  <footer>Version <span id="version">&hellip;</span>. The people who look after this server have the guides.</footer>
+  <div class="parts">
+
+    <section class="card" id="dashboard" aria-labelledby="h-dashboard">
+      <h2 id="h-dashboard"><span class="n" aria-hidden="true">1</span>Open the dashboard</h2>
+      <p>Sign in with the account an administrator gave you. The dashboard is where clips are found, watched, checked and closed out &mdash; nothing is installed for it.</p>
+      <p id="ask" class="muted" hidden>New here? <a href="/dashboard/register">Ask for one account</a>; an administrator looks at the ask next.</p>
+      <p id="ask-closed" class="muted" hidden>New here? Ask an administrator or your group leader for an account; the sign-in page takes no asks on this server.</p>
+      <div class="actions">
+        <a class="button" href="/dashboard/">Sign in</a>
+      </div>
+    </section>
+
+    <section class="card" id="app" aria-labelledby="h-app">
+      <h2 id="h-app"><span class="n" aria-hidden="true">2</span>Get the app for your computer</h2>
+      <p>The app copies camera cards, helps with naming each clip, and brings the named clips to this server. It works on Windows, macOS and Linux.</p>
+      <div class="choices" id="installers" aria-live="polite">
+        <p class="muted" id="installers-loading">Reading what is on this server&hellip;</p>
+      </div>
+      <div class="notice info" id="installers-none" hidden>
+        <strong>No installer is on this server yet.</strong> Ask the people who look after it: a release brings them, and this page finds them on its own.
+      </div>
+      <p class="muted">When the app starts the first time it shows a fingerprint: it must be the one above. Then your administrator lets the computer in.</p>
+      <div class="actions">
+        <a class="button secondary" href="/installers/">Opening the app the first time, by system</a>
+      </div>
+    </section>
+
+    <section class="card" id="trust" aria-labelledby="h-trust">
+      <h2 id="h-trust"><span class="n" aria-hidden="true">3</span>First time here? Trust this server</h2>
+      <p>The address bar says the certificate is not known, because this server issues its own. Tell your device once that it trusts it, and the warning goes away for good. It takes a minute per device.</p>
+      <div class="actions">
+        <a class="button secondary" href="/gate1-ca.crt" download="gate1-ca.crt">Save the server&rsquo;s certificate</a>
+      </div>
+      <div class="fingerprint">
+        <span class="sr-only">The fingerprint </span><code id="fingerprint-here">Reading&hellip;</code>
+        <button type="button" class="button quiet small" id="copy-fingerprint-2">Copy</button>
+      </div>
+      <details>
+        <summary>Windows</summary>
+        <ol class="steps">
+          <li>Open the saved file, then <strong>Install Certificate</strong>.</li>
+          <li>Choose <strong>Local Machine</strong>, then <strong>Place all certificates in the following store</strong>, <strong>Browse</strong>, <strong>Trusted Root Certification Authorities</strong>.</li>
+          <li>Finish, and answer <strong>Yes</strong> to the question. Close and open the browser again.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>macOS</summary>
+        <ol class="steps">
+          <li>Open the saved file. Keychain Access opens with <strong>Gate 1 CA</strong> in it.</li>
+          <li>Double-click it, open <strong>Trust</strong>, and set <strong>When using this certificate</strong> to <strong>Always Trust</strong>.</li>
+          <li>Close the window and give your password. Close and open the browser again.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>iPhone and iPad</summary>
+        <ol class="steps">
+          <li>Open the saved file, then <strong>Allow</strong>.</li>
+          <li>Go to <strong>Settings</strong> &rarr; <strong>General</strong> &rarr; <strong>VPN &amp; Device Management</strong>, tap <strong>Gate 1 CA</strong> and <strong>Install</strong>.</li>
+          <li>Then <strong>Settings</strong> &rarr; <strong>General</strong> &rarr; <strong>About</strong> &rarr; <strong>Certificate Trust Settings</strong>, and turn on <strong>Gate 1 CA</strong>.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Android</summary>
+        <ol class="steps">
+          <li>Open <strong>Settings</strong> &rarr; <strong>Security</strong> &rarr; <strong>Encryption &amp; credentials</strong> &rarr; <strong>Install a certificate</strong> &rarr; <strong>CA certificate</strong>.</li>
+          <li>Choose the saved file, <strong>gate1-ca.crt</strong>. The name of these menus differs a little between phones.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Ubuntu and other Linux</summary>
+        <ol class="steps">
+          <li>Copy the saved file to <code>/usr/local/share/ca-certificates/gate1-ca.crt</code> (it needs the <code>.crt</code> ending).</li>
+          <li>Run <code>sudo update-ca-certificates</code>. Close and open the browser again.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section class="card" id="address" aria-labelledby="h-address">
+      <h2 id="h-address"><span class="n" aria-hidden="true">4</span>Reaching this server from other computers</h2>
+      <p>Every computer of this network opens the address above, or <code>https://gate1.local</code> where the network knows the server by that name. The app asks for the address the first time it starts: type the same one.</p>
+      <p class="muted">Whoever looks after the network can make the name work for everyone: a line in the router&rsquo;s local DNS, or on each computer its <code>hosts</code> file, pointing <code>gate1.local</code> at this server&rsquo;s address. The deployment guide says how.</p>
+      <div class="fingerprint">
+        <span class="sr-only">The address </span><code id="address-here">&hellip;</code>
+        <button type="button" class="button quiet small" id="copy-address-2">Copy</button>
+      </div>
+    </section>
+
+    <section class="card" id="manuals" aria-labelledby="h-manuals" hidden>
+      <h2 id="h-manuals"><span class="n" aria-hidden="true">5</span>Manuals</h2>
+      <p>Who does what, page by page, in words. Read them here or save them.</p>
+      <div class="manuals" id="manual-list"></div>
+    </section>
+
+  </div>
 </main>
 
-<script>
-  // Everything here comes from this server itself.
-  async function showText(id, url, fallback) {
-    try {
-      const response = await fetch(url, { cache: 'no-store' });
-      const text = (await response.text()).trim();
-      document.getElementById(id).textContent = text || fallback;
-      return true;
-    } catch {
-      document.getElementById(id).textContent = fallback;
-      return false;
-    }
-  }
-
-  showText('fingerprint', '/fingerprint.txt', 'Ask the coordinator for the fingerprint.');
-  // The file names the image, "gate1-app:<version>"; people need the version alone
-  showText('version', '/version.txt', 'unknown').then(function () {
-    document.getElementById('version').textContent = document.getElementById('version').textContent.replace(/^gate1-app:/, '');
-  });
-
-  fetch('/api/health', { cache: 'no-store' })
-    .then(function (response) { return response.ok ? response.json() : Promise.reject(); })
-    .then(function () {
-      document.getElementById('status-dot').className = 'dot ok';
-      document.getElementById('status-text').textContent = 'The server is ready.';
-    })
-    .catch(function () {
-      document.getElementById('status-dot').className = 'dot bad';
-      document.getElementById('status-text').textContent = 'The server is starting, or something is wrong. Wait a minute and load this page again.';
-    });
-</script>
+<footer>
+  <div class="shell">
+    <span>Gate 1 &middot; Version <span id="version-footer">&hellip;</span></span>
+    <span class="right">The people who look after this server have the guides.</span>
+  </div>
+</footer>
 </body>
 </html>

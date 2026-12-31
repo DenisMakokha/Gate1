@@ -128,6 +128,11 @@ export default function Login() {
         {t('login.noAccount')}{' '}
         <Link to="/register" className="font-semibold text-primary hover:text-primary-hover hover:underline">{t('login.register')}</Link>
       </p>
+
+      {/* Outside the dashboard: the server's own page, with the steps for the first time on this network */}
+      <p className="mt-2 text-center text-caption text-ink-secondary">
+        <a href="/" className="hover:text-primary hover:underline">{t('login.welcome')}</a>
+      </p>
     </OutsidePage>
   );
 }

@@ -31,6 +31,7 @@ export default {
     busy: 'Signing in…',
     noAccount: 'No account yet?',
     register: 'Ask for one',
+    welcome: 'First time here, or a warning about the certificate? The server\u2019s welcome page says what to do.',
     signedOut: 'Your session ended. Sign in again and your work continues where it stopped.',
     signedOutAccount: 'Your account was switched off. Contact your administrator.',
     tooMany: 'Too many tries. Wait a minute, then try again.',

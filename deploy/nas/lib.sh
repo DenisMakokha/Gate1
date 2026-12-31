@@ -183,7 +183,8 @@ make_server_certificate() {
     chmod 600 "$tls/server.key"
 }
 
-# The welcome page shows what people need to trust the server and to find it
+# The welcome page shows what people need to trust the server and to find it: the page, its stylesheet
+# and script, the authority's certificate, and the manuals a release made of its documents
 publish_welcome_page() {
     local tls www version
     tls=$(env_get GATE1_TLS_PATH)
@@ -192,6 +193,8 @@ publish_welcome_page() {
 
     mkdir -p "$www" "$www/installers"
     cp "$STACK_DIR/www/index.html" "$www/index.html"
+    cp "$STACK_DIR/www/gate1.css" "$www/gate1.css"
+    cp "$STACK_DIR/www/gate1.js" "$www/gate1.js"
     cp "$STACK_DIR/www/installers/index.html" "$www/installers/index.html"
     [ -s "$tls/ca.crt" ] && cp "$tls/ca.crt" "$www/gate1-ca.crt"
     [ -s "$tls/fingerprint.txt" ] && cp "$tls/fingerprint.txt" "$www/fingerprint.txt"
@@ -200,6 +203,21 @@ publish_welcome_page() {
     # The files, not the folder of the installers (which may hold a release's files already)
     find "$www" -maxdepth 1 -type f -exec chmod 644 {} +
     [ ! -f "$www/installers/index.html" ] || chmod 644 "$www/installers/index.html"
+
+    # The manuals (deploy/nas/build-manuals.mjs, run by bundle.sh). Only what an earlier release published
+    # is taken away: the pages and the list, in the folder the list names
+    if [ -f "$www/manuals/index.json" ]; then
+        rm -f "$www/manuals/"*.html "$www/manuals/index.json"
+    fi
+    if [ -d "$STACK_DIR/www/manuals" ]; then
+        mkdir -p "$www/manuals"
+        cp "$STACK_DIR/www/manuals/"* "$www/manuals/"
+        chmod 755 "$www/manuals"
+        find "$www/manuals" -type f -exec chmod 644 {} +
+    else
+        rmdir "$www/manuals" 2> /dev/null || true
+        note "No manual is in this release (Node was not on the machine that made the bundle, most likely): the welcome page leaves out its Manuals part."
+    fi
     # The installers themselves are put there by a release (publish-installers.sh; deploy/nas/README.md); the page says so until then
     [ -s "$www/installers/manifest.json" ] || note "No agent installer is on this server yet: the welcome page's installers page will say so. A release brings them: sudo ./publish-installers.sh <folder>."
 }

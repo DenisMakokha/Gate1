@@ -194,6 +194,8 @@ describe('the sign-in page', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
     expect(screen.getByRole('link', { name: 'Ask for one' })).toHaveAttribute('href', '/register');
+    // The server's welcome page, outside the dashboard, has the steps for the first time on this network
+    expect(screen.getByRole('link', { name: 'First time here, or a warning about the certificate? The server\u2019s welcome page says what to do.' })).toHaveAttribute('href', '/');
     expect(screen.getByText('Gate 1')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Sign in', level: 1 })).toBeInTheDocument();
   });

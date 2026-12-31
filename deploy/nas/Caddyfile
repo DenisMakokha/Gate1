@@ -57,8 +57,13 @@ https://{$GATE1_SITE} {
 		}
 	}
 
-	# Everything else is the welcome page
+	# Everything else is the welcome page: its stylesheet and script, the authority's certificate, the
+	# installers and the manuals, all files in GATE1_WWW_PATH. As the dashboard, it can only load what
+	# comes from here, and its script is a file of its own (no script is allowed inline); and nothing is
+	# kept stale, for the files change with a release: a browser asks again, and a 304 costs nothing.
 	handle {
+		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
+		header Cache-Control "no-cache"
 		root * /srv/gate1/www
 		file_server
 	}

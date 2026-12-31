@@ -48,8 +48,12 @@ deploy/nas/bundle.sh <version>            # → gate1-release-<version>.tar.gz
 ```
 
 `<version>` is the commit the image was built from. The bundle holds the four
-images, the stack's files, the scripts, the welcome page, `VERSION` and
-`SHA256SUMS`. CI builds the image on every push and scans it (section 9 below).
+images, the stack's files, the scripts, the welcome page with its stylesheet
+and script, the manuals (this guide and the six training manuals, made into
+pages of the welcome page from the documents of this commit; Node.js is needed
+on the machine that makes the bundle, and without it the welcome page leaves
+out its Manuals part), `VERSION` and `SHA256SUMS`, which covers every file of
+the bundle. CI builds the image on every push and scans it (section 9 below).
 
 Carry the bundle to the server by hand, with its `SHA256SUMS`.
 
@@ -105,9 +109,48 @@ the cutover rehearsal, work package 1.7.
 The server issues its own certificates, so the first visit shows a warning.
 That is by design: nothing and nobody outside the network is involved.
 
-1. Open `https://<the server>/`. The welcome page offers **Save the Gate 1
+### The server's name on the network
+
+What people type to reach the server is decided once, here, before the first
+person opens it. The certificate `install.sh` makes covers three things at
+once: the name in `GATE1_SITE` (the default, `gate1.local`), `localhost`, and
+the server's address (`GATE1_ADDRESS`, or the one `install.sh` finds on its
+own). So every one of them is trusted; what remains is for the network to
+answer for the name.
+
+1. **A fixed address.** Give the server a fixed address, or a reservation by
+   which it always gets the same one (the router's DHCP reservations), and
+   name it at the installation: `GATE1_ADDRESS=192.168.1.50`. The welcome page
+   shows the address it was opened at, with a Copy button, and that address
+   works on every device with nothing else done. It is the way that cannot
+   fail, and the one for phones where no name does.
+2. **The name, `gate1.local`, for people rather than numbers.** A name ending
+   in `.local` is answered by mDNS (Bonjour), not by the network's DNS alone;
+   devices differ in what they ask: Apple's ask mDNS only, Windows and Linux
+   ask mDNS first and the network's DNS after, Android phones ask the network's
+   DNS. So that every device finds the name, do both, or use the address:
+   - **The server announces itself.** Set the server's own name to `gate1`:
+      the NAS systems that run mDNS answer `gate1.local` on their own. To be
+      confirmed on the real NAS at the rehearsal (1.7): it has been tried on
+      no NAS yet.
+   - **The router's local DNS.** A host entry, `gate1.local` pointing at the
+      server's address. Where the network prefers another ending
+      (`gate1.lan`), install with `GATE1_SITE=gate1.lan`, so that the
+      certificate covers that name too.
+   - **The `hosts` file** of a computer that finds neither: one line, the
+      server's address and `gate1.local` (Windows,
+      `C:\Windows\System32\drivers\etc\hosts`; macOS and Linux,
+      `/etc/hosts`). It needs an administrator of that computer, and it is not
+      possible on a phone.
+3. **Say it once, on the welcome page.** Each person opens the server at the
+   address or the name that works in your network, and copies it from there
+   into the app, which asks for it the first time it starts.
+
+### The certificate
+
+1. Open `https://<the server>/`. The welcome page offers **Save the server's
    certificate** and shows the fingerprint, with steps for Windows, macOS,
-   iPhone and iPad, and Android.
+   iPhone and iPad, Android, and Ubuntu and other Linux.
 2. Install that certificate once on each device. The warning goes away.
 3. The app for computers shows a fingerprint the first time it starts. It must
    be the one on the welcome page; if it is not, the person stops and tells the
@@ -268,6 +311,8 @@ cache are reached. Nothing else does.
 | A copy is made; an upgrade and a rollback with the copy put back are run | Yes | Not yet (1.7) |
 | The installer runs a second time and keeps what exists | Yes | Not yet (1.7) |
 | One editor brings clips in end to end (a hundred with `clips = 100`) | Yes | Not yet (1.7) |
+| The welcome page with its policy, its script as a file, and the seven manuals | Yes | Not yet (1.7) |
+| Every device finds `gate1.local` (mDNS, the router's DNS, the address) | No | Not yet (1.7) |
 | The image is scanned for known vulnerabilities | Yes | — |
 | A restore on scratch hardware within the RTO | No | Not yet (AT-17) |
 | A meeting's load | The shape of it, a hundred devices | Not yet (AT-19, `06` section 8.6) |

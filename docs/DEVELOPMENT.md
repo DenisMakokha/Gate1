@@ -109,7 +109,9 @@ of its own, with no internet there: `bundle.sh` makes a release from built
 images; `install.sh` installs it (the settings and their secrets, the folders,
 Gate 1's own certificate authority, the migrations, the first administrator);
 `upgrade.sh`, `rollback.sh` and `backup.sh` keep it running. The welcome page
-in `deploy/nas/www/` tells people how to trust the server, and
+in `deploy/nas/www/` (its stylesheet `gate1.css`, its script `gate1.js`, and
+`build-manuals.mjs`, which makes the manuals of `docs/` into its pages when
+`bundle.sh` runs) tells people how to trust the server, and
 `rehearse-uploads.sh` plays one editor's computer against the server: clips
 in, previews made, watched back.
 

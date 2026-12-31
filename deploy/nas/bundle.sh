@@ -10,9 +10,11 @@
 #     images.tar   gate1-app:<version>, caddy:2-alpine, postgres:15-alpine, redis:7-alpine
 #     docker-compose.yml  Caddyfile  .env.example
 #     install.sh  upgrade.sh  rollback.sh  backup.sh  rehearse-uploads.sh  publish-installers.sh  lib.sh  README.md
-#     www/  (with www/installers/)  VERSION  SHA256SUMS
+#     www/  (with www/installers/, and www/manuals/ made from docs/ by build-manuals.mjs)  VERSION  SHA256SUMS
 #
 # The installers of the agent are not in it: they have a bundle of their own (bundle-installers.sh).
+# The manuals are made when bundle.sh runs, from the documents of the commit it is run on, when Node
+# is on the machine; without Node the bundle has no manuals, and the welcome page leaves out that part.
 #
 # Build the server image first:
 #   docker build --file backend/Dockerfile --tag gate1-app:<version> .
@@ -43,15 +45,24 @@ for file in docker-compose.yml Caddyfile .env.example install.sh upgrade.sh roll
 done
 chmod 755 "$STAGE"/*.sh
 cp -R "$HERE/www" "$STAGE/www"
+# The manuals, as pages of the welcome page, from the documents of this commit
+if command -v node > /dev/null; then
+    node "$HERE/build-manuals.mjs" --docs "$HERE/../../docs" "$STAGE/www"
+else
+    echo "Note: Node is not on this machine, so the bundle has no manuals; the welcome page will leave out its Manuals part."
+fi
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
 
 (
     cd "$STAGE"
+    # Every file of the bundle is summed: the scripts, the stack's files, and everything under www/
+    { printf '%s\n' images.tar docker-compose.yml Caddyfile .env.example README.md VERSION; ls -1 *.sh; find www -type f | LC_ALL=C sort; } > "$STAGE/files"
     if command -v sha256sum > /dev/null; then
-        sha256sum images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/index.html www/installers/index.html > SHA256SUMS
+        xargs sha256sum < "$STAGE/files" > SHA256SUMS
     else
-        shasum -a 256 images.tar docker-compose.yml Caddyfile .env.example *.sh README.md VERSION www/index.html www/installers/index.html > SHA256SUMS
+        xargs shasum -a 256 < "$STAGE/files" > SHA256SUMS
     fi
+    rm "$STAGE/files"
 )
 
 mkdir -p "$OUT"

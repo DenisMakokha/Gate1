@@ -294,6 +294,17 @@ Sign-in, sign-out notice, forbidden, not found, server unreachable, maintenance.
 Each says what happened and what to do, in the voice of section 6, and keeps
 the product's header so the person knows where they are.
 
+Outside the dashboard there is one page more, the server's own: the welcome
+page at the server's address, in plain HTML and CSS that Caddy serves as files,
+since nothing is installed and no internet is reached before it. It is the door
+for a first visit: who this server is and whether it is ready; its address and
+its fingerprint, each with a Copy button; the way to the dashboard and to
+asking for an account; the app for Windows, macOS and Linux with the steps for
+opening it the first time; the steps to trust the server on each kind of
+device; and the manuals. It wears the same tokens as the dashboard, and each
+part says in words when something is not there yet rather than showing nothing
+(no installer published, no manual in the release, the server still starting).
+
 ## 9. States every screen designs
 
 A screen is not finished until all of these exist for it.
@@ -609,6 +620,30 @@ A screen is not finished until all of these exist for it.
   hear of changed the page says so (*The computers are told at their next
   check-in.*). Until that day a third of the settings could be set from a page and
   the rest nowhere.
+  **The server's welcome page** (`deploy/nas/www/`), rebuilt on the same day in
+  the dashboard's look (`gate1.css`, the tokens of section 4 in plain CSS): a
+  bar with the mark, the name the administrator gave the server (`name` of
+  `/api/health`; the app's own until one is set) and a pill that says the
+  server is ready or to wait and load again; a line of what there is to do,
+  each a way to its part; three facts at a glance (the server's address as the
+  page was opened at, its fingerprint, the version), the first two with Copy,
+  which selects the value where the browser will not let a page copy; then the
+  parts as cards, numbered as the ways above: *Open the dashboard* (and, while
+  the server takes asks, *Ask for one account*; closed, the words that say so),
+  *Get the app for your computer* (a card for each system from the installers'
+  list, with what a download is for by system, or *No installer is on this
+  server yet*), *First time here? Trust this server* (the certificate to save,
+  the fingerprint again, and the steps for Windows, macOS, iPhone and iPad,
+  Android, Ubuntu), *Reaching this server from other computers*, and *Manuals*
+  (only when the release brought them). The installers page wears the same
+  look, with the steps per system opened one at a time. Since that day the
+  script is a file (`gate1.js`) and Caddy sends the page a policy of its own
+  as strict as the dashboard's, which no inline script would have passed; and
+  the manuals (the six training manuals and the deployment guide) are made
+  into pages of the welcome page when the bundle is made (`build-manuals.mjs`),
+  each with its parts at the top and the other manuals at the end. The page's
+  words were checked in a browser at 1440 and at a phone's width, with
+  installers and manuals published and without.
   *Audit*: the record in numbers, then whether it is whole: a check asked for
   from the page, entry by entry, saying how many form an unbroken chain or
   naming the entry that does not, since an administrator is done when the audit

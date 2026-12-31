@@ -17,8 +17,10 @@ sections 3 and 4.
 | `publish-installers.sh` | Puts an unpacked bundle of the installers on this server, after checking every file against the bundle's list |
 | `docker-compose.yml`, `Caddyfile` | The stack: one Gate 1 image as five services, PostgreSQL, Redis, the reverse proxy |
 | `.env.example` | The settings, before `install.sh` fills them in |
-| `www/index.html` | The welcome page: status, the certificate to trust, where to find the dashboard |
+| `www/index.html` | The welcome page: the server's name and state, its address and fingerprint with a Copy button, the way to the dashboard and the asking for an account, the app for the three systems, the steps to trust the server on each kind of device, and the manuals |
+| `www/gate1.css`, `www/gate1.js` | The welcome page's look (the dashboard's own tokens, in plain CSS) and its script, as files: the policy Caddy sends for these pages allows no script inline |
 | `www/installers/index.html` | The page people get the app from, with the steps for opening an unsigned app on each system. It reads `installers/manifest.json` beside the installers |
+| `build-manuals.mjs` | Makes the manuals (`docs/TRAINING_MANUAL_*.md`, `docs/DEPLOYMENT_GUIDE.md`) into pages of the welcome page, `www/manuals/*.html` and `www/manuals/index.json`, when `bundle.sh` runs and Node.js is on the machine |
 | `lib.sh` | What the scripts share |
 
 ## Before you start
@@ -43,8 +45,10 @@ deploy/nas/bundle.sh <version>            # → gate1-release-<version>.tar.gz
 ```
 
 `<version>` is usually the commit the image was built from. The bundle holds
-the four images, the stack's files, the scripts, the welcome page, `VERSION`
-and `SHA256SUMS`.
+the four images, the stack's files, the scripts, the welcome page with its
+stylesheet, its script and the manuals, `VERSION` and `SHA256SUMS`; the sums
+cover every file of the bundle. Node.js is needed for the manuals: without it
+the bundle has none, and the welcome page leaves out its Manuals part.
 
 ## 2. Install, the first time
 
@@ -155,7 +159,8 @@ of Phase 6; a RAID is not a backup.
 | PostgreSQL, Redis | `postgres`, `redis` | the image's own user, `700` |
 | The authority and the server certificate | `tls` (`ca.key` and `server.key` are `600`) | root, `700` |
 | Database copies | `db-backups` | root, `700` |
-| The welcome page | `www` | root, `755` |
+| The welcome page | `www` | root, `755`; the files `644` |
+| The manuals | `www/manuals` | root, `755`; the files `644` |
 | The installers of the app and their list | `www/installers` | root, `755`; the files `644` |
 
 To look at the stack:

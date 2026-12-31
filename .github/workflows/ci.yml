@@ -413,6 +413,32 @@ jobs:
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
           curl --cacert $CA -fsS -D - -o /dev/null https://localhost/dashboard/ | grep -qi 'content-security-policy'
           curl --cacert $CA -fsS https://localhost/ | grep -q 'Gate 1 is on this server'
+          # The welcome page: the server's name for its bar, its stylesheet and script as files (no script
+          # inline, for the policy allows none), and the policy itself on the page and on what it loads
+          curl --cacert $CA -fsS https://localhost/api/health | grep -q '"name":'
+          curl --cacert $CA -fsS https://localhost/ | grep -q 'src="/gate1.js"'
+          ! curl --cacert $CA -fsS https://localhost/ | grep -q '<script>'
+          for file in gate1.css gate1.js; do
+            test "$(curl --cacert $CA -s -o /dev/null -w '%{http_code}' https://localhost/$file)" = 200
+            curl --cacert $CA -fsS -D - -o /dev/null https://localhost/$file | grep -qi 'content-security-policy'
+          done
+          # The manuals, made from the documents of this commit when the bundle was made: seven pages in
+          # the welcome page's look, and the list the page reads
+          curl --cacert $CA -fsS https://localhost/manuals/index.json > "$RUNNER_TEMP/manuals.json"
+          jq -e 'length == 7 and all(.[]; (.file | endswith(".html")) and (.title | length > 0) and (.for | length > 0))' "$RUNNER_TEMP/manuals.json" > /dev/null
+          for page in $(jq -r '.[].file' "$RUNNER_TEMP/manuals.json"); do
+            curl --cacert $CA -fsS "https://localhost/manuals/$page" > "$RUNNER_TEMP/manual.html"
+            grep -q '<article class="prose">' "$RUNNER_TEMP/manual.html"
+            grep -q 'href="/gate1.css"' "$RUNNER_TEMP/manual.html"
+            # No page has a script, and none loads anything from anywhere but here
+            ! grep -q '<script' "$RUNNER_TEMP/manual.html"
+          done
+          curl --cacert $CA -fsS https://localhost/manuals/editors.html | grep -q '<h1>Editor Training Manual</h1>'
+          curl --cacert $CA -fsS https://localhost/manuals/editors.html | grep -q '<table>'
+          curl --cacert $CA -fsS https://localhost/manuals/deployment-guide.html | grep -q '<pre><code'
+          # A placeholder in a command is shown as it is written, not read as markup
+          curl --cacert $CA -fsS https://localhost/manuals/deployment-guide.html | grep -q 'gate1-app:&lt;version&gt;'
+          test "$(curl --cacert $CA -s -o /dev/null -w '%{http_code}' https://localhost/manuals/nope.html)" = 404
           curl --cacert $CA -fsS https://localhost/gate1-ca.crt | openssl x509 -noout -subject | grep -q 'Gate 1 CA'
           curl --cacert $CA -fsS https://localhost/fingerprint.txt | grep -q '^sha256/'
           curl -s -o /dev/null -w '%{http_code}\n' http://localhost/ | grep -qE '^(301|308)$'

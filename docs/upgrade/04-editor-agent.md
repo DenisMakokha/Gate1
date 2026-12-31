@@ -359,7 +359,7 @@ As implemented (2.4): `ingest:plan` answers what copying the card would be (clip
 | Start at login | `app.setLoginItemSettings` | `app.setLoginItemSettings` | `~/.config/autostart/gate1-agent.desktop` |
 | Card reader note | USB 2.0 front-panel readers are the usual cause of slow copies; detected from the measured rate | Built-in SD slots are UHS-I on most machines | Built-in SD slots depend on the model |
 
-Installers are published on the NAS welcome page (`https://gate1.local/downloads`), so no internet is needed to install. Code-signing certificates are an owner decision (section 6 of the index); without them the two documented steps above are part of onboarding.
+Installers are published on the NAS welcome page (`https://gate1.local/installers/`, reached from the welcome page's **Get the app for your computer**), so no internet is needed to install. Code-signing certificates are an owner decision (section 6 of the index); without them the two documented steps above are part of onboarding.
 
 Electron version: stay on the current major during the upgrade; bump after the pilot.
 
