@@ -12,13 +12,16 @@
 # that can do the work (DSM's ffmpeg on a Synology encodes no x264), the server's
 # own image lends them. What the rehearsal leaves
 # behind has a name of its own, and nothing else is touched: an event
-# REHEARSAL-<time>; a group REH-<number> of it; accounts rehearsal-<time>,
+# REHEARSAL-<time>, completed when the rehearsal is over (one left active by a
+# rehearsal that failed is completed by the next); a group REH-<number> of it;
+# accounts rehearsal-<time>,
 # rehearsal-qa-<time>, rehearsal-leader-<time>, rehearsal-teamlead-<time>,
 # rehearsal-qalead-<time>, rehearsal-backuplead-<time> and
 # rehearsal-backup-<time> at gate1.local; a card REH-<number>; their clips and
 # the files of those clips. One account more is made for the rehearsal alone,
 # rehearsal-admin-<time>, and loses its role the moment the rehearsal ends,
-# however it ends.
+# however it ends. A meeting that is not a rehearsal's, active, stops the
+# rehearsal before anything is made.
 #
 # The accounts and the event are made here, for the rehearsal has no
 # administrator of its own. Everything after that is the agent's own sequence
@@ -194,6 +197,20 @@ note "$(awk -v b="$TOTAL_BYTES" 'BEGIN { printf "%.1f", b / 1048576 }') MB in $(
 # ---------------------------------------------------------------------------
 # The rehearsal's accounts, its group and its meeting, through tinker in the app container.
 say "Making the rehearsal's accounts, group and meeting"
+# The server has one active meeting, and finds it by its date. A rehearsal that failed may have left
+# its own active: it is completed here, as a coordinator completes a meeting, and what it made stays
+# under its name. A meeting that is not a rehearsal's, active, stops this one, for the rehearsal
+# makes its own meeting active and the server would take its clips for that one (the real NAS showed
+# it on 31 December 2026: twenty clips went to the rehearsal before, and nothing was counted).
+OTHER=$(compose exec -T app php artisan tinker --execute='
+    \App\Models\Event::where("status", "active")->where("code", "like", "REHEARSAL-%")->update(["status" => "completed"]);
+    echo "OTHER:" . (\App\Models\Event::where("status", "active")->where("code", "not like", "REHEARSAL-%")->value("code") ?? "");
+' 2> /dev/null | tail -1 | tr -d '[:space:]')
+case "$OTHER" in
+    OTHER:) ;;
+    OTHER:*) die "The meeting ${OTHER#OTHER:} is active. The server has one active meeting and the rehearsal makes its own: complete it first (Meetings on the dashboard, as an administrator), then run this again." ;;
+    *) die "The server's active meeting could not be read. Is the stack running? docker compose ps" ;;
+esac
 REGISTER='
 $people = [];
 foreach (["editor", "qa", "leader", "teamlead", "qalead", "backuplead", "backup", "admin"] as $who) {
@@ -589,7 +606,12 @@ fi
 
 # ---------------------------------------------------------------------------
 say "The rehearsal is over"
-note "Event $EVENT, editor $EDITOR_EMAIL: the clips stay, named, until the meeting's own work removes them."
+# Its meeting is completed, as a coordinator completes one: the server is left with no active meeting,
+# as it was found (a rehearsal that fails before this leaves its own, and the next one completes it)
+compose exec -T -e REHEARSAL_EVENT="$EVENT" app php artisan tinker --execute='
+    \App\Models\Event::where("code", getenv("REHEARSAL_EVENT"))->where("status", "active")->update(["status" => "completed"]);
+' > /dev/null 2>&1 || warn "The rehearsal's meeting $EVENT could not be completed: complete it on Meetings, or the next rehearsal completes it."
+note "Event $EVENT, editor $EDITOR_EMAIL: the meeting is completed; the clips stay, named, until the meeting's own work removes them."
 if [ "$BROUGHT" = "$COUNT" ] && [ "$READY" = "$COUNT" ] && [ "$WATCHED" = "$COUNT" ] && [ "$NAMED" = 1 ] && [ "$JOURNEY_FAILED" = 0 ]; then
     note "All $COUNT clips came in, were made into previews, and were watched back; every role's journey passed."
 else

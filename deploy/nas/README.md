@@ -218,9 +218,12 @@ how fast the clips came in, and how long the previews took. The work folder of
 the rehearsal is made on the volume of the landing folder, never in the
 system's temporary folder, and is gone when it ends.
 
-What the rehearsal leaves behind has a name: an event `REHEARSAL-<time>`, the
-accounts `rehearsal-<time>@gate1.local` and `rehearsal-qa-<time>@gate1.local`,
-their clips and files. Nothing else is touched.
+What the rehearsal leaves behind has a name: an event `REHEARSAL-<time>`,
+completed when the rehearsal is over, the accounts
+`rehearsal-<time>@gate1.local` and `rehearsal-qa-<time>@gate1.local`, their
+clips and files. Nothing else is touched. A meeting that is not a rehearsal's,
+active, stops the rehearsal before anything is made; a rehearsal that failed
+and left its own active, the next one completes.
 
 The clips are registered over the API, on the routes the agent itself uses
 (`/api/agent/enrol`, `/api/agent/clips/…`): nothing is written into the

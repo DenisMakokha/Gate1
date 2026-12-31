@@ -387,9 +387,14 @@ Where the sign-off is refused (the backup has not come), the administrator
 exempts the editor, as in a meeting. It ends with what was measured: how
 fast the clips came in, and how long the previews took, and it fails when a
 step of any journey fails. What it leaves behind has a name: an event
-`REHEARSAL-<time>`, a group and a card `REH-<number>`, a disk `REH-<time>`,
-and an account of each role, `rehearsal-<role>-<time>@gate1.local`, nothing
-else. One account more, `rehearsal-admin-<time>`, is made for the rehearsal
+`REHEARSAL-<time>`, completed when the rehearsal is over (a rehearsal that
+fails may leave its own active, and the next one completes it first), a group
+and a card `REH-<number>`, a disk `REH-<time>`, and an account of each role,
+`rehearsal-<role>-<time>@gate1.local`, nothing else. A meeting that is not a
+rehearsal's, active, stops the rehearsal before anything is made: the server
+has one active meeting, which it finds by its date, and the rehearsal makes
+its own (until 31 December 2026 it wrote a second active one beside the
+first, and on the real NAS twenty clips went to the rehearsal before). One account more, `rehearsal-admin-<time>`, is made for the rehearsal
 alone and loses its role the moment the rehearsal ends, however it ends;
 should the machine stop it outright, take its role away on Users.
 
