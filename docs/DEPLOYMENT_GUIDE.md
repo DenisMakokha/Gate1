@@ -151,9 +151,11 @@ What is different in the installation:
   `install.sh` refuses a path whose volume is not on the server — on any
   server, not only a Synology — for it would otherwise be made on the system
   disk, which is small and where the footage must not go.
-- **The rehearsal** (section 9) needs `jq` and `ffmpeg`, and DSM has neither
-  on the host. The rehearsal takes them from the server's own image when the
-  host has none, each call a container of a moment; it says so when it does.
+- **The rehearsal** (section 9) needs `jq` and `ffmpeg`. DSM brings none of
+  its own, and a package may add them: the DS723+ looked at had both in
+  `/usr/bin`. Where the host has neither, the rehearsal takes them from the
+  server's own image, each call a container of a moment; it says so when it
+  does.
 - **The name.** DSM announces the NAS on the network by its own name
   (`<server name>.local`, found from a Mac on the network for the DS723+), and
   it takes its address from the router by DHCP as it comes: give it a
@@ -381,7 +383,8 @@ new one when fewer than 90 days remain; a server that runs two years without
 either needs one before the certificate ends.
 
 The rehearsal needs `curl`, `jq`, `openssl` and `ffmpeg`. Where the host has no
-`jq` or `ffmpeg` (a Synology: DSM has neither), the rehearsal takes them from
+`jq` or `ffmpeg` (a Synology may have neither: its DSM brings none of its own,
+though the DS723+ looked at had both), the rehearsal takes them from
 the server's own image, each call a container of a moment, and says so; its
 clips are made on the volume where the footage goes, never in the system's
 temporary folder, and are gone when it ends.

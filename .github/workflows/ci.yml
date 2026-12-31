@@ -570,8 +570,8 @@ jobs:
           cd $STACK
           sudo env "PATH=$PATH" ./rehearse-uploads.sh --count "$CLIPS"
 
-      # A Synology NAS is the venue's own server: its DSM keeps ports 80 and 443, it has no jq and no
-      # ffmpeg on the host, and an install kit that made a folder under a volume that is not there would
+      # A Synology NAS is the venue's own server: its DSM keeps ports 80 and 443, it may have no jq
+      # and no ffmpeg on the host, and an install kit that made a folder under a volume that is not there would
       # put the footage on the system disk. The installer is tried as on one (a file stands in for
       # DSM's own): it refuses the settings that name 80 or 443, gives a fresh settings file 8080 and
       # 8443, refuses a path under a volume that is not on the server before making anything; the
@@ -585,7 +585,9 @@ jobs:
           CA=$RUNNER_TEMP/gate1-ca.crt
           MARK=$RUNNER_TEMP/synoinfo.conf
           touch "$MARK"
-          health() { curl --cacert $CA -fsS "$1/api/health" 2> /dev/null | grep -q '"status":"healthy"'; }
+          # grep -c reads the whole answer: grep -q would close the pipe on its first match, and under
+          # pipefail the writer's complaint would fail a check that passed
+          health() { curl --cacert $CA -fsS "$1/api/health" 2> /dev/null | grep -c '"status":"healthy"' > /dev/null; }
 
           # The settings name 80 and 443, as they were made: refused with the reason, before a folder is made
           if sudo env "PATH=$PATH" SYNOLOGY_MARK="$MARK" ./install.sh > "$RUNNER_TEMP/synology.log" 2>&1; then
@@ -621,12 +623,12 @@ jobs:
           sudo cp /volume1/gate1/tls/ca.crt "$CA" && sudo chmod 644 "$CA"
           health https://localhost:8443
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost:8443/dashboard/)" = 200
-          curl --cacert $CA -fsS https://localhost:8443/ | grep -q 'Gate 1 is on this server'
+          curl --cacert $CA -fsS https://localhost:8443/ | grep -c 'Gate 1 is on this server' > /dev/null
           # Plain HTTP on 8080 sends people on to the secure address, port and all; 443 is no longer the server's
-          curl -s -o /dev/null -w '%{redirect_url}\n' http://localhost:8080/dashboard/ | grep -qx 'https://localhost:8443/dashboard/'
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/dashboard/)" = 'https://localhost:8443/dashboard/'
           if health https://localhost; then echo "The server still answers on 443"; exit 1; fi
           # An administrator's invitation leads to the port: the server knows its own address with it
-          sudo docker compose exec -T app php artisan tinker --execute='echo \App\Support\Frontend::url();' 2> /dev/null | tail -1 | grep -qx 'https://localhost:8443/dashboard'
+          test "$(sudo docker compose exec -T app php artisan tinker --execute='echo \App\Support\Frontend::url();' 2> /dev/null | tail -1)" = 'https://localhost:8443/dashboard'
 
           # The rehearsal on 8443, with no jq and no ffmpeg for it on the host: the image's are used.
           # Every tool of the host is linked into a folder of its own but those two (/bin and /usr/bin

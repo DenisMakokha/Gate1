@@ -9,7 +9,7 @@
 # run once with a hundred before a meeting.
 #
 # Needs curl, jq, openssl, ffmpeg and Docker; where the host has no jq or ffmpeg
-# (a Synology), the server's own image lends them. What the rehearsal leaves
+# (a Synology may have neither), the server's own image lends them. What the rehearsal leaves
 # behind has a name of its own, and nothing else is touched: an event
 # REHEARSAL-<time>; a group REH-<number> of it; accounts rehearsal-<time>,
 # rehearsal-qa-<time>, rehearsal-leader-<time>, rehearsal-teamlead-<time>,
@@ -56,7 +56,7 @@ for tool in curl openssl; do
     command -v "$tool" > /dev/null || die "$tool is not installed."
 done
 IMAGE="gate1-app:$(env_get GATE1_VERSION)"
-# The host's jq and ffmpeg, or the image's: a Synology has neither on the host. Each call through the
+# The host's jq and ffmpeg, or the image's: a Synology may have neither on the host. Each call through the
 # image is a container of a moment, slower than the host's own tool and the same tool. The folders
 # of the work are given to the container where the host sees them.
 LENT=

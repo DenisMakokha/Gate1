@@ -203,8 +203,8 @@ sudo ./rehearse-uploads.sh --count 20         # a shorter try
 ```
 
 This plays one editor's computer against the server: clips are made with
-ffmpeg (the host's, or the server image's where the host has none, as on a
-Synology; thirteen seconds each, so that each goes in two pieces), registered
+ffmpeg (the host's, or the server image's where the host has none; thirteen
+seconds each, so that each goes in two pieces), registered
 for an editor and a QA of the rehearsal, uploaded two at a time over HTTPS as
 the agent does it, made into previews by the stack's own workers, and watched
 back. What comes back of the footage is checked against what was sent, the
