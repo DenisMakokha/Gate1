@@ -417,6 +417,12 @@ jobs:
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost/dashboard/)" = 200
           curl --cacert $CA -fsS -D - -o /dev/null https://localhost/dashboard/ | grep -qi 'content-security-policy'
           curl --cacert $CA -fsS https://localhost/ | grep -q 'Gate 1 is on this server'
+          # By the address too, as a phone dials it: no name in the handshake, the address as the host
+          # (until 31 December 2026 the handshake failed by address; the real NAS showed it)
+          curl --cacert $CA -fsS https://127.0.0.1/api/health | grep -q '"status":"healthy"'
+          test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://127.0.0.1/dashboard/)" = 200
+          curl --cacert $CA -fsS https://127.0.0.1/ | grep -q 'Gate 1 is on this server'
+          curl -s -o /dev/null -w '%{redirect_url}\n' http://127.0.0.1/ | grep -qE '^https://localhost(:443)?/$'
           # The welcome page: the server's name for its bar, its stylesheet and script as files (no script
           # inline, for the policy allows none), and the policy itself on the page and on what it loads
           curl --cacert $CA -fsS https://localhost/api/health | grep -q '"name":'
@@ -629,6 +635,7 @@ jobs:
           sudo cp /volume1/gate1/tls/ca.crt "$CA" && sudo chmod 644 "$CA"
           health https://localhost:8443
           test "$(curl --cacert $CA -fsS -o /dev/null -w '%{http_code}' https://localhost:8443/dashboard/)" = 200
+          curl --cacert $CA -fsS https://127.0.0.1:8443/api/health | grep -q '"status":"healthy"'
           curl --cacert $CA -fsS https://localhost:8443/ | grep -c 'Gate 1 is on this server' > /dev/null
           # Plain HTTP on 8080 sends people on to the secure address, port and all; 443 is no longer the server's
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://localhost:8080/dashboard/)" = 'https://localhost:8443/dashboard/'

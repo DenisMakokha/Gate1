@@ -65,6 +65,8 @@ backup_database
 
 # ---------------------------------------------------------------------------
 say "Starting version $NEW_VERSION"
+# A settings file from before the proxy answered by address has none: written before the stack starts
+ensure_address
 env_set GATE1_VERSION "$NEW_VERSION"
 if ! compose up -d --remove-orphans > /dev/null 2>&1; then
     warn "The stack of version $NEW_VERSION did not start."

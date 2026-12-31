@@ -34,6 +34,7 @@ if [ -n "$DUMP" ]; then
 fi
 
 say "Starting version $VERSION"
+ensure_address
 env_set GATE1_VERSION "$VERSION"
 compose up -d --remove-orphans > /dev/null 2>&1 || true
 wait_healthy app 300 || die "Version $VERSION did not answer in five minutes. Look at: docker compose logs app"

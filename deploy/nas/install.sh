@@ -71,6 +71,9 @@ fi
 
 check_ports
 synology_settings "$FRESH"
+# The server's address on the network, named on the command line above or found now, is written to
+# the settings: the reverse proxy answers by it as by the name
+ensure_address
 note "People will reach the server at $(site_url)."
 
 for name in APP_KEY JWT_SECRET POSTGRES_PASSWORD REDIS_PASSWORD; do

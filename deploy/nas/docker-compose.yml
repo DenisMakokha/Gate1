@@ -77,6 +77,9 @@ services:
       - "${GATE1_BIND_ADDRESS:-0.0.0.0}:${GATE1_HTTPS_PORT:-443}:443"
     environment:
       GATE1_SITE: ${GATE1_SITE:?Set GATE1_SITE in .env}
+      # The server's address on the network, a name the site answers for too; the loopback until the
+      # installer has found it (the certificate covers that one as well)
+      GATE1_ADDRESS: ${GATE1_ADDRESS:-127.0.0.1}
       GATE1_HTTPS_PORT: ${GATE1_HTTPS_PORT:-443}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

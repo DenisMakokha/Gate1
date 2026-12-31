@@ -4,16 +4,22 @@
 # TLS comes from Gate 1's own certificate authority, made by install.sh and kept
 # in GATE1_TLS_PATH. The welcome page, the authority's certificate and the
 # installers are files in GATE1_WWW_PATH. The API and the dashboard come from app.
+#
+# The server is reached by its name (GATE1_SITE) and by its address (GATE1_ADDRESS), for phones
+# where no name is answered. A client that dials an address sends no name in the handshake, so
+# the name is given for it (default_sni); without that, the handshake failed by address until
+# 31 December 2026, when the real NAS showed it.
 
 {
 	admin off
 	auto_https off
+	default_sni {$GATE1_SITE}
 	servers {
 		protocols h1 h2
 	}
 }
 
-https://{$GATE1_SITE} {
+https://{$GATE1_SITE}, https://{$GATE1_ADDRESS} {
 	tls /srv/gate1/tls/server.crt /srv/gate1/tls/server.key
 
 	encode zstd gzip
@@ -71,6 +77,6 @@ https://{$GATE1_SITE} {
 
 # Plain HTTP only sends people on to the secure address, on the port the settings name for it
 # (the usual one unless another service keeps 443: GATE1_HTTPS_PORT in .env)
-http://{$GATE1_SITE} {
+http://{$GATE1_SITE}, http://{$GATE1_ADDRESS} {
 	redir https://{$GATE1_SITE}:{$GATE1_HTTPS_PORT}{uri} permanent
 }

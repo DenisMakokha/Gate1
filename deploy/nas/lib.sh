@@ -173,6 +173,28 @@ restore_database() {
     compose exec -T app php artisan up > /dev/null
 }
 
+# The server's address on the network, as far as it can tell: the first one its name gives (Linux
+# with hostname -I), else the one its route to the internet goes from, else the first one it has.
+# A Synology's hostname has no -I, and there the second and third are what answer.
+server_address() {
+    local found
+    found=$(hostname -I 2> /dev/null | awk '{print $1}')
+    [ -n "$found" ] || found=$(ip -4 route get 1 2> /dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
+    [ -n "$found" ] || found=$(ip -4 -o addr show scope global 2> /dev/null | awk '{ split($4, a, "/"); print a[1]; exit }')
+    printf '%s' "$found"
+}
+
+# The server's address is written to the settings when it is not there yet: the reverse proxy
+# answers for it as for the name (the Caddyfile names both), so it must be known before the stack starts
+ensure_address() {
+    local found
+    [ -n "$(env_get GATE1_ADDRESS)" ] && return 0
+    found=$(server_address)
+    [ -n "$found" ] || die "The server's address on the network could not be found. Set GATE1_ADDRESS in $ENV_FILE to it (192.168.1.50, say) and run this again."
+    env_set GATE1_ADDRESS "$found"
+    note "The server's address is $found: written to the settings, for the server answers by it as by its name."
+}
+
 # The seconds until a certificate ends, on Linux and on macOS
 seconds_until() {
     local end
@@ -223,7 +245,7 @@ make_server_certificate() {
     local tls=$1 site address sans
     site=$(env_get GATE1_SITE)
     address=${GATE1_ADDRESS:-$(env_get GATE1_ADDRESS)}
-    address=${address:-$(hostname -I 2>/dev/null | awk '{print $1}')}
+    address=${address:-$(server_address)}
 
     # The names and addresses the certificate answers for, each once
     names="DNS:$site DNS:gate1.local DNS:localhost IP:127.0.0.1"
