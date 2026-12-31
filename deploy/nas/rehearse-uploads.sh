@@ -152,7 +152,8 @@ say "Making the rehearsal's accounts, group and meeting"
 REGISTER='
 $people = [];
 foreach (["editor", "qa", "leader", "teamlead", "qalead", "backuplead", "backup", "admin"] as $who) {
-    $slug = ["teamlead" => "team-lead", "qalead" => "qa-lead", "backuplead" => "backup-lead"][$who] ?? $who;
+    $slug = ["leader" => "group-leader", "teamlead" => "team-lead", "qalead" => "qa-lead", "backuplead" => "backup-lead"][$who] ?? $who;
+    if (\App\Models\Role::where("slug", $slug)->doesntExist()) { throw new \RuntimeException("No role is called {$slug}."); }
     $key = "REHEARSAL_" . strtoupper($who);
     $user = \App\Models\User::create([
         "name" => "Rehearsal " . $who,
@@ -484,16 +485,20 @@ NOTICED=$(printf '%s' "$REPLY" | body | jq -r '(.notifications // .) | length')
 [ "${NOTICED:-0}" -ge 1 ] && note "The editor was told: $NOTICED notification(s)." || { warn "The nudge did not reach the editor."; JOURNEY_FAILED=$((JOURNEY_FAILED + 1)); }
 journey editor GET /api/dashboard/my-day 200
 REPLY=$(ask GET "/api/closeout?event_id=$EID" "$T_leader")
-SIGNOFF=$(printf '%s' "$REPLY" | body | jq -r --arg e "$EDITOR_ID" '.editors[] | select(.user_id == ($e | tonumber)) | .signoff.id // empty')
-[ -n "$SIGNOFF" ] || { warn "The editor has no sign-off on the close-out."; JOURNEY_FAILED=$((JOURNEY_FAILED + 1)); }
-# Ready when every clip is named, on the server and on a disk; no backup round comes in a rehearsal,
-# so where the leader's sign-off is refused for that, the administrator exempts the editor, as in a
-# meeting where the backup has not reached a desk
-journey leader POST "/api/closeout/signoffs/${SIGNOFF:-0}/sign-off" 200
-if [ "$(printf '%s' "$REPLY" | status)" = 409 ]; then
-    note "The editor is not ready to be signed: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
-    journey admin POST "/api/closeout/signoffs/${SIGNOFF:-0}/exempt" 200 -H 'Content-Type: application/json' \
-        -d '{"reason":"Rehearsal: no backup round has come."}'
+SIGNOFF=$(printf '%s' "$REPLY" | body | jq -r --arg e "$EDITOR_ID" '.editors[]? | select(.user_id == ($e | tonumber)) | .signoff.id // empty' 2> /dev/null || true)
+if [ -z "$SIGNOFF" ]; then
+    warn "The editor has no sign-off on the close-out: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
+    JOURNEY_FAILED=$((JOURNEY_FAILED + 1))
+else
+    # Ready when every clip is named, on the server and on a disk; no backup round comes in a rehearsal,
+    # so where the leader's sign-off is refused for that, the administrator exempts the editor, as in a
+    # meeting where the backup has not reached a desk
+    journey leader POST "/api/closeout/signoffs/$SIGNOFF/sign-off" 200
+    if [ "$(printf '%s' "$REPLY" | status)" = 409 ]; then
+        note "The editor is not ready to be signed: $(printf '%s' "$REPLY" | body | jq -r '.message // .error' 2> /dev/null | head -c 120)"
+        journey admin POST "/api/closeout/signoffs/$SIGNOFF/exempt" 200 -H 'Content-Type: application/json' \
+            -d '{"reason":"Rehearsal: no backup round has come."}'
+    fi
 fi
 # QA: an issue on a clip, taken in hand and resolved by the QA lead; the day's quality
 journey qa POST /api/issues/report 201 -H 'Content-Type: application/json' \
